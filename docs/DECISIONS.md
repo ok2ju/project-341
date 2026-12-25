@@ -160,7 +160,7 @@ PLAN, the ADR and the tickets are rewritten from these answers on the branch `do
 
 ### Match setup, presentation and scope
 
-89. **Team difficulty.** `MatchConfig` holds two difficulty values, one per team. The menu shows one "difficulty" 1–5 that sets both. Command line: `--skill K` sets both; `--skill-a K` and `--skill-b K` set them apart. This closes finding 23 (opponent skill).
+89. **Team difficulty.** `MatchConfig` holds two difficulty values, one per team. The menu shows one "difficulty" 1–5 that sets both. Command line: `--skill K` sets both; `--skill-a K` and `--skill-b K` set them apart. This closes finding 23 (opponent skill). **The `MatchConfig` part is superseded by 118.**
 90. **Team size and solo mode.** `teamSize` is 1–5, default 5, and is in the menu. `--bots 0` puts the human alone on the map: no rounds, no timer, no win check. **Extended by 114.**
 91. **Spectating.** A dead human spectates a living teammate in first person. The fire key cycles; the default is the escort bot. A key fast-forwards the simulation at 4× until the round ends.
 92. **HUD.** Health, shield, magazine and reserve, three cooldown icons, dynamic crosshair, round timer, round score, alive count per team, zone state with both counters, kill feed with the hit zone, teammate markers through walls and a team health list, hit marker. Armor and frag count are removed.
@@ -214,3 +214,9 @@ The owner approved these drafts from the PLAN rewrite, and their `[draft]` marks
 115. **Draft turns** (T36). The seeded coin flip decides which team drafts first. Team A and team B stay fixed slot blocks, because `--chars-a`, `--chars-b`, `--skill-a` and `--skill-b` need fixed teams. PLAN 1, 15.
 116. **Skills switch** (T28). `MatchConfig.skillsOn`, default true. False ignores every skill button. The neutral test config of decision 102 sets it to false. PLAN 8, 11.
 117. **Walk on the ground only** (T06). Walk changes the wish speed only while the player is grounded, like crouch. In the air it has no effect, so it does not change strafe-jumping. PLAN 6.
+
+## 2026-12-25: difficulty outside `MatchConfig`
+
+PLAN 8 and decision 89 disagreed about where the difficulty values live. The owner left the choice to Claude.
+
+118. **Difficulty outside `MatchConfig`** (T02, T21, T22, T38). The two difficulty values, one per team, are not `MatchConfig` fields. `MatchConfig` holds what `sim` reads, and neither `World` nor the draft uses the difficulty. `app` holds both values and passes one to each `BotTeam`. The rest of decision 89 stays: the menu shows one difficulty that sets both, and `--skill`, `--skill-a` and `--skill-b` set them from the command line. The neutral test config needs no difficulty value. PLAN 8, ADR 6.4, 6.8.
