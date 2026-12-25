@@ -1,27 +1,43 @@
 # Project 341: implementation plan
 
-This file is `docs/PLAN.md`. It holds scope, values, formulas and tickets. The structure of the code (modules, contracts, data flow) is in `docs/adr/0001-architecture.md`, called "the ADR" below. Both are binding. MUST and MUST NOT are strict requirements. Values marked **[tune]** are starting values that only the owner may change after playtesting.
+This file is `docs/PLAN.md`. It holds scope, values, formulas and tickets. The structure of the code (modules, contracts, data flow) is in `docs/adr/0001-architecture.md`, called "the ADR" below. Both are binding. MUST and MUST NOT are strict requirements. Values marked **[tune]** are starting values that only the owner may change after playtesting. Text marked **[draft Dn]** is Claude's answer to a question the owner has not answered yet. It becomes binding when the owner approves it; the mark is then removed and the answer becomes a numbered decision in `docs/DECISIONS.md`.
 
 ## 1. Goal and scope
 
-A fast first-person arena shooter with Quake-style movement. One player fights bots in one arena.
+A fast first-person team shooter with Quake-style movement. Move like Quake to reach a position; shoot like Valorant once there. One player and four bots fight five bots in rounds on one map.
 
-**In scope for v1:** free-for-all deathmatch, three weapons, pickups, 0–7 bots, one map, HUD, menu, settings, sound, Windows and macOS builds.
+**In scope for v1:** 5v5 round elimination with the zone, 12 characters, the base weapon, a draft with 1 ban per team, 1 human plus 9 bots, one map, HUD, menu, settings, sound, Windows and macOS builds.
 
-**Out of scope for v1:** networking, hosting, accounts, team modes, crouch-sliding, water, fall damage, skeletal animation, baked lighting, a level editor, controller support, mod support.
+**Out of scope for v1:** networking, hosting, accounts, respawn modes, pickups, minimap, commander bot logic, bot skill-only routes, recoil patterns, wall penetration, armor, scope art, more maps, replays, crouch-sliding, water, fall damage, skeletal animation, baked lighting, a level editor, controller support, mod support.
 
 **Targets**
 
-| Item                 | Requirement                                                                                                                        |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Main platform        | Windows 10/11, x64                                                                                                                 |
-| Development platform | macOS on Apple Silicon                                                                                                             |
-| Frame time           | 99% of frames at or under 4.17 ms (240 FPS), 1920×1080, 8 players (benchmark: 8 bots, camera on slot 0), on the owner's Windows PC |
-| Simulation           | 99% of ticks at or under 1.0 ms with 8 players                                                                                     |
-| Memory               | No heap allocation in `World::tick` after map load                                                                                 |
-| Cost                 | Free tools and assets only                                                                                                         |
+| Item                 | Requirement                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Main platform        | Windows 10/11, x64                                                                                                                   |
+| Development platform | macOS on Apple Silicon                                                                                                               |
+| Frame time           | 99% of frames at or under 4.17 ms (240 FPS), 1920×1080, 10 players (benchmark: 10 bots, camera on slot 0), on the owner's Windows PC |
+| Simulation           | 99% of ticks at or under 1.0 ms with 10 players                                                                                      |
+| Memory               | No heap allocation in `World::tick` after map load                                                                                   |
+| Cost                 | Free tools and assets only                                                                                                           |
 
-There are 8 player slots. In the game, slot 0 is the human and bots fill up to 7 more. A headless run has no human, so it may use 8 bots. For the simulation target, a tick means the thinking of all bots plus one `World::tick`.
+For the simulation target, a tick means the thinking of all bots plus one `World::tick`.
+
+**Players and teams**
+
+- There are 10 player slots, `kMaxPlayers = 10`. Team A is slots 0–4 and team B is slots 5–9. With a smaller `teamSize`, the first `teamSize` slots of each team are active. **[draft D1]**
+- In the game, slot 0 is the human and bots fill the other active slots. A headless run has no human, so every active slot is a bot.
+- A team is not a map side. The map has side 0 and side 1 (section 7); section 8 says which team starts on which side.
+
+**Terms**
+
+| Term       | Meaning                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| Skill      | A character ability (section 14). Never the level of a bot                               |
+| Difficulty | The level of a bot, 1–5 (section 9). The command line options keep the name `--skill`    |
+| Round      | One game round, from freeze to round end. Ammunition is counted in shots, not in rounds  |
+| Character  | 3 skills plus 1 signature weapon (section 14)                                            |
+| Draft      | The ban and pick phase before a match (section 15). Not the same as a **[draft Dn]** mark   |
 
 **Name:** the code name is `project-341`. It is temporary.
 
@@ -68,6 +84,8 @@ Dependencies MUST come from CMake `FetchContent`, pinned to an exact release tag
 - `sim` is a deterministic simulation. The world changes only through `World::tick`, which takes one `UserCmd` per player slot.
 - Humans and bots act only through `UserCmd`. Bots get no other power over the world.
 - `render`, `audio` and `ui` read the `WorldState` and react to `GameEvent`. The simulation never calls them.
+- Characters, skills and weapons are data tables in `sim` (sections 8 and 14). The draft (section 15) is a set of pure functions outside `World`.
+- Tests set up state through `World::restoreState` (section 11). Only tests and tools may call it.
 
 ## 4. Main loop
 
@@ -78,7 +96,10 @@ Dependencies MUST come from CMake `FetchContent`, pinned to an exact release tag
 - A button pressed and released between two ticks MUST still count as pressed for one tick.
 - Mouse: SDL relative mode, no acceleration. Degrees turned = counts × sensitivity × 0.022. Moving the mouse right lowers yaw; moving it up raises pitch.
 - Defaults: vsync off, frame limit 250, sensitivity 3.0, horizontal FOV 100 at 16:9. Other aspect ratios keep the vertical FOV that this gives.
-- Default keys: W, A, S and D move, Space jumps, Left Ctrl crouches, the left mouse button fires, 1, 2 and 3 select the weapon with that ID, Tab shows the scoreboard, Esc pauses, Alt+Enter toggles fullscreen, F1 toggles the debug overlay and its panels.
+- Default keys: W, A, S and D move, Space jumps, Left Ctrl crouches, the left mouse button fires, Tab shows the scoreboard, Esc pauses, Alt+Enter toggles fullscreen, F1 toggles the debug overlay and its panels.
+- Default keys for the new inputs **[draft D2]**: Left Shift walks, R reloads, the right mouse button zooms, 1 selects the base weapon and 2 the signature weapon, Q uses the Movement skill, E the Control skill and F the Protect skill. While the human is dead, the fire key cycles the spectated teammate and Space fast-forwards.
+- `UserCmd` buttons: fire, jump, crouch, walk, reload, zoom and the three skills. Crouch wins over walk when both are held.
+- Fast-forward **[draft D3]**: while it is on, each frame adds four times the elapsed time to the accumulator. The limit of 10 ticks per frame stays. It ends by itself when the round ends.
 
 ## 5. Coordinates
 
@@ -87,6 +108,20 @@ Dependencies MUST come from CMake `FetchContent`, pinned to an exact release tag
 - Player box relative to origin: min (−15, −15, −24), max (15, 15, 32). Crouched max Z is 16.
 - Eye height above origin: 26 standing, 12 crouched. A player standing on floor height `h` has origin Z = `h + 24`.
 
+**Hit volumes [draft D4]**
+
+Movement collision uses the player box only. Shots use two volumes, both relative to the origin:
+
+| Volume   | Standing                       | Crouched                      |
+| -------- | ------------------------------ | ----------------------------- |
+| Body box | the player box                 | the crouched player box       |
+| Head box | min (−7, −7, 18), max (7, 7, 32) **[tune]** | min (−7, −7, 2), max (7, 7, 16) |
+| Leg split | Z = −2 **[tune]**             | Z = −18                       |
+
+- The head box is a separate, narrower box inside the top of the body box. Section 8 says which one a shot hits.
+- The legs are the part of the body box below the leg split.
+- Crouch lowers the head box and the leg split by 16, together with the top of the body box.
+
 ## 6. Movement
 
 | Constant                          | Value                       |
@@ -94,6 +129,7 @@ Dependencies MUST come from CMake `FetchContent`, pinned to an exact release tag
 | Gravity                           | 800                         |
 | Max speed                         | 320                         |
 | Crouch speed factor               | 0.25                        |
+| Walk speed factor                 | 0.5 **[tune]**              |
 | Ground acceleration               | 10                          |
 | Air acceleration                  | 1                           |
 | Friction                          | 6                           |
@@ -105,11 +141,13 @@ Dependencies MUST come from CMake `FetchContent`, pinned to an exact release tag
 | Extra air control `pm_aircontrol` | 0 **[tune]**, 150 is strong |
 | Hold to keep jumping `pm_autohop` | false **[tune]**            |
 
-These values live in one `MoveTuning` struct, so the T06 tuning panel can change them between ticks. The panel exists in every build and opens with the debug overlay key. Its values are never saved: the owner writes final values into this table.
+These values live in one `MoveTuning` struct, so the T08 tuning panel can change them between ticks. The panel exists in every build and opens with the debug overlay key. Its values are never saved: the owner writes final values into this table. `pm_autohop` and `pm_aircontrol` are decided at the movement gate, T09.
+
+`MoveTuning` stays one global struct. A Movement skill never edits it: section 14 lists the per-player factors that such a skill puts on gravity, air acceleration and max speed. With no active skill every factor is 1.
 
 **Order inside one movement tick**
 
-1. Update crouch. Standing up requires free space.
+1. Update crouch. Standing up requires free space, clear of the map and of other players (section 7).
 2. Ground check: trace 0.25 units down. Grounded if it hits a normal with Z ≥ 0.7. Not grounded if velocity Z > 0 and `dot(velocity, normal) > 10`.
 3. If grounded and jump is pressed: velocity Z = 270, become airborne. Without autohop, jump must be released before it works again.
 4. If still grounded: apply friction, then ground acceleration, then slide along the ground plane keeping speed.
@@ -128,6 +166,7 @@ wish:       wishvel = forward_flat * cmd.forward + right * cmd.right
             wishdir = normalize(wishvel), or zero if wishvel is zero
             wishspeed = 320 * max(|cmd.forward|, |cmd.right|)
             if crouched and grounded: wishspeed *= 0.25
+            else if walk held and grounded: wishspeed *= 0.5
 
 accelerate: add = wishspeed - dot(v, wishdir); if add <= 0: return
             v += wishdir * min(accel * dt * wishspeed, add)
@@ -148,6 +187,12 @@ aircontrol: only if pm_aircontrol > 0, forward != 0, right == 0 and horizontal s
 
 **Step-and-slide:** up to 4 clip iterations. If the clipped velocity points into a plane hit earlier in the same move, slide along the crease of the two planes; if a third plane blocks, stop. If blocked, retry from 18 units higher, move, then drop back down. Keep the stepped result only if it ends on walkable ground and travels further horizontally.
 
+**Walk and footsteps**
+
+- Walk is one `UserCmd` button. Crouch wins if both are held. Walk changes the wish speed on the ground only, like crouch.
+- A `Footstep` event is emitted for every 96 units **[tune]** that a player travels on the ground at a horizontal speed above 160, the walk speed. Walking and crouching are silent. **[draft D6]**
+- In the freeze phase, movement and jump are ignored; view angles still apply (section 8).
+
 **Required test results on flat ground**
 
 | Test                                                | Expected                 |
@@ -158,6 +203,7 @@ aircontrol: only if pm_aircontrol > 0, forward != 0, right == 0 and horizontal s
 | Jump duration                                       | 85 ticks, ±1             |
 | 60 airborne ticks at the best strafe angle from 320 | speed 447.6, ±1%         |
 | Landing and jumping on the same tick                | no horizontal speed lost |
+| Holding forward and walk                            | steady speed 160, ±1     |
 
 For the strafe test, each tick set the angle between velocity and wishdir to `acos(317.44 / speed)`. Speed is horizontal speed. 317.44 is `320 − 1 × 0.008 × 320`: at this angle the full air acceleration is still added, which gives the fastest gain.
 
@@ -169,208 +215,557 @@ For the strafe test, each tick set the angle between velocity and wishdir to `ac
 - Stop traces 0.03125 units before the surface.
 - Use a uniform grid with 128-unit cells to find nearby brushes.
 - A zero-size box is a ray. Line-of-sight checks and instant-hit shots use it.
-- Players do not block each other's movement in v1: movement traces test the map only. Shots and rockets also test player boxes.
+- `traceBox` tests the map only. Movement also tests the boxes of the other living players (below). Shots also test the hit volumes of living enemies (section 8).
 
 ```cpp
 struct Trace { float fraction; glm::vec3 end, normal; int brush; bool startSolid; };
 Trace traceBox(const MapData&, glm::vec3 from, glm::vec3 to, glm::vec3 mins, glm::vec3 maxs);
 ```
 
+**Trace results [draft D7]**
+
+| Case                 | `fraction` | `end`                                            | `normal`         | `brush`         | `startSolid` |
+| -------------------- | ---------- | ------------------------------------------------ | ---------------- | --------------- | ------------ |
+| No hit               | 1          | `to`                                             | zero             | −1              | false        |
+| Hit                  | 0 ≤ f < 1  | the stop point, 0.03125 units before the surface | the plane normal | the brush index | false        |
+| Start inside a brush | 0          | `from`                                           | zero             | that brush      | true         |
+| `from` equals `to`   | 1          | `from`                                           | zero             | −1              | false        |
+
+A zero-length trace that starts inside a brush gives the "start inside a brush" row.
+
+**Player collision**
+
+- Every living player blocks the movement of every other living player, teammates included. A blocking player box behaves like map geometry: a player slides along its sides and can stand on top of it. Nobody is pushed.
+- Standing on a teammate's head (boosting) is legal. A player on top of another player is grounded. The upper player is not carried: when the lower player moves away, the upper player falls. **[draft D8]**
+- Players move in slot order, each against the current positions of the others.
+- Overlap is never created. Teleports, standing up from a crouch and jump-pad landings trace against player boxes. A blocked teleport stops short; a blocked stand-up stays crouched.
+- If two players overlap anyway, they do not block each other until they are fully apart.
+- Dead players block nothing. Knockback and pull use the same traces.
+
 **Entities**
 
-| Class             | Keys                              |
-| ----------------- | --------------------------------- |
-| `worldspawn`      | none                              |
-| `spawn`           | `origin`, `angle`                 |
-| `item`            | `origin` (floor position), `type` |
-| `trigger_push`    | brush volume, `target`            |
-| `target_position` | `origin`, `targetname`            |
-| `light`           | `origin`, `color`, `radius`       |
+| Class             | Keys                                                 | Allowed in one map |
+| ----------------- | ---------------------------------------------------- | ------------------ |
+| `worldspawn`      | none                                                 | 1                  |
+| `spawn`           | `origin`, `angle`, `side` (0 or 1)                   | 0 to 5 per side    |
+| `zone`            | brush volume                                         | 0 or 1             |
+| `lane`            | `origin` (floor position, midpoint of an outer lane) | 0 or 2             |
+| `trigger_push`    | brush volume, `target`                               | any                |
+| `target_position` | `origin`, `targetname`                               | any                |
+| `light`           | `origin`, `color`, `radius`                          | 0 to 16            |
 
-- `item` `type` is one of `weapon_rocket`, `weapon_rail`, `health`, `health_mega`, `armor_yellow`, `armor_red`, `ammo_bullets`, `ammo_rockets`, `ammo_slugs`.
-- Materials are `floor`, `wall`, `trim`, `pad` and `sky`. An unknown name draws as `wall` with a log message.
-- A `sky` face blocks movement but is not drawn and casts no shadow. Without it, the ceiling would shade the whole arena from the sun.
+- `side` names a map side, not a team. The spawn index of a spawn point is its position among the spawn points of its side, in file order, starting at 0. **[draft D10]**
+- The `zone` brush is not solid. It is drawn with its material, so the zone is visible. A player is in the zone when the player box overlaps the volume. **[draft D11]**
+- The map has three lanes. Lane 0 and lane 2 are the outer lanes: their midpoints are the first and the second `lane` entity in the file. Lane 1 is the middle lane, and its target is the zone. Bots and the balance test use these points; the simulation does not.
+- `light`: `color` is three integers 0–255 (red, green, blue) separated by spaces. `radius` is in units; the light reaches zero at that distance. **[draft D13]**
+- Materials are `floor`, `wall`, `trim`, `pad`, `zone` and `sky`. An unknown name draws as `wall` with a log message.
+- A `sky` face blocks movement but is not drawn and casts no shadow. Without it, the ceiling would shade the whole map from the sun.
 - A `trigger_push` brush is not solid. It is drawn with its material, so the pad is visible.
+- There are no pickups in v1.
+
+**Map errors**
+
+A map may hold fewer entities than a match needs, so that test maps stay small. `loadMap` MUST return an error for:
+
+- a `spawn` whose `side` is not 0 or 1, or more than 5 spawn points on one side;
+- two spawn points whose boxes are too close: the gap `max(|dx|, |dy|) − 30` is under 16 units **[tune]**;
+- more than one `zone`, or a `lane` count other than 0 or 2;
+- a jump pad that breaks the target rule below.
+
+`World::load` MUST return an error when a side has fewer spawn points than `teamSize`, or when the zone is on (section 8) and the map has no `zone`.
 
 **Jump pad:** player origin at touch is `p`, target is `t`. `time = sqrt((t.z − p.z) / 400)`, vertical velocity = `800 × time`, horizontal velocity = horizontal offset / time. This replaces the player's velocity, so the target is the top of the arc. A player touches the pad when the player box overlaps the volume. While that lasts, recompute every tick; emit the jump pad event on the first tick only. `loadMap` MUST return an error unless the target Z is greater than the volume's maximum Z + 24, so that `t.z − p.z` is always positive.
 
-### First map: `arena01`
+### The map: `arena01` **[draft D15]**
 
-`tools/gen_arena01.py` writes the file from these boxes. Interior is 2048 × 2048 × 640. Materials: ceiling `sky`, floor `floor`, jump pad `pad`, walkways, ramps, centre step and high platform `trim`, the rest `wall`. Each ramp is one wedge brush. Light entities are added in T18: the ticket first lists their positions, colours and radii, the owner approves the list, and it is then added to this section.
+`tools/gen_arena01.py` writes the file from these tables. The layout is a starting point **[tune]**: Claude drafts it, and the owner reviews it in TrenchBroom and in the game.
 
-| Part          | Min               | Max              |
-| ------------- | ----------------- | ---------------- |
-| Floor         | −1040, −1040, −16 | 1040, 1040, 0    |
-| Ceiling       | −1040, −1040, 640 | 1040, 1040, 656  |
-| West wall     | −1040, −1040, 0   | −1024, 1040, 640 |
-| East wall     | 1024, −1040, 0    | 1040, 1040, 640  |
-| South wall    | −1024, −1040, 0   | 1024, −1024, 640 |
-| North wall    | −1024, 1024, 0    | 1024, 1040, 640  |
-| North walkway | −1024, 768, 176   | 1024, 1024, 192  |
-| South walkway | −1024, −1024, 176 | 1024, −768, 192  |
-| West walkway  | −1024, −768, 176  | −832, 768, 192   |
-| Centre step   | −128, −128, 0     | 128, 128, 16     |
-| High platform | −192, −192, 304   | 192, 192, 320    |
-| Four pillars  | ±384, ±384, 0     | ±512, ±512, 640  |
+The interior is 4096 × 3072 × 640: X from −2048 to 2048, Y from −1536 to 1536. Side 0 is west (−X) and side 1 is east.
 
-- Ramp A: X 832–1024, height 0 at Y 384 rising to 192 at Y 768.
-- Ramp B: X 832–1024, height 0 at Y −384 rising to 192 at Y −768.
-- Jump pad: volume (−640, −64, 0) to (−512, 64, 8), target (−160, 0, 392). The player MUST land on the high platform and come to rest on it with no input, from every side of the pad.
-- The high platform floats by design: nothing supports it.
+- **Spawn rooms** at the west and east ends, 448 × 768 each. Each has one door, 320 wide, into a lobby: a corridor 192 wide that runs north–south and opens into both outer lanes.
+- **Outer lanes:** the north lane and the south lane, each 640 wide, run the full length between the lobbies. Two staggered baffles in each lane break the long sight line.
+- **Middle lane:** the court, 1536 × 896, around the zone room. It is closed toward the spawn rooms: a door there would put the zone about 1700 units from a spawn, under the 2400 minimum. Players reach it through four cross-connectors, 192 wide, at one third and two thirds of the length.
+- **Zone room:** 512 × 512 inside, with four doors of 128 at the corners and plus-shaped cover in the middle. The zone volume is 256 × 256 × 128 at the centre.
+- **Upper level** at height 192: one catwalk with a ramp in each outer lane.
+- **Ledge classes:** four crates 40 high in the outer lanes (a jump), two blocks 96 high in the court (only with a teammate boost), the south shelf 192 high (only with a Movement skill), the north shelf 320 high (only with the jump pad or a Movement skill).
+- The full-height walls, the catwalks, the boost blocks and the crates map onto themselves under a half turn about the centre, so both sides walk equal distances. The two shelves and the jump pad differ between north and south, so the map is balanced but not symmetric.
 
-| Item            | Floor position        |
-| --------------- | --------------------- |
-| Rocket launcher | 0, 0, 16              |
-| Railgun         | 0, 0, 320             |
-| Mega health     | 928, 0, 0             |
-| Red armor       | −928, 0, 192          |
-| Yellow armor    | 0, −896, 192          |
-| Health 25       | four at ±640, ±640, 0 |
-| Rockets         | 0, 896, 192           |
-| Slugs           | 0, 896, 0             |
-| Bullets         | 0, −896, 0            |
+Materials: ceiling `sky`, floor `floor`, jump pad `pad`, zone `zone`; catwalks, ramps, shelves, boost blocks and crates `trim`; the rest `wall`. Each ramp is one wedge brush. Light entities are added in T39: the ticket first lists their positions, colours and radii, the owner approves the list, and it is then added to this section.
 
-| Spawn origin    | Angle |
-| --------------- | ----- |
-| −896, 896, 216  | 315   |
-| 896, 896, 216   | 225   |
-| −896, −896, 216 | 45    |
-| 896, −896, 216  | 135   |
-| −896, −400, 24  | 0     |
-| 640, 0, 24      | 180   |
-| 0, 640, 24      | 270   |
-| 0, −640, 24     | 90    |
+| Shell      | Min               | Max              |
+| ---------- | ----------------- | ---------------- |
+| Floor      | −2064, −1552, −16 | 2064, 1552, 0    |
+| Ceiling    | −2064, −1552, 640 | 2064, 1552, 656  |
+| West wall  | −2064, −1552, 0   | −2048, 1552, 640 |
+| East wall  | 2048, −1552, 0    | 2064, 1552, 640  |
+| South wall | −2048, −1552, 0   | 2048, −1536, 640 |
+| North wall | −2048, 1536, 0    | 2048, 1552, 640  |
+
+| Full-height part (Z 0 to 640) | X              | Y              |
+| ----------------------------- | -------------- | -------------- |
+| West end wall, north          | −2048 to −1536 | 384 to 1536    |
+| West end wall, south          | −2048 to −1536 | −1536 to −384  |
+| West door wall, north         | −1600 to −1536 | 160 to 384     |
+| West door wall, south         | −1600 to −1536 | −384 to −160   |
+| West block                    | −1344 to −768  | −896 to 896    |
+| East end wall, north          | 1536 to 2048   | 384 to 1536    |
+| East end wall, south          | 1536 to 2048   | −1536 to −384  |
+| East door wall, north         | 1536 to 1600   | 160 to 384     |
+| East door wall, south         | 1536 to 1600   | −384 to −160   |
+| East block                    | 768 to 1344    | −896 to 896    |
+| North mid block               | −576 to 576    | 448 to 896     |
+| South mid block               | −576 to 576    | −896 to −448   |
+| North baffle A                | −320 to −192   | 896 to 1280    |
+| North baffle B                | 192 to 320     | 1152 to 1536   |
+| South baffle A                | 192 to 320     | −1280 to −896  |
+| South baffle B                | −320 to −192   | −1536 to −1152 |
+| Zone wall, north              | −288 to 128    | 256 to 288     |
+| Zone wall, east               | 256 to 288     | −128 to 288    |
+| Zone wall, south              | −128 to 288    | −288 to −256   |
+| Zone wall, west               | −288 to −256   | −288 to 128    |
+| Zone cover, east–west arm     | −128 to 128    | −32 to 32      |
+| Zone cover, north arm         | −32 to 32      | 32 to 128      |
+| Zone cover, south arm         | −32 to 32      | −128 to −32    |
+
+| Lower part            | X             | Y              | Z          |
+| --------------------- | ------------- | -------------- | ---------- |
+| North catwalk         | −1152 to −320 | 1408 to 1536   | 176 to 192 |
+| South catwalk         | 320 to 1152   | −1536 to −1408 | 176 to 192 |
+| North shelf           | −192 to 192   | 896 to 1280    | 304 to 320 |
+| South shelf           | −192 to 192   | −1088 to −896  | 176 to 192 |
+| West boost block      | −768 to −640  | −96 to 96      | 0 to 96    |
+| East boost block      | 640 to 768    | −96 to 96      | 0 to 96    |
+| Crate, north lane west | −960 to −896 | 1088 to 1216   | 0 to 40    |
+| Crate, north lane east | 896 to 960   | 1216 to 1344   | 0 to 40    |
+| Crate, south lane west | −960 to −896 | −1344 to −1216 | 0 to 40    |
+| Crate, south lane east | 896 to 960   | −1216 to −1088 | 0 to 40    |
+
+- North ramp: X −1536 to −1152, Y 1408 to 1536, height 0 at X −1536 rising to 192 at X −1152.
+- South ramp: X 1152 to 1536, Y −1536 to −1408, height 0 at X 1536 rising to 192 at X 1152.
+- Jump pad: volume (−64, 1408, 0) to (64, 1536, 8), target (0, 1248, 392). The player MUST land on the north shelf and come to rest on it with no input, from every side of the pad.
+- Zone: volume (−128, −128, 0) to (128, 128, 128).
+- Lane points: (0, 1216, 0) for lane 0 and (0, −1216, 0) for lane 2.
+- The shelves float by design: only the wall behind them supports them.
+- No crate stands in the court: a fast jump from a crate 40 high would reach a boost block.
+
+| Side | Spawn index 0 to 4: origin               | Angle |
+| ---- | ---------------------------------------- | ----- |
+| 0    | X −1920; Y 0, 64, −64, 128, −128; Z 24   | 0     |
+| 1    | X 1920; Y 0, −64, 64, −128, 128; Z 24    | 180   |
+
+**Measured rules.** These MUST hold for `arena01`; T18 checks them with navigation data.
+
+| Rule                                                                                                              | Value                |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Shortest path from spawn index 0 to the zone                                                                      | 2400 to 3000 units   |
+| Difference between the two sides, for the shortest path from spawn index 0 to the zone and to each lane point     | at most 5 % **[tune]** |
+| Line of sight between the two spawn rooms, and from a spawn room into the zone volume                             | none                 |
+| Zone doors visible from any one standing position                                                                 | at most 3 of 4       |
+| Width of every main route (lobbies, lanes, connectors, baffle gaps, doors)                                        | at least 128         |
+
+A 2D check of this table with a 30-unit player gives 2861 units to the zone from both sides, 2605 and 2653 units to the lane points (1.9 % apart), no sight line and at most 3 doors.
 
 ## 8. Combat
 
-**Weapons [tune]**
+The simulation counts every duration in ticks. A time given in seconds is converted to ticks, rounding up. Weapon and skill rows give ticks directly.
 
-|                  | Machine gun             | Rocket launcher        | Railgun                             |
-| ---------------- | ----------------------- | ---------------------- | ----------------------------------- |
-| ID               | 1                       | 2                      | 3                                   |
-| Type             | instant hit             | projectile             | instant hit, passes through players |
-| Damage           | 7                       | 100 direct             | 80                                  |
-| Refire           | 100 ms                  | 800 ms                 | 1500 ms                             |
-| Splash           | none                    | 100 damage, 120 radius | none                                |
-| Speed            | –                       | 900                    | –                                   |
-| Spread           | up to 0.0244 × distance | none                   | none                                |
-| Start ammo       | 100                     | 0                      | 0                                   |
-| Ammo with weapon | –                       | 10                     | 10                                  |
-| Ammo box         | 50                      | 5                      | 10                                  |
-| Max ammo         | 200                     | 50                     | 50                                  |
+**Health**
 
-- The simulation counts every duration in ticks. Convert each time to ticks, rounding up. Switching weapons takes 400 ms, and the weapon cannot fire during the switch.
-- Firing with no ammo does nothing. The simulation never switches weapons by itself.
-- Machine gun spread: the trace runs to full range, and its end point moves by a random offset, uniform over a disc of radius `0.0244 × 8192`, using the world generator.
-- Shots start at the eye. Range is 8192. Rockets start 14 units forward, ignore gravity and expire after 15 s. A rocket is a point, traced each tick against the map and the player boxes. It never hits its owner directly. If the first 14 units are blocked, it explodes there. If all 128 projectile slots are in use, the shot is not fired.
-- Splash damage = `100 × (1 − distance / 120)`, rounded down to an integer, with distance measured to the nearest point of the player box. It requires line of sight from the explosion to the player's origin or any box corner. A player hit directly takes no splash.
-- Knockback speed = `5 × damage`, using the rounded damage before armor and self-damage reduction, capped at 200 damage. For splash, the direction runs from the explosion to the player's origin raised by 24. For a direct hit, the direction is the travel direction of the shot or rocket.
-- Self-damage is halved after knockback is computed. This makes rocket jumps work.
-- Armor absorbs `ceil(damage × 0.66)`, limited by the armor left.
+- Every character has 100 health, an integer. There is no armor and no regeneration.
+- Protect skills add shield points: a separate pool, absorbed before health, at most 50 per player **[tune]**. Shield points expire with the skill that gave them. Heals restore health up to 100.
+- There is no friendly fire. Shots and projectiles pass through teammates. Splash gives teammates no damage and no knockback.
 
-**Health and items [tune]**
+**Loadout**
 
-| Item         | Effect           | Respawn |
-| ------------ | ---------------- | ------- |
-| Health       | +25, max 100     | 35 s    |
-| Mega health  | +100, max 200    | 35 s    |
-| Yellow armor | +50, max 200     | 25 s    |
-| Red armor    | +100, max 200    | 25 s    |
-| Weapon       | weapon and ammo  | 5 s     |
-| Ammo         | see weapon table | 40 s    |
+- Every character carries exactly 2 weapons: the shared base weapon in slot 1 and its signature weapon in slot 2. `UserCmd.weapon` asks for a slot; 0 means no change. **[draft D16]**
+- A round starts with slot 1 in hand.
+- Switching takes 50 ticks **[tune]**, the same for all weapons. The weapon cannot fire during the switch. The simulation never switches weapons by itself.
+- There is one fire button and no alternate fire. Zoom is the one exception.
 
-- Players spawn with 125 health, no armor and a machine gun. Health and armor are integers. Health and armor above 100 drop by 1 per second.
-- An item is not picked up if it would have no effect. The pickup box reaches 36 units from the item in each direction in X and Y, and from 0 to 56 above its floor position. A living player picks the item up when the player box overlaps the pickup box.
+**Weapon row**
 
-**Match rules**
+One data row per weapon. No weapon has code of its own beyond its kind. v1 has 13 rows: the base weapon and 12 signature weapons (section 14).
 
-- A kill gives +1. Suicide gives −1.
-- The match ends when a player's score reaches 20, or after 10 minutes of the playing phase. Score is kills minus suicides. A tie at the time limit continues until someone leads.
-- Respawn is allowed 1.7 s after death by pressing fire, and is automatic after 5 s.
-- Spawn choice: remove the blocked spawns, sort the rest by distance, keep the furthest half (rounded up) and choose one at random. A spawn's distance is the distance to its nearest living enemy. A spawn is blocked when a living player's box overlaps the box of a player standing there. If every spawn is blocked, use the furthest one. At match start, players spawn in slot order: slot 0 chooses at random from all spawns, and players already spawned count as living enemies for the later slots.
-- States: warmup 5 s, playing, results. In warmup, players move but cannot fire or pick up items. In results, the simulation is frozen.
+| Column                                                   | Meaning                                                                                 | Base weapon **[tune]** |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------- |
+| `kind`                                                   | `Hitscan`, `Penetrating`, `Projectile`, `Beam` or `Charge`                              | `Hitscan`              |
+| `damage`                                                 | damage of one hit, before falloff and the zone multiplier                               | 20                     |
+| `fireInterval`                                           | ticks between two shots                                                                 | 12                     |
+| `falloffStart`, `falloffEnd`, `falloffMin`               | distance where damage starts to drop, distance where it stops, and the factor from there on **[draft D17]** | 1024, 2048, 0.6 |
+| `pelletCount`                                            | traces per shot                                                                         | 1                      |
+| `projectileSpeed`                                        | units per second, `Projectile` only                                                     | –                      |
+| `gravity`                                                | the projectile falls with gravity 800                                                   | –                      |
+| `splashRadius`                                           | 0 means no splash                                                                       | 0                      |
+| `knockback`                                              | speed added per point of damage                                                         | 0                      |
+| `magazine`                                               | shots in a full magazine                                                                | 30                     |
+| `reloadTicks`                                            | ticks for one reload                                                                    | 250                    |
+| `reserve`                                                | spare shots at round start; −1 means infinite **[draft D18]**                               | −1                     |
+| `headMultiplier`                                         | 1.0 switches headshots off                                                              | 2.0                    |
+| `legMultiplier`                                          |                                                                                         | 0.85                   |
+| `spreadStill`, `spreadMove`, `spreadAir`                 | see "Spread"                                                                            | 0.003, 0.045, 0.06     |
+| `recoilPitch`, `recoilYaw`, `recoilMax`, `recoilRecover` | degrees per shot, degrees per shot, degrees, degrees per second                         | 0.9, 0.3, 5, 5         |
+| `zoomFov`, `spreadZoomed`                                | horizontal field of view while zoomed (0 means no zoom), and the spread that replaces `spreadStill` | 0, –       |
+| `botRangeMin`, `botRangeMax`                             | distance range in which a bot uses this weapon (section 9)                              | –                      |
+
+A signature weapon is stronger than the base weapon inside one niche and weaker outside it. Its reserve is finite: about 2–3 magazines **[tune]**.
+
+Time-to-kill targets, with perfect aim on a standing target **[tune]**:
+
+- Base weapon: 5 body hits or 3 head hits. No one-headshot kill.
+- Sniper: one head hit kills; one body hit does not; two body hits kill.
+- Other signature weapons: faster than the base weapon inside their niche.
+
+**Firing [draft D19]**
+
+- A weapon fires on every tick in which all of these hold: fire is held, the player is alive, the phase is `Playing`, no switch and no reload is running, the refire timer is 0, and the magazine is not empty. Every weapon repeats while fire is held.
+- A shot takes 1 from the magazine and sets the refire timer to `fireInterval`.
+- Shots start at the eye. Range is 8192.
+- Shot direction = view angles from `UserCmd` + `recoilOffset`, with the pitch clamped to ±89°, then the spread offset.
+
+**Kinds [draft D20]**
+
+| Kind          | Rule                                                                                                                              |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Hitscan`     | `pelletCount` traces. Each trace has its own spread offset and hits the first enemy or the map. `damage` is the damage of one trace |
+| `Penetrating` | One trace. It hits every enemy on the line up to the map hit, each at full damage                                                 |
+| `Projectile`  | Launches one projectile (below). It is straight, or arcing when `gravity` is set. It has splash on impact when `splashRadius` > 0 |
+| `Beam`        | A short-range trace on every tick while fire is held. Its columns and rules are written when the first beam weapon is built       |
+| `Charge`      | Fire is held to charge and released to shoot. Its columns and rules are written when the first charge weapon is built             |
+
+Not allowed in v1: homing or lock-on, deployables, bouncing projectiles, anything that needs its own entity logic, status effects from weapons.
+
+**Hit zones**
+
+- A trace tests the map and the hit volumes of living enemies. It ignores teammates, dead players and the shooter.
+- For each enemy, the trace tests the head box first, then the body box (section 5). A hit on the head box is a head hit. Otherwise a hit on the body box is a leg hit when the point where the trace enters the box is below the leg split, and a body hit when not. **[draft D21]**
+- Damage is multiplied by `headMultiplier` for the head and by `legMultiplier` for the legs.
+- Splash never counts as a head hit. A direct projectile hit can. Pellets and penetrating shots judge each hit separately.
+- The `Damage` event carries the zone.
+
+**Spread**
+
+```
+spread = spreadStill + spreadMove × clamp((speed − 80) / (320 − 80), 0, 1) + (airborne ? spreadAir : 0)
+```
+
+- `speed` is horizontal speed. The penalty does not grow above 320.
+- Crouched and grounded: the total spread is multiplied by 0.8 **[tune]**.
+- While zoomed, `spreadZoomed` replaces `spreadStill`. `spreadMove` and `spreadAir` still add.
+- The trace runs to full range. Its end point moves by a random offset, uniform over a disc of radius `spread × 8192`. The disc lies in the plane at right angles to the shot direction. The offset uses the world generator: `r = radius × sqrt(u1)`, `angle = 2π × u2`. **[draft D22]**
+- The crosshair gap shows the current spread.
+
+**Recoil**
+
+Recoil is parametric. There are no pattern tables. Each player has `recoilOffset` (pitch, yaw) in `WorldState`.
+
+- After each shot **[draft D23]**: `recoilOffset.pitch = min(recoilOffset.pitch + recoilPitch, recoilMax)` and `recoilOffset.yaw = clamp(recoilOffset.yaw + recoilYaw × u, −recoilMax, recoilMax)`, where `u` is uniform in −1 to 1 from the world generator.
+- On every tick in which the player fires no shot, each component moves toward 0 by `recoilRecover × dt`.
+- The offset resets on weapon switch and at round start.
+- The simulation never writes view angles. The camera draws at view angles + `recoilOffset`.
+
+**Projectiles**
+
+- A projectile starts 14 units forward of the eye. It is a point, traced each tick against the map and the hit volumes of living enemies. It never hits its owner or a teammate directly. It expires after 15 s.
+- If the first 14 units are blocked, it impacts there. If all 128 projectile slots are in use, the shot is not fired and no ammunition is used. **[draft D24]**
+- A direct hit deals `damage` with the zone multiplier and no falloff. **[draft D25]**
+- Splash damage = `damage × (1 − distance / splashRadius)`, with distance measured to the nearest point of the player box. It requires line of sight from the impact point to the player's origin or any box corner. A player hit directly takes no splash.
+- Own splash hurts and pushes the owner: half damage, full knockback.
+
+**Damage steps [draft D26]**
+
+For each player hit, in this order. Every fraction rounds down.
+
+1. `d = floor(damage × falloff × zone multiplier)` for a trace, `floor(damage × zone multiplier)` for a direct projectile hit, `floor(damage × (1 − distance / splashRadius))` for splash. `falloff` is 1 up to `falloffStart`, drops in a straight line to `falloffMin` at `falloffEnd`, and stays there.
+2. Knockback: the player's velocity gains `direction × knockback × d`. For splash, the direction runs from the impact point to the player's origin raised by 24. For a direct hit, it is the travel direction of the shot or projectile.
+3. Own splash: `d = floor(d / 2)`.
+4. Damage reduction from a Protect skill: `d = floor(d × (1 − reduction))`.
+5. The shield absorbs `min(shield, d)`.
+6. Health takes the rest. At 0 the player dies and stays dead until the round ends.
+
+**Ammo and reload**
+
+- Each weapon has a magazine size, a reload time and a reserve. The start of a round refills everything. Nothing refills inside a round.
+- The base weapon has a finite magazine and an infinite reserve. A signature weapon has a finite reserve.
+- A reload starts by key, or by itself when the magazine is empty and fire is held. It starts only when the magazine is not full and the reserve is not empty. **[draft D27]**
+- When the reload ends, the shots left in the magazine return to the reserve, and the magazine fills from the reserve as far as it can. **[draft D28]**
+- A reload never restricts movement or skills. Firing cannot interrupt a reload. Switching weapon cancels it and loses the progress. A holstered weapon does not reload.
+- Firing with an empty magazine and an empty reserve does nothing.
+
+**Zoom**
+
+- One `UserCmd` bit means "zoom held". Hold or toggle is an input setting in `app`.
+- The simulation owns the zoom state. Zoom is active when the weapon has `zoomFov`, the bit is set, no reload and no switch is running, and the zoom-in time of 25 ticks **[tune]** has passed.
+- There is one zoom level. Zoom drops after each shot. With the bit still held, it returns after the fire interval plus the zoom-in time.
+- Zoom does not slow movement. `app` changes the field of view and scales the mouse sensitivity with it. There is no scope art.
+
+**Match values**
+
+All of these are `MatchConfig` fields. The ADR gives the struct.
+
+| Field              | Default | Meaning                                                                    |
+| ------------------ | ------- | -------------------------------------------------------------------------- |
+| `teamSize`         | 5       | players per team, 1–5                                                      |
+| `roundsToWin`      | 7       | rounds a team needs to win the match                                       |
+| `bansPerTeam`      | 1       | used by the draft only (section 15)                                        |
+| `freezeTicks`      | 375     | 3 s **[tune]**; 0 means no freeze phase                                    |
+| `zoneUnlockTicks`  | 3750    | 30 s **[tune]**                                                            |
+| `zoneWinTicks`     | 1250    | 10 s **[tune]**; 0 switches the zone off **[draft D29]**                       |
+| `roundLimitTicks`  | 11250   | 90 s **[tune]**; 0 means no limit **[draft D30]**                              |
+| `roundEndTicks`    | 375     | 3 s **[tune]** **[draft D31]**                                                 |
+| `characters[10]`   | –       | one character ID per slot. The simulation accepts duplicates               |
+| `skillsOn`         | true    | false ignores every skill button                               |
+| `solo`             | false   | true: only slot 0 is active; no rounds, no timer, no win check **[draft D33]** |
+| `move`             | –       | the `MoveTuning` values of section 6                                       |
+
+The difficulty of each team is not in `MatchConfig`: the simulation does not use it. `app` passes it to the bots.
+
+**Rounds**
+
+The match has four phases **[draft D34]**: `Freeze`, `Playing`, `RoundEnd`, `MatchEnd`.
+
+- **Sides.** Team A starts on side 0 and team B on side 1 **[draft D35]**. The map is balanced but not symmetric, so the teams swap sides once: after `roundsToWin − 1` rounds that gave a point. A replayed round does not count. **[draft D36]**
+- **Round start.** Everything resets: health, shield, ammunition, weapon in hand, cooldowns, skill effects, projectiles, positions, velocity, recoil, zone counters. Bots clear their beliefs. Nothing carries over, and there is no economy. Each active player stands on the spawn point of its team's side whose spawn index equals the player's index inside its team, so slot 0 gets the same point every round on a side.
+- **Freeze** lasts `freezeTicks`. View angles apply. Movement, jump, fire and skills are ignored.
+- **Playing.** The round timer counts the ticks of this phase. All skills are ready when it starts.
+- **Zone.** The zone unlocks when the round timer reaches `zoneUnlockTicks`. Each team has its own counter. On each tick after the unlock, a team's counter gains 1 when at least one living player of that team is in the zone and no living enemy is. A counter never resets inside a round. The first team to reach `zoneWinTicks` wins the round.
+- **Round result.** At the end of each `Playing` tick, in this order **[draft D37]**:
+  1. Both teams have no living player: draw.
+  2. One team has no living player: the other team wins.
+  3. A zone counter has reached `zoneWinTicks`: that team wins.
+  4. The round timer has reached `roundLimitTicks`: the team with more living players wins; then the team with more total health of its living players, shields not counted; then the team with the higher zone counter. Still equal: draw.
+- A draw gives no point, and the round is replayed.
+- **Round end** lasts `roundEndTicks`. Players still move. Fire and skills are ignored, and nobody takes damage. Then the next round starts, or the match ends.
+- **Match end.** The first team to win `roundsToWin` rounds wins the match. With the default 7, a match has at most 13 rounds that give a point. In `MatchEnd` the simulation is frozen.
+- Dead players watch until the round ends. A dead player's command is ignored.
+- **Counts.** `WorldState` holds the rounds won per team, and kills and deaths per player. A kill counts for the attacker. A death by own splash counts as a death only. **[draft D38]**
+- **Solo.** With `solo`, the phase stays `Playing` from the first tick, the zone is off, and nothing ends the round.
+
+If two players would kill each other in the same tick, the lower slot fires first and survives. This is accepted for v1. Projectiles and splash can still kill both teams in one tick, which gives the draw of rule 1.
 
 ## 9. Bots
 
-**Navigation:** at map load, sample the floor every 32 units and keep every standing position, including stacked floors. Link neighbours by walk (up to 18 up), jump (up to 45 up), drop (up to 400 down) or jump pad. Validate walk, jump and drop links with `traceBox`; simulate the jump pad. Search with A\*, cost in seconds. For item scores, run one search with no heuristic from the bot's node: it gives the travel time to every item at once.
+Bots are individuals with team-aware goals. There is no commander logic. Bots count ticks and never read the clock. Each bot's generator is seeded from the match seed and its slot, and each team's generator from the match seed and the team, so a headless match repeats exactly.
 
-**Perception:** a bot knows an enemy's position only if the enemy is within a 120° view (60° to each side of the bot's view direction) and has clear line of sight, or made a sound within 800 units. Sounds give an approximate position, ±64 units. Line of sight is a ray from the bot's eye to the enemy's origin. A sound is a fire, jump, land, pickup or jump pad `GameEvent` caused by that enemy. Memory lasts 5 s. Bots MUST NOT read hidden enemy positions: only the perception code may read other players from `WorldState`.
+**Navigation:** at map load, sample the floor every 32 units and keep every standing position, including stacked floors. Link neighbours by walk (up to 18 up), jump (up to 45 up), drop (up to 400 down) or jump pad. Validate walk, jump and drop links with `traceBox`; simulate the jump pad. Search with A\*, cost in seconds. One search with no heuristic from the bot's node gives the travel time to every target at once. Bots do not use skill-only routes or teammate boosts, and navigation ignores other players.
+
+**Perception**
+
+- A bot knows an enemy's position only if the enemy is within a 120° view (60° to each side of the bot's view direction) and has clear line of sight, or made a sound inside the hearing radius of that sound. Line of sight is a ray from the bot's eye to the enemy's origin.
+- A sound is a `GameEvent` caused by that enemy. Hearing ignores walls. A sound gives an approximate position, ±64 units.
+
+| Sound                         | Hearing radius **[tune]** |
+| ----------------------------- | ------------------------- |
+| Weapon fire                   | 800                       |
+| Footstep, landing             | 400                       |
+| Jump **[draft D39]**              | 400                       |
+| Jump pad, skill use **[draft D40]** | 600                     |
+
+- Walking and crouching make no footsteps (section 6), so they are silent.
+- Memory lasts 5 s. Beliefs clear at round start.
+- Every bot knows the position, health and "in a fight" state of its living teammates, through walls. A player is in a fight for 2 s **[tune]** after it deals or takes damage **[draft D41]**. Enemy information is not shared between bots. There is no minimap.
+- Bots MUST NOT read hidden enemy positions: only the perception code may read other players from `WorldState`.
 
 **Decisions:** every 31 ticks (four times per second), offset by slot so that bots decide on different ticks, choose the goal with the highest score. The score of the current goal is multiplied by 1.15.
 
-| Goal                                       | Score                                               |
-| ------------------------------------------ | --------------------------------------------------- |
-| Fight visible enemy                        | `0.6 + 0.4 × (health + armor) / 200`, capped at 1.0 |
-| Get health                                 | `(100 − health) / 100`, minimum 0                   |
-| Get armor                                  | `0.5 × (100 − armor) / 100`, minimum 0              |
-| Get rocket launcher or railgun not owned   | 0.7                                                 |
-| Get ammo for an owned weapon under 5 shots | 0.5                                                 |
-| Chase remembered enemy                     | 0.45                                                |
-| Roam                                       | 0.1                                                 |
+| Goal **[draft D42]**           | Score **[tune]**                                              | Target                                    |
+| -------------------------- | ------------------------------------------------------------- | ----------------------------------------- |
+| Fight a visible enemy      | `0.6 + 0.4 × health / 100`                                    | the nearest visible enemy                 |
+| Retreat to teammates       | 0.75 when health is under 35 and a living teammate has a Protect skill that works on allies | the nearest such teammate |
+| Go to the zone             | 0.15 before the unlock, 0.5 after it, 0.9 while the enemy counter runs | a free position inside the zone  |
+| Help a teammate in a fight | 0.55 when the travel time is at most 4 s                      | the nearest teammate in a fight           |
+| Take a lane post           | 0.5 from round start until first contact                      | the bot's post                            |
+| Chase a remembered enemy   | 0.45                                                          | the last known position                   |
+| Hold                       | 0.1                                                           | stay, facing the last known enemy or the lane |
 
-Divide item scores by `1 + travel seconds / 10`. Skip items that are visibly absent: the bot has line of sight to the item's position inside its view, and the item is not present. Roam travels to a random item position. If a bot moves less than 32 units in 1 s while trying to travel, it MUST pick a new path.
+- First contact for a bot: it perceives an enemy, or it or a teammate is in a fight. **[draft D43]**
+- If a bot moves less than 32 units in 1 s while trying to travel, it MUST pick a new path. That is one stuck event.
 
-**Fighting:** strafe, changing direction every 0.4–1.2 s. Use rockets from 120 to 700 units, railgun beyond 700, otherwise the machine gun. Fall back to any weapon with ammo. Lead rockets using enemy velocity, and aim at the feet if the enemy is grounded. Do not fire rockets if the predicted impact is within 120 units of the bot.
+**Round plan**
 
-**Skill [tune]**
+- At the start of each freeze phase, each team draws one row from the table below with its team generator. The row gives the number of bots per lane, in the order lane 0, lane 1, lane 2. Bots take lanes in slot order.
 
-| Skill | Reaction | Turn speed | Aim error |
-| ----- | -------- | ---------- | --------- |
-| 1     | 600 ms   | 180°/s     | 8°        |
-| 2     | 450 ms   | 270°/s     | 5°        |
-| 3     | 320 ms   | 400°/s     | 3°        |
-| 4     | 230 ms   | 600°/s     | 1.8°      |
-| 5     | 160 ms   | 900°/s     | 1°        |
+| Bots to place | Rows **[tune]**                          |
+| ------------- | ---------------------------------------- |
+| 5             | 2-1-2, 2-2-1, 1-2-2, 3-1-1, 1-1-3, 1-3-1 |
+| 4             | 2-1-1, 1-1-2, 1-2-1, 2-0-2               |
+| 3             | 1-1-1, 2-0-1, 1-0-2                      |
+| 2             | 1-0-1, 1-1-0, 0-1-1                      |
+| 1             | 1-0-0, 0-1-0, 0-0-1                      |
 
-Reaction is the delay between first perceiving an enemy and starting to aim and fire at it. Aim error is the standard deviation of a random offset that moves smoothly to a new value every 0.3 s. Default skill is 3.
+- The post of a lane is the point at 70 % **[tune]** of the team's shortest path from its spawn index 0 to the lane's target (section 7). **[draft D44]**
+- A team table holds the claimed positions. A bot claims the free navigation node nearest to its target that is at least 64 units from every claimed node, so two bots never hold the same spot. **[draft D45]**
+- On the human's team, the bot in the lowest slot is the escort **[draft D46]**. It gets no lane. Its lane-post goal is replaced by "follow the human" with the same score, for the whole round: it moves until it is within 256 units **[tune]** of the human, then holds. The other bots of that team are placed by the row for 3 bots. When the human is dead, the escort acts like any other bot.
 
-Bots count ticks and never read the clock. Each bot's generator is seeded from the match seed and its slot, so a headless match repeats exactly.
+**Avoidance**
+
+- A bot sidesteps a teammate found by a short trace along its movement direction.
+- A bot yields when it stands inside the human's movement path.
+- The claimed positions keep two bots off the same spot.
+- The stuck rule above is the last resort.
+
+**Skill use**
+
+Skill use is data. Each skill row (section 14) names one bot trigger and at most two thresholds, `t1` and `t2`. On every decision tick, for each skill: if the skill is ready and its trigger is true, the bot draws from its generator against the skill-use chance of its difficulty; on success it aims at the trigger's aim point and presses the key. When the row has a `range`, the aim point must be inside it. A skill that no trigger describes does not ship in v1.
+
+| Category | Trigger **[draft D47]** | True when                                                                         | Aim point                         |
+| -------- | ------------------- | --------------------------------------------------------------------------------- | --------------------------------- |
+| Movement | `traverse`          | no enemy is perceived and the path to the goal is longer than `t1` units          | the next waypoint                 |
+| Movement | `engage`            | a visible enemy is between `t1` and `t2` units away                               | the enemy                         |
+| Movement | `escape`            | health is under `t1` and an enemy is visible                                      | away from the enemy               |
+| Control  | `enemy_group`       | at least `t1` perceived enemies are within `t2` units of one of them              | the middle of that group          |
+| Control  | `zone_deny`         | the enemy zone counter runs and the zone is within `t1` units                     | the centre of the zone            |
+| Control  | `cover_retreat`     | health is under `t1` and a visible enemy is within `t2` units                     | halfway between bot and enemy     |
+| Protect  | `self_low`          | health is under `t1`                                                              | none                              |
+| Protect  | `ally_low`          | a teammate in line of sight within `t2` units has health under `t1`               | that teammate                     |
+| Protect  | `fight_start`       | the bot's goal changes to "fight a visible enemy" and the enemy is within `t1` units | none                           |
+| Protect  | `ally_in_fight`     | a teammate in line of sight within `t1` units is in a fight                       | that teammate                     |
+
+**Gunplay**
+
+- Weapon choice: when the target's distance is inside `botRangeMin`–`botRangeMax` of the signature weapon and that weapon has ammunition, the bot uses it; otherwise the base weapon.
+- When the weapon's `spreadMove` is above 0.02 **[tune]**, the bot stops before firing: it releases the movement keys and fires only while its horizontal speed is at most 80, the speed with no penalty **[draft D48]**. Otherwise it fires while it strafes, changing direction every 0.4–1.2 s. Bots walk only as part of stopping to shoot.
+- The bot fires in bursts. Burst length and recoil compensation depend on the difficulty. Recoil compensation is the share of `recoilOffset` that the bot subtracts from its aim. Head aim is the share of bursts aimed at the head box instead of the body box.
+- The bot reloads when the magazine is empty, or when no enemy is visible and the magazine is under half.
+- The bot zooms when the target is beyond 900 units **[tune]** and the bot stands still.
+- For a projectile weapon the bot leads the target using its velocity. With splash, it aims at the feet of a grounded enemy and does not fire if the predicted impact is within the splash radius of the bot.
+
+**Difficulty [tune]**
+
+| Difficulty | Reaction | Turn speed | Aim error | Head aim | Recoil compensation | Burst    | Skill use |
+| ---------- | -------- | ---------- | --------- | -------- | ------------------- | -------- | --------- |
+| 1          | 600 ms   | 180°/s     | 8°        | 5 %      | 0 %                 | 12 shots | 30 %      |
+| 2          | 450 ms   | 270°/s     | 5°        | 15 %     | 25 %                | 9 shots  | 50 %      |
+| 3          | 320 ms   | 400°/s     | 3°        | 30 %     | 50 %                | 7 shots  | 70 %      |
+| 4          | 230 ms   | 600°/s     | 1.8°      | 45 %     | 75 %                | 5 shots  | 85 %      |
+| 5          | 160 ms   | 900°/s     | 1°        | 60 %     | 90 %                | 4 shots  | 100 %     |
+
+Reaction is the delay between first perceiving an enemy and starting to aim and fire at it. Aim error is the standard deviation of a random offset that moves smoothly to a new value every 0.3 s. The default difficulty is 3. Each team has its own difficulty: the menu shows one "difficulty" 1–5 that sets both, and the command line can set them apart (section 11).
+
+**What tests can observe [draft D49]**
+
+- `Bot` exposes its beliefs (per enemy: slot, position, age, seen or heard) and its current goal (kind and target). Tests and the debug overlay read them. "Does not react" means: no belief about that enemy.
+- The path follower is a unit of its own: it takes a destination and returns the movement part of a `UserCmd`. Tests of bot movement drive it directly.
+- The stuck check runs 10 bots at difficulty 3 for 37,500 ticks (5 minutes) on 3 seeds. Each run MUST count fewer than 10 stuck events: under 1 per bot per 5 minutes.
+- The 1 ms search limit measures one A\* search between the two spawn points with index 0 on `arena01`, in release on the development Mac.
 
 ## 10. Presentation
 
-- **World:** flat-shaded brushes with grid textures generated in code, chosen by material name. One sun with a 2048 shadow map, sky and ground ambient light, up to 16 point lights. Each point light takes its colour and radius from its `light` entity. The sun direction, the sun colour and the two ambient colours are constants in `render`, set in T18.
-- **Players:** a robot built from boxes, one colour per player. Code-driven leg and torso motion. No model files.
-- **Weapon view:** the current weapon, built from boxes, at the lower right of the first-person view.
-- **Items:** one box-built shape and one colour per item type.
-- **Effects:** rocket trail, explosion, rail beam, tracers, bullet sparks, hit flash. Pooled, at most 4096 particles.
-- **HUD:** health, armor, ammo, crosshair, frag count, time, kill feed, optional speed meter and FPS.
-- **Scoreboard:** one row per player, sorted by score, with the player's colour, name and score.
-- **Sound:** generated by `tools/gen_sounds.py` as 16-bit 48 kHz WAV. Positional for the world, plus a non-positional hit sound. The WAV files are committed.
-- **Font:** one OFL-licensed font, with its licence committed. T11 picks it and records it in `docs/DECISIONS.md`.
-- **Settings:** TOML file in the folder returned by `SDL_GetPrefPath`. Invalid values fall back to defaults with a log message.
+- **World:** flat-shaded brushes with grid textures generated in code, chosen by material name. One sun with a 2048 shadow map, sky and ground ambient light, up to 16 point lights. Each point light takes its colour and radius from its `light` entity. The sun direction, the sun colour and the two ambient colours are constants in `render`, set in T39.
+- **Characters:** built from boxes out of a data table, with code-driven leg and torso motion and no model files. The head part sits exactly where the head box is. The team colour dominates: team A is blue (0.25, 0.55, 1.0) and team B is orange (1.0, 0.45, 0.15) **[draft D50]**. Silhouette detail and a name tag identify the character. A player's name is the code name of its character **[draft D51]**.
+- **Weapon view:** the weapon in hand, built from boxes, at the lower right of the first-person view.
+- **Effects:** tracers, bullet sparks, hit flash, projectile trails, explosions. Skill effects come from a small set of effect kinds chosen by the skill row: area volume, burst, beam, tint, with one colour per skill. Pooled, at most 4096 particles. Effects come only from `GameEvent`, except what lasts: projectile trails are drawn from `projectiles` and area volumes from the active skill effects in `WorldState`.
+- **HUD:** health, shield, magazine and reserve, three cooldown icons, dynamic crosshair, hit marker, round timer, round score, living players per team, zone state with both counters, kill feed with the hit zone, teammate markers through walls, a team health list, optional speed meter and FPS. Icons are generated from simple glyphs.
+- **Round and match screens:** a round-end banner, a match-end scoreboard, and a scoreboard on Tab: one row per player with character, kills, deaths and alive state, grouped by team.
+- **Spectating:** a dead human watches a living teammate in first person. The fire key cycles through the living teammates; the first one is the escort bot. A key fast-forwards the simulation at 4× until the round ends (section 4).
+- **Zoom:** `app` changes the field of view to `zoomFov` and scales the mouse sensitivity by `zoomFov / fov`. There is no scope art.
+- **Sound:** generated by `tools/gen_sounds.py` as 16-bit 48 kHz WAV. One sound per weapon kind and per effect kind, varied by pitch or filter. Positional for the world, plus a non-positional hit sound. The WAV files are committed.
+- **Font:** one OFL-licensed font, with its licence committed. T15 picks it and records it in `docs/DECISIONS.md`.
 - **Files:** assets load from the `assets` folder next to the executable (`SDL_GetBasePath`). The build copies `assets/` there.
+
+**Settings [draft D52]**
+
+A TOML file in the folder returned by `SDL_GetPrefPath`. A value outside its range falls back to the default with a log message.
+
+| Setting             | Range                               | Default       |
+| ------------------- | ----------------------------------- | ------------- |
+| Mouse sensitivity   | 0.1 to 20                           | 3.0           |
+| Horizontal FOV      | 80 to 130                           | 100           |
+| Zoom mode           | hold, toggle                        | hold          |
+| Frame limit         | 30 to 1000, or 0 for none           | 250           |
+| Vsync               | off, on                             | off           |
+| Fullscreen          | off, on                             | on            |
+| Resolution          | one of the display's modes          | desktop mode  |
+| Quality             | low, high                           | high          |
+| Master volume       | 0 to 100                            | 80            |
+| Speed meter, FPS    | off, on                             | off           |
+| Key bindings        | one SDL scancode name or mouse button per action of section 4 | section 4 |
+| Team size           | 1 to 5                              | 5             |
+| Difficulty          | 1 to 5                              | 3             |
 
 ## 11. Testing
 
 - Unit tests run without a window or audio device.
-- `project341 --headless --map arena01 --bots 8 --ticks N --seed S` runs a bot match and prints the hash, kills, stuck events and tick times. A headless match has no frag limit and stops after N ticks. It MUST exit with a non-zero code on an invalid state.
 - Invalid state means NaN, a player inside a solid, or a player outside the map.
 - The allocation check: the test program replaces global `operator new` with a counting version. The count MUST NOT change across ticks.
-- `tools/check_includes.py` runs as a test. It fails on any `#include` that the module table in the ADR forbids.
-- Tests that run whole matches (T15, T16) carry the label `slow`. The debug preset skips them; the release preset runs them.
-- Timing checks (T04, T12, T16) run in release on the development Mac, and the result is recorded in the ticket. CI does not assert times.
-- From T02 on, each ticket's acceptance tests are written before its code (`CLAUDE.md` gives the steps). They live in `tests/acceptance/<ticket>/`, where `<ticket>` is the ticket's file name without `.md`. Each folder builds its own test program, so a test for code that does not exist yet breaks only that program. T01 and T20 have no acceptance tests: T01 creates the test runner, and T20's checks are CI results.
+- `tools/check_includes.py` runs as a test. It fails on any `#include` that the module table in the ADR forbids, and on any call of `World::restoreState` under `src/`.
 - Debug builds use AddressSanitizer and UBSan on macOS. Windows CI uses AddressSanitizer only.
 - Warnings are errors for project code: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wdouble-promotion` and MSVC `/W4`.
-- Until T20 is done there is no CI. Every check runs on the development Mac. The owner builds on Windows by hand with `docs/BUILDING.md`, at least before each OWNER CHECK that names Windows. A ticket's results MUST say that Windows was not verified.
+- Until T41 is done there is no CI. Every check runs on the development Mac. The owner builds on Windows by hand with `docs/BUILDING.md` at every gate ticket. A ticket's results MUST say that Windows was not verified.
+
+**Check tags**
+
+Every acceptance check carries one tag.
+
+| Tag        | Meaning                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `[test]`   | Deterministic and headless. Run by `ctest`. Written before the code                           |
+| `[manual]` | An objective result from a command. Claude runs it and records the result in the ticket       |
+| `[owner]`  | Human judgement. This is the OWNER CHECK, and it appears only on gate tickets                 |
+
+- A `[manual]` check MUST name a measurable pass condition. Without one it is `[owner]`.
+- Logic that can run headless is split out and tagged `[test]`.
+- The scenario skill receives the `[test]` checks only. A ticket with no `[test]` check skips the scenario step.
+- Timing checks are always `[manual]`. They live in test programs labelled `timing`. The `debug` and `release` presets exclude that label; the `timing` preset runs it in release on the development Mac. CI never runs it.
+- Tests that run whole matches carry the label `slow`, set per test case. The `debug` preset skips them; the `release` preset runs them.
+
+**Tests first**
+
+- Each ticket's `[test]` checks are written before its code (`CLAUDE.md` gives the steps). They live in `tests/acceptance/<ticket>/`, where `<ticket>` is the ticket's file name without `.md`. Each folder builds its own test program, so a test for code that does not exist yet breaks only that program.
+- `.scratch/<ticket>/plan.md` names every public header, type and signature the tests may use. A red test is valid only if the first compiler error in its program is a missing header or symbol that `plan.md` names. Any other compiler error is a broken test, fixed before the tests are committed and locked.
+- The first step of the code work declares that interface with empty bodies. From then on the program compiles and each test fails on its assertion.
+- A locked test folder changes only by the unlock steps in `CLAUDE.md`, and each unlock is recorded in `docs/DECISIONS.md`.
+
+**Setting up state**
+
+- `World::restoreState(const WorldState&)` copies the state and clears the event list. Only tests and tools call it. A test loads a map, reads `state()`, edits a copy, restores it, then ticks.
+- `tests/support/` holds one helper that returns a neutral `MatchConfig`: `freezeTicks` 0, `zoneWinTicks` 0, `roundLimitTicks` 0, `skillsOn` false, `teamSize` 1. Every ticket that adds a `MatchConfig` field adds its neutral value there. A change to `tests/support/` is shown in review as an item of its own.
+- Tests use fixture maps with only the entities they need, place players through `restoreState`, and read values from `state()`.
+- One smoke test per milestone runs the real map and the default config.
+
+**Headless runs [draft D53]**
+
+`project341 --headless --ticks N --seed S` runs bot matches with no human and stops after N ticks. When a match ends before that, the next one starts at once with the same options and the seed raised by 1. The run prints one `key=value` line per item and MUST exit with a non-zero code on an invalid state.
+
+```
+ticks=75000
+hash=0123456789abcdef
+matches=1
+rounds_a=7
+rounds_b=5
+draws=0
+kills_a=41
+kills_b=38
+stuck=0
+invalid=0
+tick_ms_p50=0.21
+tick_ms_p99=0.48
+tick_ms_max=0.90
+```
+
+`matches` counts finished matches; `rounds_a` and `rounds_b` add up over all matches of the run. `hash` is the state hash after the last tick.
 
 **Command line**
 
-| Flag                           | Meaning                                                         |
-| ------------------------------ | --------------------------------------------------------------- |
-| `--map NAME`                   | Map to load. Default `arena01`                                  |
-| `--bots N`                     | Number of bots: 0–7 in the game, 1–8 headless. Default 3        |
-| `--skill K`                    | Bot skill 1–5. Default 3                                        |
-| `--seed S`                     | Match seed. Default: taken from the clock when the match starts |
-| `--headless`                   | No window or sound. Needs `--ticks N`. Prints the report, exits |
-| `--benchmark FILE`             | T19: replay a seeded bot match, write frame times to a CSV file |
-| `--screenshot FILE --size WxH` | T11: draw one frame off-screen at that size, save a PNG, exit   |
+| Flag                               | Meaning                                                                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `--map NAME`                       | Map to load. Default `arena01`                                                                                       |
+| `--team-size N`                    | Players per team, 1–5. Default 5                                                                         |
+| `--bots 0`                         | Solo: the human alone on the map, no rounds, no timer, no win check. Any other value is an error         |
+| `--skill K`                        | Difficulty 1–5 for both teams. Default 3                                                                             |
+| `--skill-a K`, `--skill-b K`       | Difficulty for one team                                                                                              |
+| `--chars-a LIST`, `--chars-b LIST` | Characters of one team: `teamSize` code names separated by commas, in slot order. Duplicates are allowed **[draft D56]** |
+| `--seed S`                         | Match seed. Default: taken from the clock when the match starts                                                      |
+| `--headless`                       | No window or sound. Needs `--ticks N`. Prints the report, exits                                                      |
+| `--benchmark FILE`                 | T40: replay a seeded bot match, write frame times to a CSV file                                                      |
+| `--screenshot FILE --size WxH`     | T15: draw one frame off-screen at that size, save a PNG, exit                                                        |
 
-Until T17 adds the menu, the game starts straight into a match set by these flags. Until T15, bot slots hold idle players that send empty commands.
+- When `--chars-a` or `--chars-b` is absent, the seeded auto-draft (section 15) fills that team.
+- Until T38 adds the menu, the game starts straight into a match set by these flags. Until T22, bot slots hold idle players that send empty commands. Until T26, every player has the base weapon only and no skills.
+- The benchmark uses a fixed seed and a fixed tick count, with vsync off and the frame limit off. The rest is the owner's call in T40.
 
 **Code style and static checks**
 
-Each check gives the same result for the same commit on any machine. Once T20 is done, CI runs all of them and fails on any finding.
+Each check gives the same result for the same commit on any machine. Once T41 is done, CI runs all of them and fails on any finding.
 
 | Check                             | Tool                                       | Rule                                                                                                                                                     |
 | --------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -397,152 +792,298 @@ A `NOLINT` comment or a `clang-format off` block MUST name the check and give a 
 
 ## 12. Tickets
 
-Create the ticket files (section 13) before T01 starts. `docs/DECISIONS.md` already exists then; T01 keeps it. Do the tickets in order unless dependencies allow otherwise. A dependency is met only when its status is `done`. Every ticket also reads the ADR. **OWNER CHECK** means a person must play and approve. An **OWNER** line is an action for the owner; it does not block `done`.
+Create the ticket files (section 13) before T01 starts. Do the tickets in order unless dependencies allow otherwise. A dependency is met only when its status is `done`.
+
+- Every ticket also reads the ADR and `docs/DECISIONS.md`.
+- Each milestone ends with one gate ticket, and every ticket of the next milestone depends on it. Only a gate ticket has an **OWNER CHECK**: a person must play and approve. Judgement inside a milestone is collected and judged at the gate in one play session.
+- An **OWNER** line is an action for the owner; it does not block `done`. Every gate has this one: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
+- Each check has a tag: `[test]`, `[manual]` or `[owner]` (section 11). A ticket with no `[test]` check skips the scenario step.
+- The Accept lines name the checks that must exist. `/core:plan` adds one criterion for every other rule in the ticket's Read sections and in each decision that names the ticket.
 
 ### Milestone 1: Foundation
 
 **T01 Project setup**
 
-- Depends on: none. Read: 1, 2, 3, 11.
-- Do: folders, CMake presets `debug` and `release`, pinned dependencies, module libraries, the generated name header from section 1, one sample test, a test program for each folder under `tests/acceptance/`, `tools/check_includes.py`, `docs/DECISIONS.md`, `docs/BACKLOG.md`, `docs/BUILDING.md` (prerequisites and the configure, build, test and run commands for macOS and Windows), `.gitignore`, `.gitattributes`, `.editorconfig`, `.clang-format`, `.clang-tidy`, the `format` and `format-check` targets, the `lint` preset.
-- Accept: a clean checkout configures, builds and passes tests using only the commands in `CLAUDE.md`. Adding an SDL include to `src/sim` fails the build. Adding a `render` include to `src/sim` fails `ctest`. A badly formatted file fails `format-check`. A variable named `Bad_Name` fails the `lint` build. `#include <chrono>` in `src/sim` fails `ctest`. Changing the display name in CMake changes it everywhere after a rebuild. With the commands in `CLAUDE.md`, a test program under `tests/acceptance/` that does not compile fails `ctest`, and every other test still builds and passes.
-- OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
+- Depends on: none. Read: 1, 2, 3, 11, 13.
+- Do: folders, CMake presets `debug`, `release` and `timing`, pinned dependencies, module libraries, the generated name header from section 1, `core` logging, one sample test, a test program for each folder under `tests/acceptance/`, the `slow` and `timing` labels set per test case, an empty `tests/support/` library, `tools/check_includes.py`, `docs/BACKLOG.md`, `docs/BUILDING.md` (prerequisites and the configure, build, test and run commands for macOS and Windows), `.gitattributes`, `.editorconfig`, `.clang-format`, `.clang-tidy`, the `format` and `format-check` targets, the `lint` preset. Extend `.gitignore` and `docs/DECISIONS.md`.
+- Do not: overwrite a file that already exists.
+- Accept: `[manual]` a clean checkout configures, builds and passes tests using only the commands in `CLAUDE.md`. `[manual]` Adding an SDL include to `src/sim` fails the build. `[manual]` Adding a `render` include to `src/sim` fails `ctest`. `[manual]` `#include <chrono>` in `src/sim` fails `ctest`. `[manual]` A badly formatted file fails `format-check`. `[manual]` A variable named `Bad_Name` fails the `lint` build. `[manual]` Changing the display name in CMake changes it everywhere after a rebuild. `[manual]` A test program under `tests/acceptance/` that does not compile fails `ctest`, and every other test still builds and passes. `[manual]` A test case labelled `slow` runs in `release` and not in `debug`; one labelled `timing` runs only in the `timing` preset.
 
 **T02 Window, input and main loop**
 
 - Depends on: T01. Read: 1, 4, 5, 11.
-- Do: SDL3 window, OpenGL 4.1 context, fixed-step loop, raw mouse, `UserCmd` creation, fullscreen toggle, ImGui overlay with frame and tick times, parsing of the `--map`, `--bots`, `--skill` and `--seed` flags.
-- Accept: loop logic is unit tested with a fake clock that returns absolute timestamps, with frame `i` at `round(i × 1e9 / fps)` ns: 1 s gives 125 ticks at 30, 60 and 1000 FPS; a 1 s stall runs 10 ticks; a short button press is not lost.
+- Do: SDL3 window, OpenGL 4.1 context, fixed-step loop, raw mouse, `UserCmd` creation with every button of section 4, fullscreen toggle, ImGui overlay with frame and tick times, a message box for a fatal error at startup, parsing of the flags `--map`, `--team-size`, `--bots`, `--skill`, `--skill-a`, `--skill-b` and `--seed`.
+- Accept: `[test]` loop logic with a fake clock that returns absolute timestamps, with frame `i` at `round(i × 1e9 / fps)` ns: 1 s gives 125 ticks at 30, 60 and 1000 FPS; a 1 s stall runs 10 ticks; a short button press is not lost. `[test]` Every flag parses to its value, and a value outside its range is an error. `[test]` Held keys and latched presses give the right `UserCmd` buttons. `[manual]` The window opens and closes with no OpenGL error in a debug run.
+
+**T03 Gate: foundation**
+
+- Depends on: T01, T02. Read: 2, 11.
+- Checklist: the window opens on both systems; the mouse is captured and released; fullscreen toggles.
+- Accept: `[manual]` debug and release build with zero warnings and pass all tests; `format-check` and the `lint` build are clean. `[owner]` OWNER CHECK: the project builds and passes its tests on the Windows PC, and the checklist holds on macOS and Windows.
 
 ### Milestone 2: Movement
 
-**T03 Map loading**
+**T04 Map loading**
 
-- Depends on: T01. Read: 5, 7.
-- Do: Valve 220 parser, brush faces, entities, `gen_arena01.py`, committed `arena01.map`.
-- Accept: a box gives 6 faces and 8 vertices; a ramp gives correct normals; broken files return an error with a line number and do not crash; arena01 has 8 spawns and 12 items.
+- Depends on: T03. Read: 5, 7.
+- Do: Valve 220 parser, brush faces, the entities and map errors of section 7, `tools/gen_arena01.py`, committed `arena01.map`, fixture maps for tests.
+- Accept: `[test]` a box gives 6 faces and 8 vertices; a ramp gives correct normals; broken files return an error with a line number and do not crash. `[test]` Every map error of section 7. `[test]` `arena01` has 5 spawn points per side, 1 zone, 2 lane points and 1 jump pad. `[manual]` Running `gen_arena01.py` gives the committed file byte for byte.
 
-**T04 Collision**
+**T05 Collision**
 
-- Depends on: T03. Read: 7.
+- Depends on: T04. Read: 5, 7.
 - Do: `traceBox`, bevel planes, grid.
-- Accept: tests for floor, wall, ramp, edge, corner, zero-length and start-in-solid traces. Grid and brute force give the same result for 100,000 seeded random traces. Average trace under 5 µs in release.
+- Accept: `[test]` traces against a floor, wall, ramp, edge and corner. `[test]` Every row of the trace results table. `[test]` Grid and brute force give the same result for 100,000 seeded random traces. `[manual]` Average trace under 5 µs in the `timing` preset.
 
-**T05 Player movement**
+**T06 Player movement**
 
-- Depends on: T04. Read: 3, 5, 6, 7, 11.
-- Do: `World`, movement tick, crouch, jump pads, state hash.
-- Accept: every row in the section 6 test table; an 18-unit step is climbed and a 19-unit step is not when walking; a player holding forward walks up ramps A and B onto the walkways; the jump pad requirement in section 7 holds from all four sides of the pad; 100,000 ticks of random input cause no invalid state; two equal runs give equal hashes; no allocation in `tick`.
+- Depends on: T05. Read: 3, 5, 6, 7, 8, 11.
+- Do: `World`, `MatchConfig` with the fields this ticket needs, `WorldState` with the PCG32 generator, `restoreState`, placing each active player on its spawn point, the movement tick, crouch, walk, footsteps, jump pads, the state hash, the validity check, the neutral `MatchConfig` helper in `tests/support/`.
+- Accept: `[test]` every row in the section 6 test table. `[test]` An 18-unit step is climbed and a 19-unit step is not when walking. `[test]` A player holding forward walks up the north ramp and the south ramp onto the catwalks. `[test]` The jump pad rule in section 7 holds from all four sides of the pad. `[test]` Footsteps: one per 96 units above speed 160, none while walking or crouched. `[test]` 100,000 ticks of random input cause no invalid state; two equal runs give equal hashes; no allocation in `tick`. `[test]` `restoreState` then `tick` gives the same hash as the run the state came from. `[manual]` A call of `restoreState` added under `src/` fails `ctest`.
 
-**T06 World rendering and camera**
+**T07 Player collision**
 
-- Depends on: T02, T05. Read: 4, 5, 6, 7, 10.
-- Do: brush renderer, grid textures, basic light, first-person camera, interpolation, live tuning panel for movement, speed meter.
-- Accept: arena01 renders with no OpenGL errors in a debug run; brushes are drawn in at most 20 draw calls.
-- OWNER CHECK: the mouse feels direct on macOS and Windows; walking, strafe-jumping, ramps and the jump pad feel right. **Do not start Milestone 3 until this is approved.**
+- Depends on: T06. Read: 5, 6, 7.
+- Do: movement against player boxes, standing on players, the rules that never create overlap, the rule for players that overlap anyway.
+- Accept: `[test]` one test for each rule under "Player collision". `[test]` A player on a standing teammate's head reaches the top of a 96-high block with a jump; from the floor it does not. `[test]` 100,000 ticks of random input for 10 players cause no invalid state and no new overlap; two equal runs give equal hashes.
 
-### Milestone 3: Combat
+**T08 World rendering and camera**
 
-**T07 Weapons and damage**
+- Depends on: T03, T07. Read: 4, 5, 6, 7, 10.
+- Do: brush renderer, grid textures, basic light, first-person camera, interpolation, the map and `World` wired into the app loop, a plain box for every other player, debug line drawing, live tuning panel for movement, speed meter.
+- Accept: `[test]` blended positions for `alpha` 0, 0.5 and 1; the view angles are not blended. `[manual]` `arena01` renders with no OpenGL errors in a debug run. `[manual]` Brushes are drawn in at most 20 draw calls.
 
-- Depends on: T05. Read: 7, 8.
-- Do: three weapons, switching, projectiles, splash, knockback, armor, death.
-- Accept: a test for every rule in the section 8 combat list; a rocket fired at the feet while jumping gives more height than a jump alone; walls block splash; the railgun hits two players in line.
+**T09 Gate: movement**
 
-**T08 Items and match rules**
+- Depends on: T04, T05, T06, T07, T08. Read: 4, 6, 7.
+- Checklist: mouse feel; walking, strafe-jumping, both ramps and the jump pad; walk; running into idle players; a boost from a teammate's head onto a boost block.
+- Values to try: `pm_autohop`, `pm_aircontrol`, the walk speed factor.
+- Accept: `[owner]` OWNER CHECK: the mouse feels direct on macOS and Windows, and everything on the checklist feels right.
 
-- Depends on: T07. Read: 7, 8.
-- Do: pickups, respawns, spawn selection, scoring, match states.
-- Accept: a test for each item, limit and timer; no spawn overlaps a player; ties continue past the time limit.
+### Milestone 3: Round game
 
-**T09 Combat visuals**
+**T10 Teams, spawns and rounds**
 
-- Depends on: T06, T08. Read: 10.
-- Do: robots, weapon view, item shapes, all effects in section 10.
-- Accept: effects come only from `GameEvent`, except the rocket trail, which is drawn from `projectiles`; 4096 particles cause no allocation; the particle limit is never exceeded.
-- OWNER CHECK: hits and explosions are easy to read.
+- Depends on: T09. Read: 1, 7, 8, 11.
+- Do: the `MatchConfig` fields of section 8, teams and sides, the four phases, the freeze, the round result rules except the zone, draws, the score, the side swap, the match end, the full reset, solo mode, the kill and death counts, the match events.
+- Accept: `[test]` one test for each rule under "Rounds" except the zone. `[test]` The round-limit order as one table: living players, total health, zone counter, draw. `[test]` After a round start every player field has its round-start value. `[test]` A draw gives no point and does not count toward the side swap. `[test]` Solo mode never leaves `Playing`.
 
-**T10 Sound**
+**T11 Zone**
 
-- Depends on: T02, T08. Read: 10.
+- Depends on: T10. Read: 7, 8.
+- Do: zone unlock, the two counters, the zone win.
+- Accept: `[test]` a counter does not run before the unlock, with an enemy in the zone, or with nobody in the zone. `[test]` A counter keeps its value when the team leaves. `[test]` The first team to `zoneWinTicks` wins the round. `[test]` `zoneWinTicks` 0 switches the zone off.
+
+**T12 Base weapon and damage**
+
+- Depends on: T10. Read: 5, 8.
+- Do: the weapon table with the base weapon row, firing, traces against hit volumes, hit zones, falloff, the damage steps, death, the `WeaponFire`, `Damage` and `Death` events.
+- Accept: `[test]` hits to kill as one table: body, head and legs at close range, at `falloffStart`, halfway and at `falloffEnd`. `[test]` The head box is tested first; the leg split; crouched volumes. `[test]` A shot passes through a teammate and hits the enemy behind. `[test]` Dead players are not hit. `[test]` Fire is ignored in `Freeze` and `RoundEnd`. `[test]` Killing the last enemy ends the round.
+
+**T13 Spread, recoil and reload**
+
+- Depends on: T12. Read: 8.
+- Do: spread, recoil, magazine, reserve, reload.
+- Accept: `[test]` the spread formula as one table: speeds 0, 80, 200, 320 and 500, airborne, crouched. `[test]` 10,000 seeded offsets lie inside the disc, and their mean radius is two thirds of the disc radius, ±2 %. `[test]` Recoil adds, stops at `recoilMax`, recovers and resets. `[test]` The simulation never writes view angles. `[test]` Every rule under "Ammo and reload" that needs one weapon. `[test]` Two equal runs give equal hashes.
+
+**T14 Combat visuals**
+
+- Depends on: T08, T13. Read: 5, 10.
+- Do: box-built players in team colours, weapon view, tracers, sparks, hit flash, death, the particle pool, the camera drawn with `recoilOffset`.
+- Accept: `[test]` 4096 particles cause no allocation, and the particle limit is never exceeded. `[test]` Every effect starts from a `GameEvent`. `[manual]` No OpenGL errors in a debug run.
+
+**T15 HUD**
+
+- Depends on: T11, T14. Read: 8, 10, 11.
+- Do: 2D quads and text in `render`, the font, the HUD items that exist so far, the round-end banner, the match-end scoreboard, `--screenshot`.
+- Accept: `[test]` every HUD element stays on screen at 1280×720, 1920×1080, 2560×1440 and 3440×1440. `[test]` The crosshair gap follows the spread formula. `[manual]` Screenshots at those sizes are committed under `docs/tickets/T15/`.
+
+**T16 Sound**
+
+- Depends on: T02, T13. Read: 10.
 - Do: sound generator, playback, positional audio, volume control.
-- Accept: every event type has a sound or a listed reason for none; the game still runs with no audio device.
-- OWNER CHECK: direction is clear and nothing is irritating.
+- Accept: `[test]` every event type has a sound or a listed reason for none. `[manual]` The game still runs with no audio device.
 
-**T11 HUD**
+**T17 Gate: round game**
 
-- Depends on: T08, T06. Read: 10, 11.
-- Do: all HUD items, the scoreboard on Tab, and `--screenshot`.
-- Accept: a unit test proves that every HUD element stays on screen at 1280×720, 1920×1080, 2560×1440 and 3440×1440; screenshots at those sizes are committed under `docs/tickets/T11/`.
+- Depends on: T10, T11, T12, T13, T14, T15, T16. Read: 8, 10.
+- Checklist: shooting idle players at rest, while moving and in the air; recoil; reload; head, body and leg hits are easy to read; freeze, round end and the zone display are clear; sound direction is clear and nothing is irritating.
+- Values to try: the base weapon row, the crouch spread factor, the freeze and round-end times.
+- Accept: `[owner]` OWNER CHECK: the base weapon feels right, and a round is easy to follow.
 
 ### Milestone 4: Bots
 
-**T12 Navigation**
+**T18 Navigation**
 
-- Depends on: T05, T06. Read: 7, 9.
+- Depends on: T17. Read: 5, 6, 7, 9.
 - Do: graph generation, link checks, A\*, debug drawing.
-- Accept: a path exists from every spawn to every item; no link passes through a solid; generation takes under 2 s in release; a path search takes under 1 ms.
+- Accept: `[test]` a path exists from every spawn point to the zone, to both lane points and to every other spawn point. `[test]` No link passes through a solid. `[test]` Every measured rule of `arena01` in section 7. `[manual]` Generation takes under 2 s and the search of section 9 under 1 ms, in the `timing` preset.
 
-**T13 Bot movement**
+**T19 Bot movement**
 
-- Depends on: T12. Read: 9.
-- Do: path following through `UserCmd`, jumps, drops, jump pad, stuck recovery.
-- Accept: one bot reaches every item from every spawn within 30 s each; fewer than 1 stuck event per bot per 5 minutes.
+- Depends on: T18. Read: 5, 6, 7, 9.
+- Do: the path follower through `UserCmd`, jumps, drops, the jump pad, the stuck rule, avoidance.
+- Accept: `[test]` the path follower reaches the zone, both lane points and both catwalks from every spawn point within 30 s each. `[test]` A bot sidesteps a teammate in its way, and yields to the human. `[test]` A blocked bot counts one stuck event and picks a new path. `[test]` `slow`: the stuck check of section 9.
 
-**T14 Perception and decisions**
+**T20 Perception**
 
-- Depends on: T08, T13. Read: 9.
-- Do: sight, hearing, memory, goal scoring.
-- Accept: a bot does not react to a silent enemy behind it or behind a wall; memory expires at 5 s; a test covers each goal.
+- Depends on: T18. Read: 5, 9.
+- Do: sight, hearing, memory, team knowledge, the "in a fight" state, the beliefs that tests can read.
+- Accept: `[test]` a bot has no belief about a silent enemy behind it or behind a wall. `[test]` Each sound is heard inside its radius and not outside; a walking or crouching enemy is not heard. `[test]` A heard position is within 64 units of the real one. `[test]` Memory expires at 5 s, and beliefs clear at round start. `[test]` A bot knows its teammates through walls; an enemy seen by one bot is not known to another.
 
-**T15 Aiming and fighting**
+**T21 Decisions and round plan**
 
-- Depends on: T07, T14. Read: 9, 11.
-- Do: turn limits, aim error, reaction time, weapon choice, strafing, rocket leading, the headless match loop that its match test uses.
-- Accept: turn speed never exceeds the skill limit; in 20 seeded 1v1 headless matches of 75,000 ticks each, skill 5 has the higher score at least 18 times, and a tie does not count.
-- OWNER CHECK: skill 3 is a fair and believable opponent.
+- Depends on: T19, T20. Read: 7, 8, 9.
+- Do: goal scoring, the round plan, lane posts, claimed positions, the escort, the goal that tests can read.
+- Accept: `[test]` one test for each goal row. `[test]` The 1.15 factor keeps the current goal against a score up to 15 % higher. `[test]` Every row of the round plan places exactly the bots it names. `[test]` No two bots claim one position. `[test]` The escort follows the human and holds within 256 units. `[test]` Equal seeds give equal plans.
 
-**T16 Headless matches**
+**T22 Aiming and gunplay**
 
-- Depends on: T15. Read: 11.
-- Do: headless command, a `slow` match test with 8 bots for 75,000 ticks on 3 seeds that checks invalid state, kills and hashes.
-- Accept: no invalid state; at least 20 kills in total per match; equal seeds give equal hashes on the same build; 99% of ticks at or under 1.0 ms in release on the development Mac.
+- Depends on: T13, T21. Read: 5, 8, 9, 11.
+- Do: turn limits, aim error, reaction time, head aim, recoil compensation, bursts, stopping to shoot, the reload rule, strafing, the headless match loop that its match test uses.
+- Accept: `[test]` the turn speed never exceeds the limit of the difficulty. `[test]` A bot does not fire before its reaction time. `[test]` A bot with the base weapon fires only at speed 80 or under. `[test]` The reload rule. `[test]` `slow`: in 20 seeded headless matches with `--skill-a 5 --skill-b 1`, team A wins at least 18. **[draft D57]**
 
-### Milestone 5: Release
+**T23 Headless matches**
 
-**T17 Menus and settings**
+- Depends on: T22. Read: 8, 11.
+- Do: the headless command and its report, a `slow` match test with 10 bots for 75,000 ticks on 3 seeds.
+- Accept: `[test]` `slow`: no invalid state; at least 20 kills in total and at least 5 rounds finished per run; equal seeds give equal hashes on the same build. `[test]` The report has every key of section 11. `[manual]` 99% of ticks at or under 1.0 ms in the `timing` preset.
 
-- Depends on: T09, T10, T11, T15. Read: 4, 9, 10, 11.
-- Do: main menu, pause, results, bot count and skill, key binding, mouse, FOV, volume, video settings, saved file.
-- Accept: settings survive a restart; a corrupt file loads defaults; the whole menu works with keyboard and with mouse.
+**T24 Spectating and team display**
 
-**T18 Lighting pass**
+- Depends on: T15, T22. Read: 4, 10.
+- Do: spectating, the fast-forward key, teammate markers through walls, the team health list, the scoreboard on Tab.
+- Accept: `[test]` the first spectated player is the escort; the fire key cycles through living teammates only. `[test]` Fast-forward runs four times the ticks and stops when the round ends. `[test]` The new HUD elements stay on screen at the four sizes of T15.
 
-- Depends on: T09, T17. Read: 7, 10.
-- Do: shadow map, ambient light, point lights, quality levels low and high, the quality entry in the video settings menu.
-- Accept: low quality turns shadows off; no OpenGL errors.
-- OWNER CHECK: players stay easy to see everywhere.
+**T25 Gate: bots**
 
-**T19 Performance pass**
+- Depends on: T18, T19, T20, T21, T22, T23, T24. Read: 8, 9.
+- Checklist: full matches of 5v5 at difficulty 1, 3 and 5; the escort; teammates that block the way; spectating after death.
+- Values to try: the goal scores, the difficulty table, the round plan rows, the zone times, the round limit, the hearing radii.
+- Accept: `[owner]` OWNER CHECK: 5v5 with the base weapon only is fun, and difficulty 3 is a fair and believable opponent.
 
-- Depends on: T16, T17, T18. Read: 1, 4, 11.
+### Milestone 5: Skills and the first two characters
+
+**T26 Characters and loadout**
+
+- Depends on: T25. Read: 8, 11, 14.
+- Do: the character table with Bolt and Mast, their weapon rows, `MatchConfig.characters`, `--chars-a` and `--chars-b`, the signature weapon slot, weapon switch.
+- Accept: `[test]` each character spawns with the base weapon and its signature weapon. `[test]` A switch takes 50 ticks, and the weapon cannot fire during it. `[test]` A switch cancels a reload and loses the progress; a holstered weapon does not reload; recoil resets on a switch. `[test]` Duplicate characters are accepted; an unknown code name is an error.
+
+**T27 Pellets and zoom**
+
+- Depends on: T26. Read: 8, 14.
+- Do: several traces per shot, the zoom state, the zoomed field of view and mouse sensitivity in `app`.
+- Accept: `[test]` each pellet has its own offset and its own hit zone. `[test]` The four conditions for zoom; `spreadZoomed` replaces `spreadStill`; zoom drops after a shot and returns after the fire interval plus the zoom-in time. `[test]` Long rifle: one head hit kills, also through a shield of 50; one body hit does not; two body hits kill.
+
+**T28 Skill system**
+
+- Depends on: T26. Read: 6, 7, 8, 14.
+- Do: the three skill buttons, skill rows, cooldowns, the deliveries and effects that Bolt and Mast use, effect storage, the `SkillUse` event, the reset at round start.
+- Do not: build a delivery or an effect that no built character uses.
+- Accept: `[test]` one test for each rule under "Skill mechanism". `[test]` One test for each delivery and each effect of the six skills, with the values of their rows. `[test]` Control skills do not affect teammates; Protect skills do not affect enemies. `[test]` A full area array blocks the skill and starts no cooldown. `[test]` No effect is left after a round start. `[test]` No allocation in `tick`; two equal runs give equal hashes.
+
+**T29 Skill and character visuals**
+
+- Depends on: T15, T28. Read: 10, 14.
+- Do: character models from the data table, name tags, the four effect kinds, cooldown icons, the shield on the HUD, sounds per effect kind and weapon kind, the weapon view of the signature weapons.
+- Accept: `[test]` the head part of every character model equals the head box. `[test]` Every skill row maps to an effect kind, a colour and a sound. `[test]` The new HUD elements stay on screen at the four sizes of T15. `[manual]` No OpenGL errors in a debug run.
+
+**T30 Bot skill and weapon use**
+
+- Depends on: T22, T27, T28. Read: 9, 14.
+- Do: the trigger routine, the skill-use chance, weapon choice by range, zoom use.
+- Accept: `[test]` each trigger that Bolt and Mast use, once true and once false. `[test]` The skill-use chance of each difficulty over 10,000 seeded draws, ±2 %. `[test]` The signature weapon inside its range, the base weapon outside it or without ammunition. `[test]` A skill row without a trigger fails a test.
+
+**T31 Gate: skills**
+
+- Depends on: T26, T27, T28, T29, T30. Read: 14.
+- Checklist: matches with Bolt and with Mast; every skill used by the owner and seen used by bots; both signature weapons.
+- Values to try: the rows of Bolt and Mast, the shield cap, the zoom-in time.
+- Accept: `[owner]` OWNER CHECK: both characters are fun, their skills are easy to read, and the bots use them sensibly.
+
+### Milestone 6: Roster
+
+**T32 Characters 3 to 6**
+
+- Depends on: T31. Read: 8, 9, 10, 14.
+- Starts as `blocked`: the owner first approves the full rows of four more characters and the exact rules of the effects and weapon kinds they need. Both go into section 14 and section 8.
+- Do: the four rows, the new deliveries, effects and weapon kinds, their visuals, sounds and bot triggers.
+- Accept: `[test]` one test for each new rule. `[test]` The table tests of T28, T29 and T30 pass for all 6 characters. `[test]` `slow`: the match test of T23 with all 6 characters.
+
+**T33 Gate: roster of 6**
+
+- Depends on: T32. Read: 14.
+- Checklist: one match with each new character; every new skill and weapon.
+- Values to try: the rows of the four new characters.
+- Accept: `[owner]` OWNER CHECK: the 6 characters are distinct, fair and fun.
+
+**T34 Characters 7 to 12**
+
+- Depends on: T33. Read: 8, 9, 10, 14.
+- Starts as `blocked`, like T32, for the last six characters.
+- Do: the six rows, the new deliveries, effects and weapon kinds, their visuals, sounds and bot triggers.
+- Accept: `[test]` one test for each new rule. `[test]` The table tests of T28, T29 and T30 pass for all 12 characters. `[test]` `slow`: the match test of T23 with all 12 characters.
+
+**T35 Gate: roster of 12**
+
+- Depends on: T34. Read: 14.
+- Checklist: one match with each new character; every new skill and weapon.
+- Values to try: the rows of the six new characters, the draft weights.
+- Accept: `[owner]` OWNER CHECK: the 12 characters are distinct, fair and fun.
+
+### Milestone 7: Release
+
+**T36 Draft**
+
+- Depends on: T35. Read: 11, 15.
+- Do: the draft functions, the bot captain, the auto-draft.
+- Accept: `[test]` the order of turns for `teamSize` 1 to 5. `[test]` A banned or taken character is an error. `[test]` Over 10,000 seeded bot choices, each character's share follows its weight, ±2 %. `[test]` Equal seeds give equal drafts. `[test]` The small-roster rule.
+
+**T37 Settings**
+
+- Depends on: T35. Read: 4, 10.
+- Do: the TOML settings file, every setting of section 10, key bindings.
+- Accept: `[test]` settings written and read back are equal. `[test]` Each value outside its range falls back to its default with a log message; a corrupt file loads the defaults. `[test]` Every action of section 4 can be bound, and one key cannot hold two actions.
+
+**T38 Menus and draft screen**
+
+- Depends on: T36, T37. Read: 4, 10, 15.
+- Do: main menu, team size and difficulty, the draft screen, pause, the match result screen, the settings screens.
+- Accept: `[test]` every screen can be reached and left with the keyboard only and with the mouse only, shown on the menu state model. `[test]` The draft screen offers only characters that are not banned or taken. `[manual]` Settings changed in the menu survive a restart.
+
+**T39 Lighting pass**
+
+- Depends on: T37. Read: 7, 10.
+- Do: the light list for the owner, shadow map, ambient light, point lights, quality levels low and high.
+- Accept: `[test]` low quality switches the shadow pass off. `[manual]` No OpenGL errors in a debug run at both quality levels.
+
+**T40 Performance pass**
+
+- Depends on: T38, T39. Read: 1, 4, 11.
 - Do: benchmark mode that replays a seeded bot match and writes frame times to CSV; fix the largest measured costs only.
-- Accept: benchmark numbers before and after are in the ticket; no gameplay test changes.
-- OWNER CHECK: the frame target in section 1 is met on the owner's Windows PC.
+- Accept: `[manual]` benchmark numbers before and after are in the ticket, with the machine named. `[manual]` No gameplay test changes.
 
-**T20 Continuous integration**
+**T41 Continuous integration**
 
-- Depends on: T19. Read: 2, 11.
-- Do: GitHub Actions for macOS and Windows, debug and release. Upload a Windows release zip with the `.exe` and `assets/`. Link the MSVC runtime statically. Cache the dependency builds: macOS runner minutes are billed at about ten times the Linux rate. One macOS job also runs `format-check` and the `lint` build. The release jobs run the T16 match test.
-- Accept: all jobs green. The zip contains no debug DLL dependency.
+- Depends on: T40. Read: 2, 11.
+- Do: GitHub Actions for macOS and Windows, debug and release. Upload a Windows release zip with the `.exe` and `assets/`. Link the MSVC runtime statically. Cache the dependency builds: macOS runner minutes are billed at about ten times the Linux rate. One macOS job also runs `format-check` and the `lint` build. The release jobs run the `slow` tests.
+- Accept: `[manual]` all jobs are green. `[manual]` The zip contains no debug DLL dependency.
 - OWNER: make the CI checks required on `main`, if the GitHub plan allows it.
 
-**T21 Release build**
+**T42 Release build**
 
-- Depends on: T19, T20. Read: 1, 2.
-- Do: version number, icon written by `tools/gen_icon.py` (standard library only), crash log (its design is agreed with the owner when the ticket starts), `THIRD_PARTY.md`, player `README.md`, tagged Windows zip and macOS app zip from CI. Code signing costs money, so the macOS app is ad-hoc signed and not notarized, and the Windows exe is unsigned; the player `README.md` explains how to open them.
-- Accept: tagging a commit produces both zips; every dependency and font licence is listed.
-- OWNER CHECK: the zip runs on a Windows PC with no developer tools.
+- Depends on: T40, T41. Read: 1, 2.
+- Starts as `blocked`: the crash log design is agreed with the owner first.
+- Do: version number, icon written by `tools/gen_icon.py` (standard library only), crash log, `THIRD_PARTY.md`, player `README.md`, tagged Windows zip and macOS app zip from CI. Code signing costs money, so the macOS app is ad-hoc signed and not notarized, and the Windows exe is unsigned; the player `README.md` explains how to open them.
+- Accept: `[manual]` tagging a commit produces both zips. `[manual]` Every dependency and font licence is listed.
+
+**T43 Gate: release**
+
+- Depends on: T36, T37, T38, T39, T40, T41, T42. Read: 1, 10, 15.
+- Checklist: the Windows zip on a PC with no developer tools; a full match from the menu through the draft; every settings screen; the benchmark on the owner's Windows PC.
+- Values to try: the light list, the quality levels.
+- Accept: `[owner]` OWNER CHECK: the zip runs, the frame target in section 1 is met on the owner's Windows PC, players stay easy to see everywhere, and the draft and menus are clear.
 
 ## 13. Ticket file format
 
@@ -555,19 +1096,225 @@ Depends on:
 Read: PLAN sections
 ## Do
 ## Do not
-## Files expected to change
 ## Test scenarios
 Folder: tests/acceptance/<ticket>/
 Run: the command that runs them
 the test table from `/core:write-test-scenarios`
 ## Acceptance checks
-- [ ] check, with the exact command that proves it
-- [ ] OWNER CHECK: what the owner must approve
+- [ ] [test] check
+- [ ] [manual] check, with the exact command that proves it and its pass condition
+- [ ] [owner] OWNER CHECK: what the owner must approve
 OWNER: an action for the owner
 ## Results
 commands run, output summary, commit
 ```
 
-`blocked` means the ticket waits for an owner answer. An `OWNER CHECK` is the last checkbox under Acceptance checks, and an `OWNER` line is plain text below it. `Test scenarios` holds the block that `/core:write-test-scenarios` records; T01 and T20 write `none` there.
+- `blocked` means the ticket waits for an owner answer.
+- `Do not` appears only where section 12 gives content for it.
+- `Test scenarios` holds the block that `/core:write-test-scenarios` records. A ticket with no `[test]` check writes `none` there.
+- An `OWNER CHECK` is the last checkbox under Acceptance checks, and only a gate ticket has one. An `OWNER` line is plain text below it; it is an action for the owner and does not block `done`.
+- A table of cases in a check becomes one table-driven test, however many rows it has.
+
+A gate ticket adds three parts under `## Do`:
+
+```
+### Checklist
+what the owner tries in one play session
+### Values to try
+the [tune] values in question, with their current numbers
+### Final values
+filled in after the session
+```
+
+After a failed OWNER CHECK, **[tune]** changes happen inside the gate ticket and are recorded in `docs/DECISIONS.md`. A change of behaviour needs a new ticket and a change of this plan by owner answer.
 
 When splitting this plan, copy requirements word for word. Do not add, merge, drop or reinterpret them.
+
+## 14. Characters and skills
+
+**Characters**
+
+- A character is 3 skills, one per category, plus 1 signature weapon. Health, hit volumes and base movement are the same for every character. Characters are fixed for the whole match.
+- The v1 roster has 12 characters. Names are code names in the data table. There is no role system.
+- One data row per character: `id`, `codeName`, `signatureWeapon`, `movementSkill`, `controlSkill`, `protectSkill`, `draftWeight` (default 1.0) and the box table of its model (section 10).
+
+**Skill categories**
+
+| Category | What it does                                 | Affects                                                            |
+| -------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| Movement | changes how the own character moves          | the user                                                           |
+| Control  | shapes space or enemy movement               | enemies only. Exception: a vision cloud blocks sight for everyone  |
+| Protect  | keeps the character or its allies alive      | the user and its allies only                                       |
+
+Skills deal no direct damage. Kills come from weapons.
+
+**Skill mechanism**
+
+- One mechanism serves all skills: one key per category (three button bits in `UserCmd`), aimed along the view direction, with one cooldown per skill stored in ticks. There are no charges, no energy and no passives. Skills are not bought, and there are no ultimate skills.
+- Cooldowns at the start **[tune]**: Movement 4–8 s, Control 20–30 s, Protect 20–30 s. All skills are ready when the freeze phase ends.
+- A skill row reads its button as `pressed` or `held`.
+- A `pressed` skill is used on the tick its button goes from released to held, when all of these hold: the player is alive, the phase is `Playing`, `skillsOn` is set, the cooldown is 0, and the delivery finds its target. The effect applies at once and the cooldown is set to `cooldownTicks`. A use that finds no target does nothing and starts no cooldown. **[draft D58]**
+- A `held` skill starts the same way. Its effect lasts while the button is held, at most `durationTicks`. The cooldown starts when the effect ends. **[draft D59]**
+- Skills aim with the view angles from `UserCmd`, without `recoilOffset`. A reload or a weapon switch does not block a skill. **[draft D60]**
+- Movement skills never edit `MoveTuning`. Each is a per-player effect on top of the global base values.
+
+**Limits for v1**
+
+1. No solid geometry: no walls, platforms or doors.
+2. No autonomous entities: no turrets, drones or clones.
+3. No loss of control: no stun, root, silence or forced aim. Slow, knockback, pull and vision block are allowed.
+4. No revive.
+5. No direct damage.
+6. No effect outlives the round.
+7. Fixed storage: every active effect lives in fixed-size arrays in `WorldState`.
+8. No invisibility and no seeing through walls.
+
+Storage **[draft D61]**: each player holds its 3 cooldowns and one fixed field per timed effect. Areas and placed triggers live in one array of `kMaxAreas = 32`. When the array is full, an area skill is not used and starts no cooldown.
+
+**Skill row**
+
+| Column                  | Meaning                                                          |
+| ----------------------- | ---------------------------------------------------------------- |
+| `category`              | Movement, Control or Protect                                     |
+| `delivery`              | where the skill goes (table below)                               |
+| `effect`                | what it does (table below)                                       |
+| `input`                 | `pressed` or `held`                                              |
+| `cooldownTicks`         |                                                                  |
+| `durationTicks`         | 0 for an effect that happens at once                             |
+| `range`                 | units, for a delivery that reaches out                           |
+| `radius`, `angle`       | units for an area, degrees to each side for a cone or an ally    |
+| `amount`                | strength; its meaning depends on the effect                      |
+| `botTrigger`, `t1`, `t2` | section 9                                                       |
+| `effectKind`, `colour`  | area volume, burst, beam or tint, and its colour (section 10)    |
+
+**Deliveries [draft D62]**
+
+| Delivery      | Rule                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `self`        | the user                                                                                                                                         |
+| `view`        | the direction of the view                                                                                                                        |
+| `up`          | straight up                                                                                                                                      |
+| `back`        | the opposite of the view direction, with Z removed                                                                                               |
+| `move`        | the direction of the movement keys; the view direction with Z removed when no key is held                                                        |
+| `aim_point`   | a ray from the eye along the view direction, up to `range`. The point is where the ray stops: at the map, or at full range                       |
+| `aim_ally`    | the living teammate nearest to the view direction, within `range` and `angle`, with line of sight. With no such teammate the skill is not used   |
+| `cone`        | every living enemy within `range` of the user's eye and within `angle` of the view direction, with line of sight from the eye to its origin      |
+| `around_self` | the user's origin, as the centre of an area of `radius`                                                                                          |
+| `line`        | a strip from the user's origin along the view direction with Z removed, `range` long and `radius` to each side                                   |
+
+**Effects [draft D63]**
+
+The first six rows are complete: the first two characters use them. Each other row gets its exact rule, by owner answer, before the first character that uses it is built.
+
+| Effect                | Category | Rule                                                                                                                                                                 |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Impulse               | Movement | The user's velocity gains `direction × amount`                                                                                                                       |
+| Gravity factor        | Movement | For `durationTicks`, the user's gravity in section 6 is `800 × amount`                                                                                               |
+| Slow area             | Control  | A sphere of `radius` for `durationTicks`. A living enemy whose origin is inside has its wish speed multiplied by `amount`. With several slows, the smallest factor applies |
+| Knockback             | Control  | Each enemy found gains velocity `direction × amount`. The direction runs from the user's origin, or from the aim point, to the enemy's origin raised by 24          |
+| Shield                | Protect  | `shield = min(shield + amount, 50)`. All shield points of a player expire `durationTicks` after the last shield skill that reached it                                |
+| Heal over time        | Protect  | The target gains 1 health every `durationTicks / amount` ticks, until `amount` health is given, the target dies or the round ends. Health stops at 100. A new heal replaces a running one |
+| Speed factor          | Movement | For `durationTicks`, the user's max speed is `320 × amount`                                                                                                          |
+| Air factor            | Movement | For `durationTicks`, the user's air acceleration is `1 × amount`                                                                                                     |
+| Teleport              | Movement | The user moves to the target point. A trace against the map and player boxes stops it short                                                                          |
+| Tether                | Movement | The user is pulled toward the target point for `durationTicks`                                                                                                       |
+| Vision cloud          | Control  | A sphere of `radius` for `durationTicks` that blocks line of sight for everyone                                                                                      |
+| Pull                  | Control  | Like knockback, with the direction reversed                                                                                                                          |
+| Trigger               | Control  | A placed area that waits for `durationTicks`. It applies its slow or knockback when the first enemy enters, then ends                                                |
+| Damage reduction      | Protect  | For `durationTicks`, damage step 4 of section 8 uses `reduction = amount`. With several, the largest applies                                                         |
+
+Cleanse is not used in v1: no bot trigger describes it.
+
+**Roster [draft D64]**
+
+Archetype lines for all 12 characters: delivery and effect per skill, the bot trigger in brackets, and the kind and niche of the signature weapon. They carry no numbers. Inside one category no two characters share the same delivery-and-effect pair, and no two signature weapons share both kind and niche.
+
+| Code name | Movement                                | Control                                         | Protect                                          | Signature weapon                                                    |
+| --------- | --------------------------------------- | ----------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------- |
+| Bolt      | `view` impulse [`engage`]               | `aim_point` slow area [`enemy_group`]           | `self` shield [`fight_start`]                    | `Hitscan`, 8 wide pellets: close range                              |
+| Mast      | `self` gravity factor [`engage`]        | `cone` knockback [`cover_retreat`]              | `aim_ally` heal over time [`ally_low`]           | `Hitscan` with zoom: long range, the sniper                         |
+| Kite      | `aim_point` tether [`traverse`]         | `aim_point` vision cloud [`cover_retreat`]      | `self` damage reduction [`fight_start`]          | `Penetrating`, slow fire: long lanes, enemies in a line             |
+| Wren      | `up` impulse [`traverse`]               | `around_self` knockback [`cover_retreat`]       | `aim_ally` shield [`ally_in_fight`]              | `Projectile`, straight with splash: mid range, corners              |
+| Flint     | `self` speed factor [`traverse`]        | `aim_point` pull [`enemy_group`]                | `around_self` heal over time [`ally_low`]        | `Projectile`, arcing with splash: over cover                        |
+| Moss      | `back` impulse [`escape`]               | `aim_point` slow trigger [`zone_deny`]          | `aim_point` shield [`ally_in_fight`]             | `Beam`: very close range, steady damage                             |
+| Pike      | `aim_point` teleport [`escape`]         | `line` slow area [`zone_deny`]                  | `self` heal over time [`self_low`]               | `Charge`: long range, one heavy shot                                |
+| Dune      | `move` impulse [`engage`]               | `around_self` vision cloud [`cover_retreat`]    | `aim_ally` damage reduction [`ally_in_fight`]    | `Hitscan`, very fast fire, low damage: close to mid range           |
+| Rook      | `self` air factor [`traverse`]          | `cone` pull [`enemy_group`]                     | `around_self` damage reduction [`fight_start`]   | `Hitscan`, slow fire, high head multiplier: mid range               |
+| Vale      | `aim_ally` tether [`escape`]            | `aim_point` knockback [`zone_deny`]             | `aim_point` heal over time [`ally_low`]          | `Projectile`, straight and fast, no splash: mid range, direct hits  |
+| Ember     | `back` teleport [`escape`]              | `aim_point` knockback trigger [`zone_deny`]     | `aim_point` damage reduction [`ally_in_fight`]   | `Hitscan`, 6 tight pellets: mid range                               |
+| Quill     | `aim_ally` teleport [`traverse`]        | `around_self` slow area [`cover_retreat`]       | `around_self` shield [`fight_start`]             | `Projectile`, wide splash, low damage, strong knockback: clears the zone |
+
+Full rows exist only for the characters about to be built: 2 now, then 4, then 6. Claude drafts them; the owner decides.
+
+**Bolt [draft D65] [tune]**
+
+| Skill      | Delivery    | Effect    | Input   | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`)  | Effect kind |
+| ---------- | ----------- | --------- | ------- | -------- | -------- | ----- | ------ | ------ | ------------------------- | ----------- |
+| Dash       | `view`      | impulse   | pressed | 750      | 0        | –     | –      | 500    | `engage` (200, 700)       | burst       |
+| Slow field | `aim_point` | slow area | pressed | 3125     | 625      | 1024  | 160    | 0.5    | `enemy_group` (2, 300)    | area volume |
+| Guard      | `self`      | shield    | pressed | 3125     | 750      | –     | –      | 35     | `fight_start` (600)       | tint        |
+
+**Mast [draft D66] [tune]**
+
+| Skill | Delivery   | Effect         | Input   | Cooldown | Duration | Range | Angle | Amount | Bot trigger (`t1`, `t2`)   | Effect kind |
+| ----- | ---------- | -------------- | ------- | -------- | -------- | ----- | ----- | ------ | -------------------------- | ----------- |
+| Float | `self`     | gravity factor | pressed | 1000     | 375      | –     | –     | 0.4    | `engage` (300, 1200)       | tint        |
+| Shove | `cone`     | knockback      | pressed | 2500     | 0        | 384   | 30    | 500    | `cover_retreat` (60, 350)  | burst       |
+| Mend  | `aim_ally` | heal over time | pressed | 3125     | 480      | 768   | 15    | 40     | `ally_low` (60, 768)       | beam        |
+
+**Signature weapons of Bolt and Mast [draft D67] [tune]**
+
+| Column                                                   | Bolt: scatter gun | Mast: long rifle |
+| -------------------------------------------------------- | ----------------- | ---------------- |
+| `kind`                                                   | `Hitscan`         | `Hitscan`        |
+| `damage`                                                 | 13                | 80               |
+| `fireInterval`                                           | 100               | 150              |
+| `falloffStart`, `falloffEnd`, `falloffMin`               | 256, 768, 0.25    | 8192, 8192, 1    |
+| `pelletCount`                                            | 8                 | 1                |
+| `splashRadius`, `knockback`                              | 0, 0              | 0, 0             |
+| `magazine`, `reloadTicks`, `reserve`                     | 5, 300, 10        | 5, 375, 10       |
+| `headMultiplier`, `legMultiplier`                        | 1.5, 0.85         | 2.0, 0.85        |
+| `spreadStill`, `spreadMove`, `spreadAir`                 | 0.05, 0.01, 0.02  | 0.02, 0.08, 0.12 |
+| `recoilPitch`, `recoilYaw`, `recoilMax`, `recoilRecover` | 3, 0.5, 6, 8      | 4, 1, 8, 10      |
+| `zoomFov`, `spreadZoomed`                                | 0, –              | 30, 0            |
+| `botRangeMin`, `botRangeMax`                             | 0, 400            | 900, 8192        |
+
+- Scatter gun: all 8 pellets on the body at close range deal 104, one shot. Beyond 768 units each pellet deals 3.
+- Long rifle: 160 to the head, 80 to the body, 68 to the legs. One head hit kills, also through a full shield of 50; one body hit does not; two body hits kill.
+
+## 15. Draft
+
+A pick and ban phase comes before the match. The draft result is the 10 character IDs in `MatchConfig.characters`.
+
+**Rules**
+
+- A character appears at most once per match, on either team. This is a rule of the draft, not of the simulation: the simulation accepts any character IDs, so full teams can play with duplicates from the command line while the roster is small.
+- Each team bans `bansPerTeam` characters, default 1. A banned character cannot be picked.
+- A seeded coin flip decides which team goes first. "First" and "second" below are draft turns; team A and team B stay the slot blocks of section 1.
+- Order: the first team bans, the second team bans. Then the picks: first 1, second 2, first 2, second 2, first 2, second 1. With a smaller `teamSize` the same pattern is cut short, when each team has `teamSize` picks.
+- There is no draft timer.
+
+**Captains**
+
+- The human is the captain of team A: the human bans and picks every character of the team, then chooses which picked character to play. That character goes to slot 0. Bots take the rest in slot order, in the order of the picks.
+- The captain of team B is a bot. Its ban and picks are a seeded weighted random choice over the characters still available. The weight is `draftWeight` in the character row, default 1.0. There is no composition logic. Its picks fill slots 5–9 in pick order.
+- In a headless run, both captains are bots.
+
+**Functions [draft D69]**
+
+The draft is a set of pure functions: seed, roster, weights and choices in; bans and picks out. It reads no clock and no global random function. The screen in `app` only displays the state and collects the human's choices.
+
+| Step        | Does                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| Start       | From the seed, `teamSize` and `bansPerTeam`: flips the coin and builds the list of turns               |
+| Turn        | Tells whose turn it is and whether it is a ban or a pick, or that the draft is done                    |
+| Bot choice  | Gives the weighted random character for the current turn                                               |
+| Apply       | Takes one character for the current turn and returns the next state. A banned or taken character is an error |
+| Auto-draft  | Runs every turn with the bot choice for both teams                                                     |
+
+The ADR gives the types and the module.
+
+**Auto-draft**
+
+- When `--chars-a` or `--chars-b` is absent, the auto-draft fills that team. It is seeded from the match seed.
+- When the roster holds fewer than `2 × teamSize + 2 × bansPerTeam` characters, a full draft is not possible. The auto-draft then skips the bans and the uniqueness rule: each slot gets a weighted random character. **[draft D70]**

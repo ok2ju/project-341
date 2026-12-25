@@ -76,7 +76,7 @@ PLAN, the ADR and the tickets are rewritten from these answers on the branch `do
 45. **Character.** A character is 3 skills, one per category, plus 1 signature weapon. Health, hit volumes and base movement are the same for every character. Characters are fixed for the whole match.
 46. **Roster and bans.** The v1 roster has 12 characters. Each team bans 1 character (`bansPerTeam` in `MatchConfig`).
 47. **Uniqueness.** A character appears at most once per match, on either team. This is a rule of the draft, not of the simulation. The simulation accepts any character IDs, so full teams can play with duplicates from the command line while the roster is small.
-48. **Draft order.** Team A bans, team B bans, then the picks go: A picks 1, B picks 2, A picks 2, B picks 2, A picks 2, B picks 1. With a smaller `teamSize` the same pattern is cut short. A seeded coin flip decides which team is A. There is no draft timer.
+48. **Draft order.** Team A bans, team B bans, then the picks go: A picks 1, B picks 2, A picks 2, B picks 2, A picks 2, B picks 1. With a smaller `teamSize` the same pattern is cut short. A seeded coin flip decides which team is A. There is no draft timer. **The coin flip part is superseded by 115.**
 49. **Captains.** The human is the captain: the human bans and picks every character of the human's team, then chooses which picked character to play. Bots take the rest in slot order. The enemy captain is a bot: its ban and picks are a seeded weighted random choice over the available characters. The weight is one column in the character row, default 1.0. There is no composition logic.
 50. **Draft result.** The draft result is 10 character IDs in `MatchConfig`. The draft is a pure function: seed, roster and weights in; bans and picks out. The screen in `app` only displays and collects choices. Command line: `--chars-a` and `--chars-b`. When they are absent, a seeded auto-draft fills both teams.
 
@@ -123,11 +123,11 @@ PLAN, the ADR and the tickets are rewritten from these answers on the branch `do
 68. **Time to kill.** Targets with perfect aim on a standing target `[tune]`. Base weapon: 5 body hits or 3 head hits (about 20 damage at 10 shots per second), and no one-headshot kill. Sniper: one head hit kills; one body hit does not; two body hits kill. Other signature weapons: faster than the base weapon inside their niche.
 69. **Friendly fire.** There is none. Shots and projectiles pass through teammates. Splash gives teammates no knockback.
 70. **Player collision.** Every living player blocks every other player's movement, teammates included. This replaces the PLAN 7 rule that players do not block each other's movement. A blocking player box behaves like map geometry: other players slide along its sides and can stand on top. There is no pushing. Standing on a teammate's head (boosting) is legal. Players move in slot order, each against the current positions of the others. Overlap is never created: teleports, standing up from a crouch and jump-pad landings trace against player boxes. A blocked teleport stops short; a blocked stand-up stays crouched. If two players overlap anyway, they do not block each other until they are fully apart. Dead players block nothing. Knockback and pull use the same traces.
-71. **Spawns.** Each side has exactly 5 spawn points, side by side, all facing the exit, none in front of another. `loadMap` returns an error if two spawn boxes are closer than a minimum gap `[tune]`. Slot order maps to the spawn index, so the human gets the same point every round on a side.
+71. **Spawns.** Each side has exactly 5 spawn points, side by side, all facing the exit, none in front of another. `loadMap` returns an error if two spawn boxes are closer than a minimum gap `[tune]`. Slot order maps to the spawn index, so the human gets the same point every round on a side. **Extended by 113.**
 
 ### Map
 
-72. **Map entities.** `worldspawn`; `spawn` (`origin`, `angle`, `side` 0 or 1; exactly 5 per side); `zone` (a brush volume, exactly one, not solid, drawn visibly); `trigger_push` and `target_position` (jump pads, decision 21 stays); `light`. `side` names a map side, not a team. The `item` class and its 9 types are removed. v1 has no pickups.
+72. **Map entities.** `worldspawn`; `spawn` (`origin`, `angle`, `side` 0 or 1; exactly 5 per side); `zone` (a brush volume, exactly one, not solid, drawn visibly); `trigger_push` and `target_position` (jump pads, decision 21 stays); `light`. `side` names a map side, not a team. The `item` class and its 9 types are removed. v1 has no pickups. **Extended by 112 and 113.**
 73. **One map.** v1 has one map. It replaces the content of `arena01` and keeps the name.
 74. **Map layout.**
     - Three lanes run between two spawn rooms. The middle lane holds the zone. Cross-connectors sit at one third and two thirds.
@@ -142,7 +142,7 @@ PLAN, the ADR and the tickets are rewritten from these answers on the branch `do
 ### Movement
 
 76. **Movement.** PLAN 6 stays unchanged: constants, tick order, formulas, strafe-jumping, step-and-slide. There is no speed cap. `MoveTuning` stays one global struct. `pm_autohop` and `pm_aircontrol` stay `[tune]` and are decided at the movement owner check. Still out of scope: fall damage, crouch-sliding as a base mechanic, water.
-77. **Walk.** Walk is new: a wish speed factor of 0.5 `[tune]` and one `UserCmd` bit. Crouch wins if both are held.
+77. **Walk.** Walk is new: a wish speed factor of 0.5 `[tune]` and one `UserCmd` bit. Crouch wins if both are held. **Extended by 117.**
 78. **New `UserCmd` bits.** Six in total: 3 skills, reload, walk, zoom.
 
 ### Bots
@@ -161,7 +161,7 @@ PLAN, the ADR and the tickets are rewritten from these answers on the branch `do
 ### Match setup, presentation and scope
 
 89. **Team difficulty.** `MatchConfig` holds two difficulty values, one per team. The menu shows one "difficulty" 1–5 that sets both. Command line: `--skill K` sets both; `--skill-a K` and `--skill-b K` set them apart. This closes finding 23 (opponent skill).
-90. **Team size and solo mode.** `teamSize` is 1–5, default 5, and is in the menu. `--bots 0` puts the human alone on the map: no rounds, no timer, no win check.
+90. **Team size and solo mode.** `teamSize` is 1–5, default 5, and is in the menu. `--bots 0` puts the human alone on the map: no rounds, no timer, no win check. **Extended by 114.**
 91. **Spectating.** A dead human spectates a living teammate in first person. The fire key cycles; the default is the escort bot. A key fast-forwards the simulation at 4× until the round ends.
 92. **HUD.** Health, shield, magazine and reserve, three cooldown icons, dynamic crosshair, round timer, round score, alive count per team, zone state with both counters, kill feed with the hit zone, teammate markers through walls and a team health list, hit marker. Armor and frag count are removed.
 93. **Character and effect presentation.** Characters are box-built from a data table, with the head part exactly where the head box is. Team colour dominates; silhouette detail and a name tag identify the character. Skill effects come from a small set of effect kinds chosen by the skill row (area volume, burst, beam, tint), with a colour per skill. Icons are generated from simple glyphs. There is one sound per effect kind and per weapon kind, varied by pitch or filter.
@@ -202,3 +202,15 @@ PLAN, the ADR and the tickets are rewritten from these answers on the branch `do
 ### Terms
 
 110. **Skill and difficulty.** "Skill" means a character ability and nothing else. The bot level 1–5 is called "difficulty" in every document and in the code. The command line options keep their names: `--skill`, `--skill-a` and `--skill-b`.
+
+## 2026-12-25: first PLAN drafts approved
+
+The owner approved these drafts from the PLAN rewrite, and their `[draft]` marks are removed from PLAN. From here on, ticket IDs are the new ones of PLAN 12.
+
+111. **Middle lane** (T04, T18). The middle lane of `arena01` is closed toward the spawn rooms. Players enter it through the four cross-connectors. A direct door would put the zone about 1700 units from a spawn, under the 2400 minimum of decision 74. The rest of the layout keeps its draft mark until the owner has seen it in TrenchBroom and in the game. PLAN 7.
+112. **Lane points** (T04, T18, T21). New map entity `lane` with one key, `origin`: the floor midpoint of an outer lane. A map has 0 or 2 of them. Lane 0 and lane 2 are the outer lanes, in file order. Lane 1 is the middle lane, and its target is the zone. Bots and the balance test use the points; the simulation does not. PLAN 7.
+113. **Map errors** (T04, T06). `loadMap` accepts 0 to 5 spawn points per side and 0 or 1 zone, so that fixture maps stay small (decision 102). It returns an error for a `side` other than 0 or 1, more than 5 spawn points on a side, two spawn boxes under 16 units apart `[tune]`, more than one zone, a `lane` count other than 0 or 2, and a jump pad that breaks the target rule. `World::load` returns an error when a side has fewer spawn points than `teamSize`, or when the zone is on and the map has no zone. `arena01` still has exactly 5 spawn points per side and one zone. PLAN 7.
+114. **Team size and solo flags** (T02). `--team-size N` sets the players per team, 1–5, default 5. `--bots` accepts only 0, which starts solo mode; any other value is an error. PLAN 11.
+115. **Draft turns** (T36). The seeded coin flip decides which team drafts first. Team A and team B stay fixed slot blocks, because `--chars-a`, `--chars-b`, `--skill-a` and `--skill-b` need fixed teams. PLAN 1, 15.
+116. **Skills switch** (T28). `MatchConfig.skillsOn`, default true. False ignores every skill button. The neutral test config of decision 102 sets it to false. PLAN 8, 11.
+117. **Walk on the ground only** (T06). Walk changes the wish speed only while the player is grounded, like crouch. In the air it has no effect, so it does not change strafe-jumping. PLAN 6.
