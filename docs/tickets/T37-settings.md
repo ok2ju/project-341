@@ -11,7 +11,7 @@ the TOML settings file, every setting of section 10, key bindings.
 ## Test scenarios
 
 Folder: tests/acceptance/T37-settings/
-Run: _todo_
+Run: `ctest --preset debug -L T37-settings`
 
 _The test table from `/core:write-test-scenarios` goes here before any code is written._
 

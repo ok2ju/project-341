@@ -15,9 +15,11 @@ none
 ## Acceptance checks
 
 - [ ] [manual] all jobs are green.
-  - Command: _todo_
+  - Command: `gh run list --commit <sha> --json conclusion`.
+  - Pass: every job is `success`.
 - [ ] [manual] The zip contains no debug DLL dependency.
-  - Command: _todo_
+  - Command: `llvm-objdump -p project341.exe`, then search the output for `DLL Name`.
+  - Pass: no `vcruntime*`, `msvcp*` or `ucrtbased` name.
 
 OWNER: make the CI checks required on `main`, if the GitHub plan allows it.
 

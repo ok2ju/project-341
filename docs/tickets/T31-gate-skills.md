@@ -2,25 +2,26 @@
 
 Status: todo
 Depends on: T26, T27, T28, T29, T30
-Read: PLAN sections 14
+Read: PLAN sections 8, 14
 
 ## Do
 
 ### Checklist
 
 - matches with Bolt and with Mast
-- every skill used by the owner and seen used by bots
+- every skill used by the owner
+- a look at how the bots use the skills
 - both signature weapons
 
 ### Values to try
 
-the rows of Bolt and Mast, the shield cap, the zoom-in time.
+the skill rows and the signature weapon rows of Bolt and Mast, the shield cap, the zoom-in time, the switch time.
 
 Current numbers, copied from PLAN:
 
-The rows of Bolt and Mast (section 14):
+The skill rows and the signature weapon rows of Bolt and Mast (section 14):
 
-**Bolt [draft D65] [tune]**
+**Bolt [tune]**
 
 | Skill      | Delivery    | Effect    | Input   | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`)  | Effect kind |
 | ---------- | ----------- | --------- | ------- | -------- | -------- | ----- | ------ | ------ | ------------------------- | ----------- |
@@ -28,7 +29,7 @@ The rows of Bolt and Mast (section 14):
 | Slow field | `aim_point` | slow area | pressed | 3125     | 625      | 1024  | 160    | 0.5    | `enemy_group` (2, 300)    | area volume |
 | Guard      | `self`      | shield    | pressed | 3125     | 750      | –     | –      | 35     | `fight_start` (600)       | tint        |
 
-**Mast [draft D66] [tune]**
+**Mast [tune]**
 
 | Skill | Delivery   | Effect         | Input   | Cooldown | Duration | Range | Angle | Amount | Bot trigger (`t1`, `t2`)   | Effect kind |
 | ----- | ---------- | -------------- | ------- | -------- | -------- | ----- | ----- | ------ | -------------------------- | ----------- |
@@ -36,7 +37,7 @@ The rows of Bolt and Mast (section 14):
 | Shove | `cone`     | knockback      | pressed | 2500     | 0        | 384   | 30    | 500    | `cover_retreat` (60, 350)  | burst       |
 | Mend  | `aim_ally` | heal over time | pressed | 3125     | 480      | 768   | 15    | 40     | `ally_low` (60, 768)       | beam        |
 
-**Signature weapons of Bolt and Mast [draft D67] [tune]**
+**Signature weapons of Bolt and Mast [tune]**
 
 | Column                                                   | Bolt: scatter gun | Mast: long rifle |
 | -------------------------------------------------------- | ----------------- | ---------------- |
@@ -60,6 +61,10 @@ The shield cap (section 8):
 The zoom-in time (section 8):
 
 - The simulation owns the zoom state. Zoom is active when the weapon has `zoomFov`, the bit is set, no reload and no switch is running, and the zoom-in time of 25 ticks **[tune]** has passed.
+
+The switch time (section 8):
+
+- Switching takes 50 ticks **[tune]**, the same for all weapons. The weapon cannot fire during the switch. The simulation never switches weapons by itself.
 
 ### Final values
 

@@ -2,7 +2,7 @@
 
 Status: todo
 Depends on: T01, T02
-Read: PLAN sections 2, 11
+Read: PLAN sections 2, 4, 11
 
 ## Do
 
@@ -25,10 +25,9 @@ none
 ## Acceptance checks
 
 - [ ] [manual] debug and release build with zero warnings and pass all tests; `format-check` and the `lint` build are clean.
-  - Command: _todo_
+  - Command: the nine commands of `CLAUDE.md`.
+  - Pass: all exit 0, and no output line is a warning.
 - [ ] [owner] OWNER CHECK: the project builds and passes its tests on the Windows PC, and the checklist holds on macOS and Windows.
-
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
 
 ## Results
 

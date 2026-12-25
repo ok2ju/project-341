@@ -12,11 +12,13 @@ Read: PLAN sections 4, 6, 7
 - walking, strafe-jumping, both ramps and the jump pad
 - walk
 - running into idle players
-- a boost from a teammate's head onto a boost block
+- a boost from a teammate's head onto the block of `boost01`, started with `--map boost01 --team-size 2`
+- an attempt to reach the south shelf from the south catwalk
+- the layout of `arena01` in TrenchBroom and in the game, which closes draft D15
 
 ### Values to try
 
-`pm_autohop`, `pm_aircontrol`, the walk speed factor.
+`pm_autohop`, `pm_aircontrol`, the walk speed factor, the layout of `arena01`, the 5 % limit of the measured rules.
 
 Current numbers, copied from PLAN:
 
@@ -27,6 +29,16 @@ Current numbers, copied from PLAN:
 | Hold to keep jumping `pm_autohop` | false **[tune]**            |
 | Extra air control `pm_aircontrol` | 0 **[tune]**, 150 is strong |
 | Walk speed factor                 | 0.5 **[tune]**              |
+
+The layout of `arena01` (section 7):
+
+The tables under "The map: `arena01`" in PLAN section 7. They are draft D15 until this gate closes it.
+
+The 5 % limit of the measured rules (section 7):
+
+| Rule                                                                                                              | Value                |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Difference between the two sides, for the shortest path from spawn index 0 to the zone and to each lane point     | at most 5 % **[tune]** |
 
 ### Final values
 

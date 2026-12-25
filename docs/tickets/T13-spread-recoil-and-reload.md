@@ -11,7 +11,7 @@ spread, recoil, magazine, reserve, reload.
 ## Test scenarios
 
 Folder: tests/acceptance/T13-spread-recoil-and-reload/
-Run: _todo_
+Run: `ctest --preset debug -L T13-spread-recoil-and-reload`
 
 _The test table from `/core:write-test-scenarios` goes here before any code is written._
 
@@ -22,6 +22,7 @@ _The test table from `/core:write-test-scenarios` goes here before any code is w
 - [ ] [test] Recoil adds, stops at `recoilMax`, recovers and resets.
 - [ ] [test] The simulation never writes view angles.
 - [ ] [test] Every rule under "Ammo and reload" that needs one weapon.
+- [ ] [test] The smoke test of milestone 3: one scripted round on `arena01` with the default config runs from the freeze to a round result.
 - [ ] [test] Two equal runs give equal hashes.
 
 ## Results

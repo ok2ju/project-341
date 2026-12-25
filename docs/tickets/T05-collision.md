@@ -11,7 +11,7 @@ Read: PLAN sections 5, 7
 ## Test scenarios
 
 Folder: tests/acceptance/T05-collision/
-Run: _todo_
+Run: `ctest --preset debug -L T05-collision`
 
 _The test table from `/core:write-test-scenarios` goes here before any code is written._
 
@@ -21,7 +21,8 @@ _The test table from `/core:write-test-scenarios` goes here before any code is w
 - [ ] [test] Every row of the trace results table.
 - [ ] [test] Grid and brute force give the same result for 100,000 seeded random traces.
 - [ ] [manual] Average trace under 5 µs in the `timing` preset.
-  - Command: _todo_
+  - Command: `ctest --preset timing -L T05-collision -V`.
+  - Pass: the average trace takes under 5 µs over the 100,000 seeded traces of the grid test.
 
 ## Results
 

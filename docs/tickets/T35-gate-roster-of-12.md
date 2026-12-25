@@ -2,28 +2,24 @@
 
 Status: todo
 Depends on: T34
-Read: PLAN sections 14
+Read: PLAN sections 8, 14
 
 ## Do
 
 ### Checklist
 
-- one match with each new character
+- three rounds with each new character
 - every new skill and weapon
 
 ### Values to try
 
-the rows of the six new characters, the draft weights.
+the rows of the six new characters.
 
 Current numbers, copied from PLAN:
 
 The rows of the six new characters:
 
-None in PLAN yet. T34 is `blocked` until the owner approves them.
-
-The draft weights (section 14):
-
-- One data row per character: `id`, `codeName`, `signatureWeapon`, `movementSkill`, `controlSkill`, `protectSkill`, `draftWeight` (default 1.0) and the box table of its model (section 10).
+None in PLAN yet. T34 is `blocked` until the owner approves them. The unblock step copies them here.
 
 ### Final values
 

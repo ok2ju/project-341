@@ -2,7 +2,7 @@
 
 Status: todo
 Depends on: T10, T11, T12, T13, T14, T15, T16
-Read: PLAN sections 8, 10
+Read: PLAN sections 5, 8, 10
 
 ## Do
 
@@ -12,12 +12,13 @@ Read: PLAN sections 8, 10
 - recoil
 - reload
 - head, body and leg hits are easy to read
+- tracers, the hit flash, the weapon view and the crosshair
 - freeze, round end and the zone display are clear
-- sound direction is clear and nothing is irritating
+- no sound is irritating
 
 ### Values to try
 
-the base weapon row, the crouch spread factor, the freeze and round-end times.
+the base weapon row, the crouch spread factor, the freeze and round-end times, the head box and the leg split.
 
 Current numbers, copied from PLAN:
 
@@ -28,7 +29,7 @@ The base weapon row (section 8):
 | `kind`                                                   | `Hitscan`, `Penetrating`, `Projectile`, `Beam` or `Charge`                              | `Hitscan`              |
 | `damage`                                                 | damage of one hit, before falloff and the zone multiplier                               | 20                     |
 | `fireInterval`                                           | ticks between two shots                                                                 | 12                     |
-| `falloffStart`, `falloffEnd`, `falloffMin`               | distance where damage starts to drop, distance where it stops, and the factor from there on **[draft D17]** | 1024, 2048, 0.6 |
+| `falloffStart`, `falloffEnd`, `falloffMin`               | distance where damage starts to drop, distance where it stops, and the factor from there on | 1024, 2048, 0.6 |
 | `pelletCount`                                            | traces per shot                                                                         | 1                      |
 | `projectileSpeed`                                        | units per second, `Projectile` only                                                     | –                      |
 | `gravity`                                                | the projectile falls with gravity 800                                                   | –                      |
@@ -36,7 +37,7 @@ The base weapon row (section 8):
 | `knockback`                                              | speed added per point of damage                                                         | 0                      |
 | `magazine`                                               | shots in a full magazine                                                                | 30                     |
 | `reloadTicks`                                            | ticks for one reload                                                                    | 250                    |
-| `reserve`                                                | spare shots at round start; −1 means infinite **[draft D18]**                               | −1                     |
+| `reserve`                                                | spare shots at round start; −1 means infinite                               | −1                     |
 | `headMultiplier`                                         | 1.0 switches headshots off                                                              | 2.0                    |
 | `legMultiplier`                                          |                                                                                         | 0.85                   |
 | `spreadStill`, `spreadMove`, `spreadAir`                 | see "Spread"                                                                            | 0.003, 0.045, 0.06     |
@@ -53,7 +54,14 @@ The freeze and round-end times (section 8):
 | Field              | Default | Meaning                                                                    |
 | ------------------ | ------- | -------------------------------------------------------------------------- |
 | `freezeTicks`      | 375     | 3 s **[tune]**; 0 means no freeze phase                                    |
-| `roundEndTicks`    | 375     | 3 s **[tune]** **[draft D31]**                                                 |
+| `roundEndTicks`    | 375     | 3 s **[tune]**                                                 |
+
+The head box and the leg split (section 5):
+
+| Volume   | Standing                       | Crouched                      |
+| -------- | ------------------------------ | ----------------------------- |
+| Head box | min (−7, −7, 18), max (7, 7, 32) **[tune]** | min (−7, −7, 2), max (7, 7, 16) |
+| Leg split | Z = −2 **[tune]**             | Z = −18                       |
 
 ### Final values
 

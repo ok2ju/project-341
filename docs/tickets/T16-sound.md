@@ -11,15 +11,14 @@ sound generator, playback, positional audio, volume control.
 ## Test scenarios
 
 Folder: tests/acceptance/T16-sound/
-Run: _todo_
+Run: `ctest --preset debug -L T16-sound`
 
 _The test table from `/core:write-test-scenarios` goes here before any code is written._
 
 ## Acceptance checks
 
 - [ ] [test] every event type has a sound or a listed reason for none.
-- [ ] [manual] The game still runs with no audio device.
-  - Command: _todo_
+- [ ] [test] When the audio device fails to open, which the test injects, `audio` still takes events and plays nothing.
 
 ## Results
 

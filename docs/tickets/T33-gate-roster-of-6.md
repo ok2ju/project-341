@@ -2,13 +2,13 @@
 
 Status: todo
 Depends on: T32
-Read: PLAN sections 14
+Read: PLAN sections 8, 14
 
 ## Do
 
 ### Checklist
 
-- one match with each new character
+- three rounds with each new character
 - every new skill and weapon
 
 ### Values to try
@@ -19,7 +19,7 @@ Current numbers, copied from PLAN:
 
 The rows of the four new characters:
 
-None in PLAN yet. T32 is `blocked` until the owner approves them.
+None in PLAN yet. T32 is `blocked` until the owner approves them. The unblock step copies them here.
 
 ### Final values
 

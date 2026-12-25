@@ -2,7 +2,7 @@
 
 Status: todo
 Depends on: T26
-Read: PLAN sections 8, 14
+Read: PLAN sections 8, 10, 14
 
 ## Do
 
@@ -11,7 +11,7 @@ several traces per shot, the zoom state, the zoomed field of view and mouse sens
 ## Test scenarios
 
 Folder: tests/acceptance/T27-pellets-and-zoom/
-Run: _todo_
+Run: `ctest --preset debug -L T27-pellets-and-zoom`
 
 _The test table from `/core:write-test-scenarios` goes here before any code is written._
 
