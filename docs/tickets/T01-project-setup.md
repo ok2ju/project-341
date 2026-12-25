@@ -19,7 +19,7 @@ none
 ## Acceptance checks
 
 - [ ] [manual] a clean checkout configures, builds and passes tests using only the commands in `CLAUDE.md`.
-  - Command: `git clone -q . "$TMPDIR/co"`, then every command of `CLAUDE.md` in that folder.
+  - Command: `git clone -q . "$TMPDIR/co"`, then the nine commands of the first block under "Commands" in `CLAUDE.md`, in that folder.
   - Pass: every command exits 0.
 - [ ] [manual] Adding an SDL include to `src/sim` fails the build.
   - Command: add `#include <SDL3/SDL.h>` to a source file in `src/sim`; `cmake --build --preset debug`; `git checkout --` the file.
