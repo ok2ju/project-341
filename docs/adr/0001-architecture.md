@@ -314,6 +314,7 @@ struct GameEvent {
 
 - Events are one-way notices. Dropping all of them MUST NOT change the simulation.
 - The list holds at most `kMaxEvents` per tick. Extra events are dropped and counted in the log.
+- The list is the class `EventList` in `sim/game_event.h`. Its `dropped()` gives the number of events that the last tick dropped.
 - The first tick of every round, the first tick after `load` included, emits `MatchPhase` with the first phase of the round: `Freeze`, or `Playing` when `freezeTicks` is 0. For bots, that event is the round start (section 9, rule 8).
 - Lasting things are state, not events. Projectile trails are drawn from `projectiles`, area volumes from `areas`, the tint of a timed effect from the player's effect fields, and the round-end banner from the result of the last round.
 - A shot with several pellets emits one `WeaponFire` and one `Impact` per pellet. A penetrating shot emits one `Impact`, at the map hit, and one `Damage` per enemy.

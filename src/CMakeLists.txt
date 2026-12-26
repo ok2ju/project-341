@@ -19,14 +19,18 @@ function(p341_add_module module)
     p341_project_target(p341_${module})
 endfunction()
 
-p341_add_module(core core/log.cpp core/log.h)
+p341_add_module(core core/log.cpp core/log.h core/pcg32.h)
 target_include_directories(p341_core PUBLIC "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlplusplus)
 
 p341_add_module(map map/map.cpp map/map.h)
 target_link_libraries(p341_map PUBLIC p341_core glm::glm)
 
-p341_add_module(sim sim/trace.cpp sim/trace.h sim/limits.h sim/user_cmd.h)
+p341_add_module(sim
+    sim/move.cpp sim/move.h
+    sim/trace.cpp sim/trace.h
+    sim/world.cpp sim/world.h
+    sim/game_event.h sim/limits.h sim/match_config.h sim/user_cmd.h sim/world_state.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
 p341_add_module(bots bots/placeholder.cpp bots/placeholder.h)

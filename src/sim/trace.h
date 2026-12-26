@@ -27,4 +27,8 @@ Trace traceBox(const MapData &map, glm::vec3 from, glm::vec3 to, glm::vec3 mins,
 Trace traceBoxBruteForce(const MapData &map, glm::vec3 from, glm::vec3 to, glm::vec3 mins,
                          glm::vec3 maxs);
 
+// True when the box `mins` to `maxs` at `origin` is partly inside the brush, solid or not. A box
+// that only touches the brush is not.
+bool boxOverlapsBrush(const Brush &brush, glm::vec3 origin, glm::vec3 mins, glm::vec3 maxs);
+
 } // namespace p341

@@ -62,6 +62,6 @@ function(p341_add_test_program name)
 endfunction()
 
 p341_add_test_program(p341_tests SOURCES
-    input_test.cpp map_test.cpp options_test.cpp sample_test.cpp trace_test.cpp)
+    input_test.cpp map_test.cpp move_test.cpp options_test.cpp sample_test.cpp trace_test.cpp)
 
 add_subdirectory(acceptance)

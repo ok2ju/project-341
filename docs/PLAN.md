@@ -158,6 +158,8 @@ These values live in one `MoveTuning` struct, so the T08 tuning panel can change
 
 Jumping comes before friction, so a jump on the landing tick keeps full speed. This is required for strafe-jumping.
 
+A fall can end above the ground but within the 0.25 units of the ground check, so that step 6 does not hit it. When the ground check makes an airborne player grounded, it moves the player down to the end of its trace. If the velocity points into the ground plane, it also applies the clip formula. Without this, step 4 would turn the fall speed into horizontal speed. In step 4, a player whose horizontal velocity is zero after the acceleration gets zero velocity.
+
 **Formulas**
 
 ```
@@ -192,7 +194,7 @@ aircontrol: only if pm_aircontrol > 0, forward != 0, right == 0 and horizontal s
 **Walk and footsteps**
 
 - Walk is one `UserCmd` button. Crouch wins if both are held. Walk changes the wish speed on the ground only, like crouch.
-- A `Footstep` event is emitted for every 96 units **[tune]** that a player travels on the ground at a horizontal speed above 160, the walk speed. Travel while walk is held or while the player is crouched does not count, at any speed, so walking and crouching are silent.
+- A `Footstep` event is emitted for every 96 units **[tune]** that a player travels on the ground at a horizontal speed above 160, the walk speed. The code compares with the walk speed plus 0.01, so the rounding of a player that holds the walk speed makes no footstep. Travel while walk is held or while the player is crouched does not count, at any speed, so walking and crouching are silent.
 - In the freeze phase, movement and jump are ignored; view angles still apply (section 8).
 
 **Required test results on flat ground**
