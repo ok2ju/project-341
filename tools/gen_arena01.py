@@ -120,6 +120,7 @@ ROUTES = [
 
 COURT_X = 768  # half the size of the court
 COURT_Y = 448
+SPAWN_DOOR = (-160, 160)  # the Y range of the one opening of each spawn room
 MIN_ROUTE_GAP = 128
 PLAYER_HEIGHT = 56  # a box that starts above this does not stand in the way on the floor
 
@@ -156,27 +157,44 @@ def check_court():
         assert box[0][1] <= -COURT_Y and box[1][1] >= COURT_Y, f"{name} leaves the court open"
 
 
+def ramp_boxes():
+    return [((min(a, b), y0, 0), (max(a, b), y1, height)) for _, a, b, y0, y1, height in RAMPS]
+
+
+def openings(spans, first, last):
+    """The parts of the range first to last that no span covers."""
+    result = []
+    for lo, hi in sorted(spans):
+        if lo > first:
+            result.append((first, min(lo, last)))
+        first = max(first, hi)
+        if first >= last:
+            return result
+    return result + [(first, last)]
+
+
 def check_spawn_rooms():
-    """Each room is empty and ends at a wall on its four sides."""
-    solids = [(lo, hi) for _, lo, hi, _ in SHELL + FULL_HEIGHT + LOWER]
+    """Each room is empty, and walls close its four sides except for the door to the lobby."""
+    walls = [(lo, hi) for _, lo, hi, _ in SHELL + FULL_HEIGHT]
+    solids = walls + [(lo, hi) for _, lo, hi, _ in LOWER] + ramp_boxes()
     for side, room_lo, room_hi in SPAWN_ROOMS:
-        name = f"spawn room {side}"
+        for lo, hi in solids:
+            inside = all(lo[i] < room_hi[i] and hi[i] > room_lo[i] for i in range(3))
+            assert not inside, f"spawn room {side}: a solid is in the room: {lo} {hi}"
         for axis, across in ((0, 1), (1, 0)):
-            first, last = room_lo[axis], room_hi[axis]
-            beside = [
-                (lo[axis], hi[axis])
-                for lo, hi in solids
-                if all(lo[i] < room_hi[i] and hi[i] > room_lo[i] for i in (across, 2))
-            ]
-            assert any(hi == first for _, hi in beside), f"{name}: no wall at {'xy'[axis]} {first}"
-            assert any(lo == last for lo, _ in beside), f"{name}: no wall at {'xy'[axis]} {last}"
-            for lo, hi in beside:
-                assert hi <= first or lo >= last, f"{name}: a solid is in the room"
+            standing = [w for w in walls if w[0][2] < room_hi[2] and w[1][2] > room_lo[2]]
+            before = [(lo[across], hi[across]) for lo, hi in standing if hi[axis] == room_lo[axis]]
+            behind = [(lo[across], hi[across]) for lo, hi in standing if lo[axis] == room_hi[axis]]
+            for is_high, spans in enumerate((before, behind)):
+                # The door is in the side toward the centre: high X in the west, low X in the east.
+                door = [SPAWN_DOOR] if axis == 0 and is_high != side else []
+                found = openings(spans, room_lo[across], room_hi[across])
+                assert found == door, f"spawn room {side}: openings {found}, not {door}"
 
 
 def check_routes():
     solids = [(lo, hi) for _, lo, hi, _ in SHELL + FULL_HEIGHT + LOWER if 0 <= lo[2] < PLAYER_HEIGHT]
-    solids += [((min(a, b), y0, 0), (max(a, b), y1, h)) for _, a, b, y0, y1, h in RAMPS]
+    solids += ramp_boxes()
     for name, a, b in ROUTES:
         along = 0 if a[1] == b[1] else 1
         across = 1 - along

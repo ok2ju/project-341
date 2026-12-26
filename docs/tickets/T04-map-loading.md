@@ -54,7 +54,7 @@ Run on the development Mac on 2026-12-26. **Windows not verified**: the branch i
 - All tests: `ctest --preset debug` gave `100% tests passed out of 47`, `ctest --preset release` gave `100% tests passed out of 48`. No build printed a compiler warning.
 - Tests outside the locked folder: `tests/map_test.cpp` (the key rules, planes that add no face, the world limit, CRLF line ends, a folder in place of the file). Six rules were broken once each in a copy of the loader, and a test failed each time: the first equal key, the first equal `targetname`, a brush in a `spawn`, the world limit, `//` in a number value and the folder.
 - `format-check` and the `lint` build: exit 0.
-- `python3 tools/gen_arena01.py "$TMPDIR/gen"` and both `cmp` commands: exit 0, no `AssertionError`. The script also failed as it must on six changed tables: a shorter west block, a longer baffle, a route that starts off the wall, a moved zone door, and the walls of the spawn rooms moved in and out.
+- `python3 tools/gen_arena01.py "$TMPDIR/gen"` and both `cmp` commands: exit 0, no `AssertionError`. The script also failed as it must on nine changed tables: a shorter west block, a longer baffle, a route that starts off the wall, a moved zone door, the walls of the spawn rooms moved in and out, a ramp in each spawn room, a door wall that ends too early and an end wall that starts too late.
 - The boxes of the generator against the tables of PLAN 7: a throwaway script read the 39 rows from `docs/PLAN.md` and found them equal. The ramps, the zone, the pad, the lane points and the spawn points were compared by eye.
 - `arena01.rules.toml`: 2 spawn rooms, 4 zone doors and 22 routes, the narrowest 128 wide.
 - `git diff main --stat -- docs/PLAN.md` printed nothing, so the layout keeps the mark `[draft D15]`.
@@ -64,4 +64,5 @@ Run on the development Mac on 2026-12-26. **Windows not verified**: the branch i
 Not verified by any command:
 
 - That TrenchBroom opens the maps without a prompt. The header is `// Game: Generic`.
+- A map file that exists but does not open, and a read that stops midway. `loadMap` returns a `File` error for both by its code (`!file` in `src/map/map.cpp`), but the tests cover only a missing file and a folder.
 - The look of `arena01`. T08 draws it, and the owner looks at the layout at the T09 gate.
