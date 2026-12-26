@@ -1,3 +1,6 @@
 .claude/temp
 .scratch/
 .DS_Store
+build/
+CMakeUserPresets.json
+__pycache__/

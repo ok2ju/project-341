@@ -1,0 +1,13 @@
+#pragma once
+
+// CMake writes "core/names.h" from this template. The values come from the root CMakeLists.txt,
+// the only place that defines them (PLAN 1).
+
+namespace p341 {
+
+inline constexpr const char* kDisplayName = "@P341_DISPLAY_NAME@";
+inline constexpr const char* kExecutableName = "@P341_EXECUTABLE_NAME@";
+inline constexpr const char* kSettingsOrg = "@P341_SETTINGS_ORG@";
+inline constexpr const char* kSettingsApp = "@P341_SETTINGS_APP@";
+
+} // namespace p341

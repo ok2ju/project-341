@@ -1,0 +1,61 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 26, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}"
+        },
+        {
+            "name": "debug",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "P341_SANITIZE": "ON" }
+        },
+        {
+            "name": "release",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "lint",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "P341_LINT": "ON" }
+        },
+        {
+            "name": "timing",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/release"
+        }
+    ],
+    "buildPresets": [
+        { "name": "debug", "configurePreset": "debug", "nativeToolOptions": ["-k", "0"] },
+        { "name": "release", "configurePreset": "release", "nativeToolOptions": ["-k", "0"] },
+        { "name": "lint", "configurePreset": "lint", "nativeToolOptions": ["-k", "0"] },
+        { "name": "timing", "configurePreset": "timing", "nativeToolOptions": ["-k", "0"] }
+    ],
+    "testPresets": [
+        {
+            "name": "debug",
+            "configurePreset": "debug",
+            "output": { "outputOnFailure": true },
+            "execution": { "noTestsAction": "error" },
+            "filter": { "exclude": { "label": "^(slow|timing)$" } }
+        },
+        {
+            "name": "release",
+            "configurePreset": "release",
+            "output": { "outputOnFailure": true },
+            "execution": { "noTestsAction": "error" },
+            "filter": { "exclude": { "label": "^timing$" } }
+        },
+        {
+            "name": "timing",
+            "configurePreset": "timing",
+            "output": { "outputOnFailure": true },
+            "execution": { "noTestsAction": "error" },
+            "filter": { "include": { "label": "^(timing|build)$" } }
+        }
+    ]
+}
