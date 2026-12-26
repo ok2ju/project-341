@@ -1,7 +1,7 @@
 # T09 Gate: movement
 
 Status: todo
-Depends on: T04, T05, T06, T07, T08
+Depends on: T04, T05, T06, T07, T08, T44
 Read: PLAN sections 4, 6, 7
 
 ## Do
