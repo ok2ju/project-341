@@ -215,7 +215,7 @@ For the strafe test, each tick set the angle between velocity and wishdir to `ac
 - A brush is a convex solid made of planes. Build its faces by clipping large polygons against the other planes.
 - Collision is a swept axis-aligned box against brushes, by pushing each plane out by the box size. Add bevel planes: the six axis planes of each brush's bounds, plus planes from brush edge × world axis. Without these, players catch on ramps.
 - Stop traces 0.03125 units before the surface.
-- Use a uniform grid with 128-unit cells to find nearby brushes.
+- Use a uniform grid with 128-unit cells to find nearby brushes. Exception: when a map needs more than 2^20 cells, or more than 2^22 brush entries in all cells together, the cell size doubles until the grid fits.
 - A zero-size box is a ray. Line-of-sight checks and instant-hit shots use it.
 - `traceBox` tests the map only. Movement also tests the boxes of the other living players (below). Shots also test the hit volumes of living enemies (section 8).
 

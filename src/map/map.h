@@ -2,6 +2,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -18,6 +19,10 @@ inline constexpr float kMinSpawnGap = 16.0f; // [tune] smallest gap of two spawn
 inline constexpr int kMaxLights = 16;
 // A jump pad target is higher than the top of the pad volume plus this.
 inline constexpr float kPushTargetClearance = 24.0f;
+inline constexpr float kGridCellSize = 128.0f;
+// The grid gets larger cells for a map that needs more than this (PLAN 7).
+inline constexpr int kMaxGridCells = 1'048'576;   // 2^20. arena01 has about 5000
+inline constexpr int kMaxGridEntries = 4'194'304; // 2^22, the brushes of all cells together
 
 struct Plane { // dot(normal, p) == dist for a point p on the plane
     glm::vec3 normal{0.0f};
@@ -30,7 +35,9 @@ struct Face {
 };
 
 struct Brush {
-    std::vector<Plane> planes; // planes[i] holds faces[i]; each normal points out of the brush
+    // Each normal points out of the brush. planes[i] holds faces[i]. The bevel planes follow: they
+    // touch the brush at an edge or a corner, and only the collision traces need them.
+    std::vector<Plane> planes;
     std::vector<Face> faces;
     glm::vec3 mins{0.0f};
     glm::vec3 maxs{0.0f};
@@ -53,7 +60,22 @@ struct PointLight {
     float radius = 0.0f;
 };
 
-struct CollisionGrid {}; // T05 fills it
+// The cells of a uniform grid over the bounds of `brushes`. Each cell lists the brushes whose
+// bounds reach into it. Empty when the map has no brush.
+struct CollisionGrid {
+    glm::vec3 origin{0.0f};
+    float cellSize = kGridCellSize; // doubled until the grid fits the two limits
+    glm::ivec3 size{0};             // cells per axis
+    // Cell c lists brushIndices[cellStart[c]] up to, not including, brushIndices[cellStart[c + 1]].
+    std::vector<uint32_t> cellStart;
+    std::vector<int> brushIndices; // of MapData::brushes, in rising order in each cell
+
+    std::size_t cellIndex(glm::ivec3 cell) const {
+        const int row = cell.y + (size.y * cell.z);
+        const int index = cell.x + (size.x * row);
+        return static_cast<std::size_t>(index);
+    }
+};
 
 struct MapData {
     std::vector<Brush> brushes;            // solid convex brushes
