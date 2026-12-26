@@ -1,0 +1,4 @@
+# PLAN 11: LLVM base style, 4-space indent, 100 columns.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100

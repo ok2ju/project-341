@@ -1,0 +1,66 @@
+# The test programs (ADR 13). p341_tests holds the tests outside tests/acceptance/. Each folder
+# under tests/acceptance/ is one more program.
+
+add_subdirectory(support)
+
+# doctest's script. It runs after the link step, asks the program for its test cases and writes
+# one ctest test for each. With TEST_ADD_LABELS the doctest suite of a case becomes its ctest
+# label, so a case in the suite `slow` or `timing` gets that label. add_test_cases.cmake checks
+# the case names first and then runs it.
+set(P341_DOCTEST_ADD_TESTS "${doctest_SOURCE_DIR}/scripts/cmake/doctestAddTests.cmake")
+set(P341_ADD_TEST_CASES "${CMAKE_CURRENT_SOURCE_DIR}/add_test_cases.cmake")
+
+# p341_add_test_program(<name> [LABELS <label>...] SOURCES <file>...)
+#
+# Adds the test program <name> and these ctest tests:
+# - <name>/<case> for every test case, with the labels of LABELS and the suite of the case;
+# - <name>.build, with the labels of LABELS and the label `build`. It builds the program again
+#   and fails when the program does not compile. Build presets pass `-k 0`, so one red program
+#   does not stop the others, and <name>.build is then the one failing test. Without it a stale
+#   program would still pass (decision 36). It runs before the cases of its program, and the
+#   `timing` test preset selects the label `build` so that it runs there too.
+function(p341_add_test_program name)
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "LABELS;SOURCES")
+
+    add_executable(${name} ${arg_SOURCES})
+    target_link_libraries(${name} PRIVATE doctest::doctest_with_main p341_test_support)
+    p341_project_target(${name})
+
+    # DEPENDS only orders the tests: the cases still run when <name>.build fails.
+    # A doctest filter that matches no case exits 0. The summary line `test cases: 0 | ...` fails
+    # the test instead, so a case that was renamed since the last build does not pass. A count
+    # has no leading zero, so the expression matches the count 0 only.
+    set(case_properties DEPENDS ${name}.build FAIL_REGULAR_EXPRESSION "test cases: +0")
+    foreach(label IN LISTS arg_LABELS)
+        list(APPEND case_properties LABELS ${label})
+    endforeach()
+
+    set(case_file "${CMAKE_CURRENT_BINARY_DIR}/${name}_cases.cmake")
+    add_custom_command(TARGET ${name} POST_BUILD
+        BYPRODUCTS "${case_file}"
+        COMMAND "${CMAKE_COMMAND}"
+            -D "TEST_EXECUTABLE=$<TARGET_FILE:${name}>"
+            -D "TEST_WORKING_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+            -D "TEST_PREFIX=${name}/"
+            -D "TEST_PROPERTIES=${case_properties}"
+            -D "TEST_ADD_LABELS=1"
+            -D "TEST_LIST=${name}_cases"
+            -D "CTEST_FILE=${case_file}"
+            -D "P341_DOCTEST_ADD_TESTS=${P341_DOCTEST_ADD_TESTS}"
+            -P "${P341_ADD_TEST_CASES}"
+        VERBATIM)
+
+    # ctest reads the case file when it starts. A program that never built has no case file.
+    set(include_file "${CMAKE_CURRENT_BINARY_DIR}/${name}_include.cmake")
+    file(WRITE "${include_file}" "if(EXISTS \"${case_file}\")\n    include(\"${case_file}\")\nendif()\n")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${include_file}")
+
+    add_test(NAME ${name}.build
+        COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target ${name})
+    set_tests_properties(${name}.build
+        PROPERTIES RESOURCE_LOCK p341_build LABELS "${arg_LABELS};build")
+endfunction()
+
+p341_add_test_program(p341_tests SOURCES sample_test.cpp)
+
+add_subdirectory(acceptance)

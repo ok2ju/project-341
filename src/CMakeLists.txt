@@ -1,0 +1,55 @@
+# The eight modules of ADR 4, one static library each, and the executable.
+#
+# Module links follow the "May use" column and are PUBLIC. Third-party links follow the last column
+# and are PRIVATE, so a third-party header reaches only the modules of its row (ADR 5). glm is
+# PUBLIC, because the contracts of ADR 6 use glm types.
+
+# Lint covers the code under src/ only: a locked test folder must not block the lint build.
+if(P341_LINT)
+    set(CMAKE_CXX_CLANG_TIDY "${P341_CLANG_TIDY}")
+endif()
+
+configure_file(core/names.h.in "${CMAKE_BINARY_DIR}/generated/core/names.h" @ONLY)
+
+# p341_add_module(<module> <sources>...) adds the library p341_<module>. Its file is lib<module>.a.
+function(p341_add_module module)
+    add_library(p341_${module} STATIC ${ARGN})
+    set_target_properties(p341_${module} PROPERTIES OUTPUT_NAME ${module})
+    target_include_directories(p341_${module} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    p341_project_target(p341_${module})
+endfunction()
+
+p341_add_module(core core/log.cpp core/log.h)
+target_include_directories(p341_core PUBLIC "${CMAKE_BINARY_DIR}/generated")
+target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlplusplus)
+
+p341_add_module(map map/placeholder.cpp map/placeholder.h)
+target_link_libraries(p341_map PUBLIC p341_core glm::glm)
+
+p341_add_module(sim sim/placeholder.cpp sim/placeholder.h)
+target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
+
+p341_add_module(bots bots/placeholder.cpp bots/placeholder.h)
+target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
+
+p341_add_module(render render/placeholder.cpp render/placeholder.h)
+target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)
+
+p341_add_module(audio audio/placeholder.cpp audio/placeholder.h)
+target_link_libraries(p341_audio PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE miniaudio)
+
+p341_add_module(ui ui/placeholder.cpp ui/placeholder.h)
+target_link_libraries(p341_ui
+    PUBLIC p341_core p341_map p341_sim p341_render glm::glm
+    PRIVATE imgui)
+
+p341_add_module(app app/app.cpp app/app.h)
+target_link_libraries(p341_app
+    PUBLIC p341_core p341_map p341_sim p341_bots p341_render p341_audio p341_ui
+    PRIVATE SDL3::SDL3-static imgui_backends)
+
+add_executable(${P341_EXECUTABLE_NAME} app/main.cpp)
+target_link_libraries(${P341_EXECUTABLE_NAME} PRIVATE p341_app)
+set_target_properties(${P341_EXECUTABLE_NAME}
+    PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+p341_project_target(${P341_EXECUTABLE_NAME})
