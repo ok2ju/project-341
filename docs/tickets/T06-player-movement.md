@@ -78,7 +78,7 @@ The column "Today" is the state before the code. The criteria are those of the p
 
 ## Results
 
-Run on the development Mac on 2026-12-26. Windows not verified: no CI run exists for this branch yet. So the MSVC warning `C4820` for padding in `WorldState` is not verified either.
+Run on the development Mac on 2026-12-26. Windows: CI run on pull request #10, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T06-player-movement` gave `100% tests passed out of 33`. `ctest --preset release -L T06-player-movement` gave `100% tests passed out of 34`, with the case of 100,000 ticks.
 - `restoreState` under `src/`: `ctest` ended with exit code 8 and printed `src/sim/world.cpp:144: ... [only tests and tools may call restoreState]`. After the file was copied back, `check_includes` passed.
@@ -88,5 +88,6 @@ Run on the development Mac on 2026-12-26. Windows not verified: no CI run exists
 - Tests outside the locked folder: `tests/move_test.cpp`, 17 cases, written after review rounds 1 and 2. They cover rules that the acceptance tests leave open: the landing of decision 211, the direction of each movement key, creases and the third plane, the conditions of a step, a jump right after the step onto a ramp, the footstep threshold, a fall onto a jump pad, a failed `load` and `isValid`. Not tested: that the clip limit of a slide move is exactly 4. The tests fail with a limit of 2 and pass with 3 or more.
 - Footsteps "at any speed": the acceptance test does not reach a footstep above speed 160 with walk or crouch held. The case `move: walk and crouch are silent above the walk speed too` in `tests/move_test.cpp` does.
 - `format-check` and the `lint` build: exit 0.
+- Windows CI: run 51980064687 on commit c4efbbd is green for `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/51980064687). Each job configures, builds and runs `ctest`. `WorldState` compiles there with the MSVC warning `C4820` as an error, so it has no padding on Windows. Claude read the result of the jobs, not their logs.
 - `git diff ea6ebc5 -- tests/acceptance/T06-player-movement/` printed nothing.
-- Commit: not committed yet. The owner reviews and commits.
+- Commit: c4efbbd on branch `T06-player-movement`, merged to `main` as c879347 (#10).
