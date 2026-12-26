@@ -46,13 +46,14 @@ The column "Today" is the state before the code. The criteria are those of the p
 
 ## Results
 
-Run on the development Mac on 2026-12-26. Windows not verified: the branch has no CI run yet.
+Run on the development Mac on 2026-12-26. Windows: CI run on pull request #12, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T07-player-collision` gave `100% tests passed out of 16`. `ctest --preset release -L T07-player-collision` gave `100% tests passed out of 17`, with the case of 100,000 ticks.
 - The locked tests of T05 and T06: `ctest --preset debug -L T05-collision` gave `100% tests passed out of 15`. `ctest --preset debug -L T06-player-movement` gave `100% tests passed out of 33`, and in release `out of 34`.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 135`, `ctest --preset release` gave `100% tests passed out of 138`. No build printed a compiler warning.
 - `ctest --preset timing` gave `100% tests passed out of 8`. It ran because `traceBox` now shares its plane test with the player boxes.
 - `format-check` and the `lint` build: exit 0.
+- Windows CI: run 51988608818 on commit b737151 ended with `success` (https://github.com/ok2ju/project-341/actions/runs/51988608818). The workflow has the jobs `windows-debug` and `windows-release`, and each one configures, builds and runs `ctest`. Claude read the result of the run, not the jobs or their logs.
 - Tests outside the locked folder: `tests/move_test.cpp` has five new cases. Two cover the order of hits at equal fractions and a stand-up while two players overlap. Three were written after review round 1: a trace that passes diagonally beside a player, a running jump that steps onto a player's head, and a stand-up under a dead player. Each of the three fails when the line that it covers is broken in a copy. Its helper `place` now sets `alive`, because it builds a new `PlayerState`. No assertion changed.
 - `git diff ce4e81c -- tests/acceptance/T07-player-collision/` printed nothing.
-- Commit: the `feat` commit of T07 on branch `T07-player-collision`.
+- Commit: b737151 on branch `T07-player-collision`, merged to `main` as e02624a (#12).
