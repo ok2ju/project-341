@@ -151,7 +151,7 @@ struct MapData {
     std::vector<glm::vec3>   lanePoints;     // empty, or lane 0 then lane 2
     std::vector<PushTrigger> pushTriggers;   // jump pad volume and its target position
     std::vector<PointLight>  lights;
-    CollisionGrid            grid;           // 128-unit cells that list nearby brushes
+    CollisionGrid            grid;           // 128-unit cells that list nearby brushes; larger for an oversized map (PLAN 7)
     glm::vec3                mins, maxs;     // bounds of the world
 };
 
@@ -237,6 +237,8 @@ struct ShotTrace  { Trace trace; uint8_t player; HitZone zone; };   // the enemy
 struct HitVolumes { glm::vec3 bodyMins, bodyMaxs, headMins, headMaxs; float legSplitZ; };
 
 Trace      traceBox(const MapData&, glm::vec3 from, glm::vec3 to, glm::vec3 mins, glm::vec3 maxs);
+Trace      traceBoxBruteForce(const MapData&, glm::vec3 from, glm::vec3 to,
+                              glm::vec3 mins, glm::vec3 maxs);   // no grid; for the grid test only
 MoveTrace  traceMove(const MapData&, const WorldState&, int slot,
                      glm::vec3 from, glm::vec3 to, glm::vec3 mins, glm::vec3 maxs);
 ShotTrace  traceShot(const MapData&, const WorldState&, int slot, glm::vec3 from, glm::vec3 to);

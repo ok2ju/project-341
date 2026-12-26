@@ -26,7 +26,7 @@ target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlpluspl
 p341_add_module(map map/map.cpp map/map.h)
 target_link_libraries(p341_map PUBLIC p341_core glm::glm)
 
-p341_add_module(sim sim/placeholder.cpp sim/placeholder.h sim/limits.h sim/user_cmd.h)
+p341_add_module(sim sim/trace.cpp sim/trace.h sim/limits.h sim/user_cmd.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
 p341_add_module(bots bots/placeholder.cpp bots/placeholder.h)

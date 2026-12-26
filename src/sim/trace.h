@@ -1,0 +1,30 @@
+#pragma once
+
+#include "map/map.h"
+
+#include <glm/glm.hpp>
+
+namespace p341 {
+
+// The collision query against the solid brushes of the map (PLAN 7, ADR 6.5).
+
+inline constexpr float kTraceStopDistance = 0.03125f; // from the surface, along its normal
+
+struct Trace {
+    float fraction = 1.0f; // of the move, 0 to 1
+    glm::vec3 end{0.0f};
+    glm::vec3 normal{0.0f};  // of the face plane or bevel plane that stopped the box
+    int brush = -1;          // index in MapData::brushes
+    bool startSolid = false; // the box starts inside `brush`. A box that only touches it does not
+};
+
+// Moves the box `mins` to `maxs`, relative to its origin, from `from` to `to`. A box of size zero
+// is a ray. When several brushes stop the move at one fraction, or hold the start, `brush` is the
+// lowest index. Allocates no memory.
+Trace traceBox(const MapData &map, glm::vec3 from, glm::vec3 to, glm::vec3 mins, glm::vec3 maxs);
+
+// The same result from a test of every brush, with no grid. For the grid test only.
+Trace traceBoxBruteForce(const MapData &map, glm::vec3 from, glm::vec3 to, glm::vec3 mins,
+                         glm::vec3 maxs);
+
+} // namespace p341

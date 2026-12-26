@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <numeric>
 #include <span>
 #include <system_error>
 #include <utility>
@@ -279,7 +280,7 @@ constexpr double kBasePolygonSize = 4 * kWorldLimit; // so an open side always p
 constexpr double kOnPlane = 0.001;                   // a point this near to a plane is on it
 constexpr double kSameVertex = 0.01;
 constexpr double kSameNormal = 1e-6;
-constexpr double kCollinear = 1e-6; // sine of the angle between the two edges of a face line
+constexpr double kCollinear = 1e-6; // sine of the angle below which two directions are parallel
 constexpr std::size_t kMinFaceVertices = 3;
 constexpr std::size_t kMinBrushFaces = 4;
 
@@ -386,6 +387,54 @@ void addFace(Brush &brush, const ExactPlane &plane, const Polygon &polygon,
     brush.faces.push_back(std::move(face));
 }
 
+// Adds the plane with this normal that touches the brush, so it never cuts the brush. Skips a
+// normal that a plane of the brush already has.
+void addTouchingPlane(Brush &brush, std::vector<glm::dvec3> &normals,
+                      std::span<const Polygon> polygons, glm::dvec3 normal) {
+    if (std::ranges::any_of(normals, [normal](glm::dvec3 other) {
+            return glm::distance(other, normal) < kSameNormal;
+        })) {
+        return;
+    }
+    double dist = std::numeric_limits<double>::lowest();
+    for (const Polygon &polygon : polygons) {
+        for (const glm::dvec3 &vertex : polygon) {
+            dist = std::max(dist, glm::dot(normal, vertex));
+        }
+    }
+    normals.push_back(normal);
+    brush.planes.push_back({.normal = glm::vec3(normal), .dist = static_cast<float>(dist)});
+}
+
+// Adds the bevel planes (PLAN 7): the six axis directions and every brush edge × world axis, both
+// ways. With them the planes, each pushed out by the box size, bound exactly the positions where
+// the box overlaps the brush. `normals` holds the normals of the face planes.
+void addBevelPlanes(Brush &brush, std::vector<glm::dvec3> normals,
+                    std::span<const Polygon> polygons) {
+    constexpr std::array<glm::dvec3, 3> kAxes = {
+        glm::dvec3(1.0, 0.0, 0.0),
+        glm::dvec3(0.0, 1.0, 0.0),
+        glm::dvec3(0.0, 0.0, 1.0),
+    };
+    for (const glm::dvec3 &axis : kAxes) {
+        addTouchingPlane(brush, normals, polygons, axis);
+        addTouchingPlane(brush, normals, polygons, -axis);
+    }
+    for (const Polygon &polygon : polygons) {
+        for (std::size_t i = 0; i < polygon.size(); ++i) {
+            const glm::dvec3 edge = glm::normalize(polygon[(i + 1) % polygon.size()] - polygon[i]);
+            for (const glm::dvec3 &axis : kAxes) {
+                const glm::dvec3 cross = glm::cross(edge, axis);
+                const double length = glm::length(cross);
+                if (length > kCollinear) { // else the edge runs along the axis
+                    addTouchingPlane(brush, normals, polygons, cross / length);
+                    addTouchingPlane(brush, normals, polygons, -cross / length);
+                }
+            }
+        }
+    }
+}
+
 bool buildBrush(const BrushText &text, Brush &brush, Fault &fault) {
     std::vector<ExactPlane> planes;
     for (const FaceText &face : text.faces) {
@@ -400,8 +449,10 @@ bool buildBrush(const BrushText &text, Brush &brush, Fault &fault) {
         }
         planes.push_back(*plane);
     }
+    std::vector<glm::dvec3> normals; // of the planes that add a face
+    std::vector<Polygon> polygons;
     for (std::size_t i = 0; i < planes.size(); ++i) {
-        const Polygon polygon = facePolygon(planes, i);
+        Polygon polygon = facePolygon(planes, i);
         if (polygon.size() < kMinFaceVertices) {
             continue;
         }
@@ -414,6 +465,8 @@ bool buildBrush(const BrushText &text, Brush &brush, Fault &fault) {
             return false;
         }
         addFace(brush, planes[i], polygon, text.faces[i].material);
+        normals.push_back(planes[i].normal);
+        polygons.push_back(std::move(polygon));
     }
     if (brush.faces.size() < kMinBrushFaces) {
         fault = {
@@ -423,6 +476,7 @@ bool buildBrush(const BrushText &text, Brush &brush, Fault &fault) {
         };
         return false;
     }
+    addBevelPlanes(brush, std::move(normals), polygons);
     return true;
 }
 
@@ -671,6 +725,79 @@ class Builder {
     std::vector<PushText> pushTexts; // pushTexts[i] belongs to map.pushTriggers[i]
 };
 
+// --- The collision grid --------------------------------------------------------------------------
+
+// The cells that the bounds of a brush reach into, from `begin` to `end`, both included.
+struct CellRange {
+    glm::ivec3 begin{0};
+    glm::ivec3 end{0};
+};
+
+CellRange cellsOf(const CollisionGrid &grid, const Brush &brush) {
+    return {
+        .begin = glm::ivec3(glm::floor((brush.mins - grid.origin) / grid.cellSize)),
+        .end = glm::ivec3(glm::floor((brush.maxs - grid.origin) / grid.cellSize)),
+    };
+}
+
+int64_t countOf(glm::ivec3 size) { return static_cast<int64_t>(size.x) * size.y * size.z; }
+
+// Calls visit(cell index) for every cell of the brush.
+template <typename Visit>
+void visitCells(const CollisionGrid &grid, const Brush &brush, const Visit &visit) {
+    const CellRange cells = cellsOf(grid, brush);
+    for (int z = cells.begin.z; z <= cells.end.z; ++z) {
+        for (int y = cells.begin.y; y <= cells.end.y; ++y) {
+            for (int x = cells.begin.x; x <= cells.end.x; ++x) {
+                visit(grid.cellIndex({x, y, z}));
+            }
+        }
+    }
+}
+
+// False when the grid needs more cells, or more entries in all its lists, than the limits.
+bool fitsLimits(const CollisionGrid &grid, const MapData &map) {
+    int64_t entries = 0;
+    for (const Brush &brush : map.brushes) {
+        const CellRange cells = cellsOf(grid, brush);
+        entries += countOf(cells.end - cells.begin + 1);
+    }
+    return countOf(grid.size) <= kMaxGridCells && entries <= kMaxGridEntries;
+}
+
+CollisionGrid buildGrid(const MapData &map) {
+    CollisionGrid grid;
+    if (map.brushes.empty()) {
+        return grid;
+    }
+    grid.origin = map.mins;
+    const auto resize = [&grid, &map] {
+        grid.size = glm::ivec3(glm::floor((map.maxs - map.mins) / grid.cellSize)) + 1;
+    };
+    resize();
+    // Larger cells for a map that is too large for cells of 128 units (PLAN 7). One cell always
+    // ends the loop: its list holds each brush once.
+    while (countOf(grid.size) > 1 && !fitsLimits(grid, map)) {
+        grid.cellSize += grid.cellSize;
+        resize();
+    }
+
+    // Count the brushes of each cell, turn the counts into offsets, then fill the lists.
+    grid.cellStart.assign(static_cast<std::size_t>(countOf(grid.size)) + 1, 0);
+    for (const Brush &brush : map.brushes) {
+        visitCells(grid, brush, [&grid](std::size_t cell) { ++grid.cellStart[cell + 1]; });
+    }
+    std::partial_sum(grid.cellStart.begin(), grid.cellStart.end(), grid.cellStart.begin());
+    grid.brushIndices.resize(grid.cellStart.back());
+    std::vector<uint32_t> next = grid.cellStart;
+    for (std::size_t i = 0; i < map.brushes.size(); ++i) {
+        visitCells(grid, map.brushes[i], [&grid, &next, i](std::size_t cell) {
+            grid.brushIndices[next[cell]++] = static_cast<int>(i);
+        });
+    }
+    return grid;
+}
+
 MapResult errorResult(const Fault &fault) {
     MapResult result;
     result.error = fault.kind;
@@ -695,6 +822,7 @@ MapResult parseMap(std::string_view text) {
     MapResult result;
     result.ok = true;
     result.map = std::move(builder.map);
+    result.map.grid = buildGrid(result.map);
     return result;
 }
 
