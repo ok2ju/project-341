@@ -150,7 +150,7 @@ TEST_CASE("entity: an entity of an unknown class is skipped with a log line") {
     MapText map;
     map.add(worldWithFloor());
     map.add(spawn({-100.0f, 0.0f, 24.0f}, 0.0f, 0));
-    map.add(entity("item_health", {{"origin", "1 2 3"}},
+    map.add(entity("unknown_thing", {{"origin", "1 2 3"}},
                    boxBrush({0.0f, 0.0f, 0.0f}, {64.0f, 64.0f, 64.0f})));
     map.add(spawn({100.0f, 0.0f, 24.0f}, 180.0f, 1));
     map.add(entity("zone", {},
@@ -168,7 +168,7 @@ TEST_CASE("entity: an entity of an unknown class is skipped with a log line") {
     std::ifstream file(path);
     std::string line;
     while (std::getline(file, line)) {
-        if (line.starts_with("[warn] ") && line.find("item_health") != std::string::npos) {
+        if (line.starts_with("[warn] ") && line.find("unknown_thing") != std::string::npos) {
             ++warnings;
         }
     }
