@@ -47,7 +47,7 @@ The column "Today" is the state before the code. The criteria are those of the p
 
 ## Results
 
-Run on the development Mac on 2026-12-26. Windows not verified: the branch is not pushed, so `.github/workflows/windows.yml` has not run on this code.
+Run on the development Mac on 2026-12-26. Windows: CI run on pull request #8, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T05-collision` gave `100% tests passed out of 15`: the 14 debug cases above and the build check.
 - Average trace: `ctest --preset timing -L T05-collision -V` printed `average_trace_us` 0.196, 0.195 and 0.202 in three runs. The limit is 5.
@@ -55,8 +55,9 @@ Run on the development Mac on 2026-12-26. Windows not verified: the branch is no
 - All tests: `ctest --preset debug` gave `100% tests passed out of 64`, `ctest --preset release` gave `100% tests passed out of 65`. No build printed a compiler warning.
 - Tests outside the locked folder: `tests/trace_test.cpp` (a map at the world limit, and 4200 large brushes that overlap, decision 204). With the loader from before the fix of review round 1, the second one ends in an AddressSanitizer `heap-buffer-overflow`.
 - `format-check` and the `lint` build: exit 0.
+- Windows CI: the owner reported on 2026-12-26 that the pipelines of pull request #8 are green (https://github.com/ok2ju/project-341/pull/8). `.github/workflows/windows.yml` configures, builds and runs `ctest` for `debug` and `release`. Claude did not see the run or its logs.
 - `git diff 81b8ce4 -- tests/acceptance/T05-collision/` printed nothing.
-- Commit: on branch `T05-collision`, the `feat:` commit after the merge of `origin/main` (2566b7a).
+- Commit: d638c22 on branch `T05-collision`, merged to `main` as 7e99f2b (#8).
 
 Not verified by any command:
 
