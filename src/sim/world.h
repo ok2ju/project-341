@@ -1,0 +1,53 @@
+#pragma once
+
+#include "map/map.h"
+#include "sim/game_event.h"
+#include "sim/match_config.h"
+#include "sim/user_cmd.h"
+#include "sim/world_state.h"
+
+#include <cstdint>
+#include <span>
+#include <string>
+
+namespace p341 {
+
+struct LoadResult {
+    bool ok = false;
+    std::string message; // empty when ok
+};
+
+// The simulation (ADR 6.5). It holds two inputs that a tick never changes (the map and the config),
+// the state and the events of the last tick. Nothing else, so a restored state goes on exactly as
+// the run that it came from.
+class World {
+  public:
+    // Resets everything, seeds the generator and places each active player on its spawn point, with
+    // team A on side 0. The map must outlive the world. After an error the world is unchanged.
+    LoadResult load(const MapData &newMap, const MatchConfig &newConfig, uint64_t seed);
+
+    // One step of kTickSeconds. `cmds` holds one command per slot, kMaxPlayers in total. The
+    // command of an inactive slot is ignored. Needs a `load` that returned ok. Allocates no memory.
+    void tick(std::span<const UserCmd> cmds);
+
+    // Copies the state and empties the event list. Only tests and tools call it.
+    void restoreState(const WorldState &newState);
+
+    const WorldState &state() const { return worldState; }
+    std::span<const GameEvent> events() const { return eventList.events(); } // of the last tick
+    const MapData &map() const { return *mapData; }
+    const MatchConfig &config() const { return matchConfig; }
+    uint64_t hash() const; // FNV-1a 64 over the bytes of the state
+
+  private:
+    const MapData *mapData = nullptr;
+    MatchConfig matchConfig;
+    WorldState worldState;
+    EventList eventList;
+};
+
+// False when an active player has a float that is not a finite number, stands inside a brush or is
+// outside the map (PLAN 11).
+bool isValid(const World &world);
+
+} // namespace p341

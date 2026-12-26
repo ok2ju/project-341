@@ -21,6 +21,14 @@ struct Move {
     glm::vec3 maxs{0.0f};
 };
 
+// The distance of the plane after the box size has pushed it out, so that the origin of the box
+// stands for the whole box.
+float pushedDistance(const Plane &plane, glm::vec3 mins, glm::vec3 maxs) {
+    // The corner of the box that is furthest behind the plane.
+    const glm::vec3 corner = glm::mix(mins, maxs, glm::lessThan(plane.normal, glm::vec3(0.0f)));
+    return plane.dist - glm::dot(plane.normal, corner);
+}
+
 // Tests the move against one brush and keeps the result in `best` when it is better: a start inside
 // a brush, then the smaller fraction, then the lower index. So the order of the calls, and a second
 // call for one brush, do not change the result. Sets every field but `end`.
@@ -31,10 +39,7 @@ void clipToBrush(const Brush &brush, int index, const Move &move, Trace &best) {
     float leave = 1.0f;
     glm::vec3 normal(0.0f);
     for (const Plane &plane : brush.planes) {
-        // The corner of the box that is furthest behind the plane. Its offset pushes the plane out.
-        const glm::vec3 corner =
-            glm::mix(move.mins, move.maxs, glm::lessThan(plane.normal, glm::vec3(0.0f)));
-        const float dist = plane.dist - glm::dot(plane.normal, corner);
+        const float dist = pushedDistance(plane, move.mins, move.maxs);
         const float fromDistance = glm::dot(plane.normal, move.from) - dist;
         const float toDistance = glm::dot(plane.normal, move.to) - dist;
         if (fromDistance >= 0.0f) {
@@ -158,6 +163,12 @@ Trace traceBoxBruteForce(const MapData &map, glm::vec3 from, glm::vec3 to, glm::
         clipToBrush(map.brushes[i], static_cast<int>(i), move, best);
     }
     return finished(best, move);
+}
+
+bool boxOverlapsBrush(const Brush &brush, glm::vec3 origin, glm::vec3 mins, glm::vec3 maxs) {
+    return std::ranges::all_of(brush.planes, [&](const Plane &plane) {
+        return glm::dot(plane.normal, origin) < pushedDistance(plane, mins, maxs);
+    });
 }
 
 } // namespace p341

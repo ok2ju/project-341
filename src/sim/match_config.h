@@ -1,0 +1,34 @@
+#pragma once
+
+namespace p341 {
+
+// NOLINTBEGIN(readability-magic-numbers): each value has a name, the field that it initializes
+
+// The constants of the movement table in PLAN 6. The defaults are the values of that table.
+struct MoveTuning {
+    float gravity = 800.0f;
+    float maxSpeed = 320.0f;
+    float crouchSpeedFactor = 0.25f;
+    float walkSpeedFactor = 0.5f; // [tune]
+    float groundAccel = 10.0f;
+    float airAccel = 1.0f;
+    float friction = 6.0f;
+    float stopSpeed = 100.0f;
+    float jumpVelocity = 270.0f;
+    float stepHeight = 18.0f;
+    float minWalkNormalZ = 0.7f;
+    float overclip = 1.001f;
+    float airControl = 0.0f; // [tune], pm_aircontrol. 150 is strong
+    bool autoHop = false;    // [tune], pm_autohop
+};
+
+// The rules of one match (ADR 6.4). A ticket adds the fields that it reads.
+struct MatchConfig {
+    int teamSize = 5;  // players per team, 1 to 5
+    bool solo = false; // true: only slot 0 is active
+    MoveTuning move;
+};
+
+// NOLINTEND(readability-magic-numbers): the end of the default values
+
+} // namespace p341
