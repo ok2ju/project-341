@@ -16,6 +16,11 @@ inline constexpr glm::vec3 kPlayerMins{-15.0f, -15.0f, -24.0f};
 inline constexpr glm::vec3 kPlayerMaxs{15.0f, 15.0f, 32.0f};
 inline constexpr float kPlayerCrouchMaxZ = 16.0f;
 
+// The top corner of the player box, relative to the origin.
+constexpr glm::vec3 playerMaxs(bool crouched) {
+    return {kPlayerMaxs.x, kPlayerMaxs.y, crouched ? kPlayerCrouchMaxZ : kPlayerMaxs.z};
+}
+
 inline constexpr float kFootstepDistance = 96.0f; // [tune], ground travel per Footstep event
 
 // The snapshot of the simulation (ADR 6.6). World::hash reads its raw bytes, so a padding byte is
@@ -39,7 +44,8 @@ struct PlayerState {
     bool grounded = false;
     bool crouched = false;
     bool onJumpPad = false;            // the player box overlapped a jump pad after the last tick
-    std::array<uint8_t, 2> reserved{}; // always zero. Fills the struct up to 4-byte alignment
+    bool alive = false;                // a dead player does not move and blocks nobody
+    std::array<uint8_t, 1> reserved{}; // always zero. Fills the struct up to 4-byte alignment
 };
 
 struct WorldState {

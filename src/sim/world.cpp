@@ -87,6 +87,7 @@ LoadResult World::load(const MapData &newMap, const MatchConfig &newConfig, uint
         const SpawnPoint *spawn = findSpawn(newMap, team, index); // loadError checked the count
         PlayerState &player = worldState.players[static_cast<std::size_t>(slot)];
         player.active = true;
+        player.alive = true;
         player.origin = spawn->origin;
         player.yaw = spawn->angle;
         updateGrounded(newMap, matchConfig.move, player); // so the first tick emits no Land
@@ -100,13 +101,13 @@ void World::tick(std::span<const UserCmd> cmds) {
     ++worldState.tick;
     for (std::size_t slot = 0; slot < worldState.players.size(); ++slot) {
         PlayerState &player = worldState.players[slot];
-        if (!player.active) {
+        if (!player.active || !player.alive) {
             continue;
         }
         const UserCmd &cmd = cmds[slot];
         player.yaw = cmd.yaw;
         player.pitch = cmd.pitch;
-        movePlayer(*mapData, matchConfig.move, cmd, static_cast<int>(slot), player, eventList);
+        movePlayer(*mapData, matchConfig.move, cmd, static_cast<int>(slot), worldState, eventList);
         player.lastButtons = cmd.buttons;
     }
     if (eventList.dropped() > 0) {

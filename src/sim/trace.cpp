@@ -1,5 +1,7 @@
 #include "sim/trace.h"
 
+#include "sim/world_state.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -29,47 +31,94 @@ float pushedDistance(const Plane &plane, glm::vec3 mins, glm::vec3 maxs) {
     return plane.dist - glm::dot(plane.normal, corner);
 }
 
-// Tests the move against one brush and keeps the result in `best` when it is better: a start inside
-// a brush, then the smaller fraction, then the lower index. So the order of the calls, and a second
-// call for one brush, do not change the result. Sets every field but `end`.
-void clipToBrush(const Brush &brush, int index, const Move &move, Trace &best) {
+// The move of a box against the planes of one convex solid.
+struct PlaneSweep {
     bool startsInside = true;
     // The fraction at which the box is at the stop distance from the last plane that it passes.
     float enter = std::numeric_limits<float>::lowest();
     float leave = 1.0f;
-    glm::vec3 normal(0.0f);
-    for (const Plane &plane : brush.planes) {
-        const float dist = pushedDistance(plane, move.mins, move.maxs);
-        const float fromDistance = glm::dot(plane.normal, move.from) - dist;
-        const float toDistance = glm::dot(plane.normal, move.to) - dist;
+    glm::vec3 normal{0.0f}; // of the plane of `enter`
+
+    // Adds one plane, with the distance of the box in front of it at both ends of the move.
+    // Returns false when the box stays in front of the plane, so the move misses the solid.
+    bool add(glm::vec3 planeNormal, float fromDistance, float toDistance) {
         if (fromDistance >= 0.0f) {
             if (toDistance >= 0.0f) {
-                return; // in front of this plane all the way
+                return false;
             }
             startsInside = false;
             const float fraction =
                 (fromDistance - kTraceStopDistance) / (fromDistance - toDistance);
             if (fraction > enter) {
                 enter = fraction;
-                normal = plane.normal;
+                normal = planeNormal;
             }
         } else if (toDistance >= 0.0f) {
             leave = std::min(leave, fromDistance / (fromDistance - toDistance));
         }
+        return true;
     }
-    if (startsInside) {
+};
+
+// Tests the move against one brush and keeps the result in `best` when it is better: a start inside
+// a brush, then the smaller fraction, then the lower index. So the order of the calls, and a second
+// call for one brush, do not change the result. Sets every field but `end`.
+void clipToBrush(const Brush &brush, int index, const Move &move, Trace &best) {
+    PlaneSweep sweep;
+    for (const Plane &plane : brush.planes) {
+        const float dist = pushedDistance(plane, move.mins, move.maxs);
+        if (!sweep.add(plane.normal, glm::dot(plane.normal, move.from) - dist,
+                       glm::dot(plane.normal, move.to) - dist)) {
+            return;
+        }
+    }
+    if (sweep.startsInside) {
         if (!best.startSolid || index < best.brush) {
             best = {.fraction = 0.0f, .brush = index, .startSolid = true};
         }
         return;
     }
-    enter = std::max(enter, 0.0f); // the box can start nearer than the stop distance
-    if (best.startSolid || enter >= leave) {
+    // The box can start nearer than the stop distance.
+    const float enter = std::max(sweep.enter, 0.0f);
+    if (best.startSolid || enter >= sweep.leave) {
         return;
     }
     if (enter < best.fraction || (enter == best.fraction && index < best.brush)) {
-        best = {.fraction = enter, .normal = normal, .brush = index};
+        best = {.fraction = enter, .normal = sweep.normal, .brush = index};
     }
+}
+
+// Tests the move against the box of one player and keeps the result in `best` when its fraction is
+// smaller. A player that overlaps the moving box at the start does not block. The distances come
+// from the faces of the two boxes, so they agree with an overlap test of the boxes to the last bit:
+// a rounding error cannot turn two players that touch into two that overlap.
+void clipToPlayer(const PlayerState &player, int slot, const Move &move, MoveTrace &best) {
+    const glm::vec3 low = player.origin + kPlayerMins;
+    const glm::vec3 high = player.origin + playerMaxs(player.crouched);
+    PlaneSweep sweep;
+    for (int axis = 0; axis < 3; ++axis) {
+        glm::vec3 normal(0.0f);
+        normal[axis] = 1.0f;
+        const float fromLow = move.from[axis] + move.mins[axis];
+        const float fromHigh = move.from[axis] + move.maxs[axis];
+        const float toLow = move.to[axis] + move.mins[axis];
+        const float toHigh = move.to[axis] + move.maxs[axis];
+        if (!sweep.add(normal, fromLow - high[axis], toLow - high[axis]) ||
+            !sweep.add(-normal, low[axis] - fromHigh, low[axis] - toHigh)) {
+            return;
+        }
+    }
+    // The box can start nearer than the stop distance.
+    const float enter = std::max(sweep.enter, 0.0f);
+    if (sweep.startsInside || enter >= sweep.leave || enter >= best.trace.fraction) {
+        return;
+    }
+    const Trace trace{
+        .fraction = enter,
+        .end = move.from + enter * (move.to - move.from),
+        .normal = sweep.normal,
+    };
+    best = {.trace = trace, .player = static_cast<uint8_t>(slot)};
 }
 
 // Sets `end`, the last field.
@@ -163,6 +212,19 @@ Trace traceBoxBruteForce(const MapData &map, glm::vec3 from, glm::vec3 to, glm::
         clipToBrush(map.brushes[i], static_cast<int>(i), move, best);
     }
     return finished(best, move);
+}
+
+MoveTrace traceMove(const MapData &map, const WorldState &state, int slot, glm::vec3 from,
+                    glm::vec3 to, glm::vec3 mins, glm::vec3 maxs) {
+    const Move move{.from = from, .to = to, .mins = mins, .maxs = maxs};
+    MoveTrace best{.trace = traceBox(map, from, to, mins, maxs)};
+    for (int other = 0; other < kMaxPlayers; ++other) {
+        const PlayerState &player = state.players[static_cast<std::size_t>(other)];
+        if (other != slot && player.active && player.alive) {
+            clipToPlayer(player, other, move, best);
+        }
+    }
+    return best;
 }
 
 bool boxOverlapsBrush(const Brush &brush, glm::vec3 origin, glm::vec3 mins, glm::vec3 maxs) {

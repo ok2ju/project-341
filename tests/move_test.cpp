@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "map/map.h"
+#include "sim/trace.h"
 #include "sim/world.h"
 #include "support/neutral_config.h"
 
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -17,8 +19,8 @@
 
 using namespace p341;
 
-// The movement rules and the parts of the World contract that no acceptance test of T06 covers. The
-// tests move slot 0.
+// The movement rules and the parts of the World contract that no acceptance test of T06 or T07
+// covers. The tests move slot 0.
 
 namespace {
 
@@ -101,6 +103,7 @@ void place(World &world, glm::vec3 origin, glm::vec3 velocity, bool grounded) {
     PlayerState &slot0 = state.players[0];
     slot0 = PlayerState{};
     slot0.active = true;
+    slot0.alive = true;
     slot0.origin = origin;
     slot0.velocity = velocity;
     slot0.grounded = grounded;
@@ -486,5 +489,106 @@ TEST_CASE("world: isValid reads every float of a player and uses the crouched bo
         broken.players[0].*field = std::numeric_limits<float>::quiet_NaN();
         world.restoreState(broken);
         CHECK_FALSE(isValid(world));
+    }
+}
+
+TEST_CASE(
+    "move: at one fraction the map stops a trace before a player and a low slot before a high") {
+    // The west faces of the brush and of both players are at X 100.
+    const MapData map = testMap(box({100, 0, 0}, {200, 100, 100}));
+    WorldState state{};
+    for (const int slot : {3, 7}) {
+        PlayerState &blocker = state.players[static_cast<std::size_t>(slot)];
+        blocker.active = true;
+        blocker.alive = true;
+        blocker.origin = glm::vec3(115.0f, slot == 3 ? -20.0f : -60.0f, 24.0f);
+    }
+    const auto traceEast = [&](float y) {
+        return traceMove(map, state, 0, {0.0f, y, 40.0f}, {200.0f, y, 40.0f}, kPlayerMins,
+                         kPlayerMaxs);
+    };
+
+    const MoveTrace players = traceEast(-40.0f);
+    CHECK(players.player == 3);
+    CHECK(players.trace.brush == -1);
+
+    const MoveTrace brushAndPlayer = traceEast(-5.0f);
+    CHECK(brushAndPlayer.player == kNone);
+    CHECK(brushAndPlayer.trace.brush >= 0);
+    CHECK(brushAndPlayer.trace.fraction == players.trace.fraction);
+}
+
+TEST_CASE("move: a player that overlaps the crouched box does not keep a player from standing up") {
+    const MapData map = testMap("");
+    World world;
+    loadWorld(world, map);
+    place(world, {0.0f, 0.0f, 24.0f}, glm::vec3(0.0f), true);
+    WorldState state = world.state();
+    state.players[0].crouched = true;
+    state.players[5].origin = glm::vec3(10.0f, 0.0f, 24.0f);
+    world.restoreState(state);
+
+    advance(world, UserCmd{});
+    CHECK_FALSE(player(world).crouched);
+}
+
+TEST_CASE("move: a trace that passes diagonally beside the corner of a player does not hit it") {
+    const MapData map = testMap("");
+    WorldState state{};
+    state.players[5].active = true;
+    state.players[5].alive = true;
+    state.players[5].origin = glm::vec3(0.0f, 0.0f, 24.0f);
+    const auto traceTo = [&](glm::vec3 to) {
+        return traceMove(map, state, 0, {-60.0f, 10.0f, 40.0f}, to, kPlayerMins, kPlayerMaxs);
+    };
+
+    // The box is beside the player in Y before it is level with it in X.
+    const MoveTrace miss = traceTo({10.0f, 80.0f, 40.0f});
+    CHECK(miss.player == kNone);
+    CHECK(miss.trace.fraction == 1.0f);
+
+    // Control: a flatter path from the same start hits the west face.
+    const MoveTrace hit = traceTo({10.0f, 20.0f, 40.0f});
+    CHECK(hit.player == 5);
+    CHECK(hit.trace.normal == glm::vec3(-1.0f, 0.0f, 0.0f));
+}
+
+TEST_CASE("move: a running jump at a standing player steps onto its head") {
+    const MapData map = testMap("");
+    const MatchConfig config = neutralMatchConfig();
+    World world;
+    loadWorld(world, map, config);
+    place(world, {-80.0f, 0.0f, 24.0f}, {config.move.maxSpeed, 0.0f, 0.0f}, true);
+    WorldState state = world.state();
+    state.players[5].origin = glm::vec3(0.0f, 0.0f, 24.0f);
+    world.restoreState(state);
+
+    const float headZ = 24.0f + kPlayerMaxs.z - kPlayerMins.z;
+    int ticksOnHead = 0;
+    for (int tick = 0; tick < 125; ++tick) {
+        advance(world, command(0.0f, 1.0f, 0.0f, tick == 0 ? kButtonJump : std::uint16_t{0}));
+        const PlayerState &mover = player(world);
+        ticksOnHead += mover.grounded && std::abs(mover.origin.z - headZ) <= 0.1f ? 1 : 0;
+    }
+    CHECK(ticksOnHead > 0);
+}
+
+TEST_CASE("move: only a living player on the head keeps a crouched player from standing up") {
+    const MapData map = testMap("");
+    for (const bool isAlive : {true, false}) {
+        CAPTURE(isAlive);
+        World world;
+        loadWorld(world, map);
+        place(world, {0.0f, 0.0f, 24.0f}, glm::vec3(0.0f), true);
+        WorldState state = world.state();
+        state.players[0].crouched = true;
+        state.players[5].alive = isAlive;
+        // At rest on the top of the crouched box.
+        state.players[5].origin =
+            glm::vec3(0.0f, 0.0f, 24.0f + kPlayerCrouchMaxZ - kPlayerMins.z + kTraceStopDistance);
+        world.restoreState(state);
+
+        advance(world, UserCmd{});
+        CHECK(player(world).crouched == isAlive);
     }
 }

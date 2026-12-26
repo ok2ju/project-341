@@ -28,15 +28,24 @@ constexpr std::size_t kMaxClips = 4; // per slide move
 // The squared sine of the angle under which two planes count as parallel and have no crease.
 constexpr float kParallelPlanes = 1e-6f;
 
-// What the player collides with: the map, with the box of the player.
+// What the player of `slot` collides with: the map and the other players, with the box of the
+// player. Without a `state` it is the map only.
 struct Collider {
     const MapData &map;
-    glm::vec3 maxs;
+    const WorldState *state = nullptr;
+    int slot = 0;
+    glm::vec3 maxs{0.0f};
 
     Trace trace(glm::vec3 from, glm::vec3 to) const {
-        return traceBox(map, from, to, kPlayerMins, maxs);
+        if (state == nullptr) {
+            return traceBox(map, from, to, kPlayerMins, maxs);
+        }
+        return traceMove(map, *state, slot, from, to, kPlayerMins, maxs).trace;
     }
 };
+
+// True when a brush or a player stopped the trace. A hit always has a fraction below 1.
+bool isHit(const Trace &trace) { return trace.fraction < 1.0f; }
 
 struct Wish {
     glm::vec3 direction{0.0f}; // length 1, or zero with no movement key
@@ -69,7 +78,7 @@ std::optional<Trace> findGround(const Collider &collider, const MoveTuning &tuni
                                 const PlayerState &player) {
     const glm::vec3 below = player.origin - glm::vec3(0.0f, 0.0f, kGroundCheckDistance);
     const Trace trace = collider.trace(player.origin, below);
-    if (trace.brush < 0 || trace.startSolid || trace.normal.z < tuning.minWalkNormalZ) {
+    if (!isHit(trace) || trace.startSolid || trace.normal.z < tuning.minWalkNormalZ) {
         return std::nullopt;
     }
     if (player.velocity.z > 0.0f && glm::dot(player.velocity, trace.normal) > kLeaveGroundSpeed) {
@@ -215,7 +224,7 @@ bool slideMove(const Collider &collider, Motion &motion, float overclip) {
             return true;
         }
         motion.origin = trace.end;
-        if (trace.brush < 0) {
+        if (!isHit(trace)) {
             break;
         }
         time *= 1.0f - trace.fraction;
@@ -245,7 +254,7 @@ void stepMove(const Collider &collider, Motion &motion, const MoveTuning &tuning
     slideMove(collider, stepped, tuning.overclip);
 
     const Trace drop = collider.trace(stepped.origin, stepped.origin - rise);
-    if (drop.brush < 0 || drop.startSolid || drop.normal.z < tuning.minWalkNormalZ ||
+    if (!isHit(drop) || drop.startSolid || drop.normal.z < tuning.minWalkNormalZ ||
         horizontalDistance(start.origin, drop.end) <=
             horizontalDistance(start.origin, motion.origin)) {
         return;
@@ -261,13 +270,36 @@ void stepMove(const Collider &collider, Motion &motion, const MoveTuning &tuning
 
 // --- Crouch --------------------------------------------------------------------------------------
 
+// True when the two players share volume, with `player` in a box up to `maxs`. Boxes that only
+// touch do not overlap.
+bool overlaps(const PlayerState &player, glm::vec3 maxs, const PlayerState &other) {
+    return glm::all(glm::lessThan(player.origin + kPlayerMins,
+                                  other.origin + playerMaxs(other.crouched))) &&
+           glm::all(glm::lessThan(other.origin + kPlayerMins, player.origin + maxs));
+}
+
+// True when the crouched player of `slot` has no room to stand up. A player that already overlaps
+// the crouched box does not count, because players that overlap do not block each other (PLAN 7).
+// `traceMove` ignores every player that overlaps the box at the start, so it cannot decide this.
+bool isStandUpBlocked(const MapData &map, const WorldState &state, int slot) {
+    const PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+    const glm::vec3 standing = playerMaxs(false);
+    if (traceBox(map, player.origin, player.origin, kPlayerMins, standing).startSolid) {
+        return true;
+    }
+    return std::ranges::any_of(state.players, [&](const PlayerState &other) {
+        return &other != &player && other.active && other.alive &&
+               overlaps(player, standing, other) && !overlaps(player, playerMaxs(true), other);
+    });
+}
+
 // The player crouches at once. It stands up when the standing box has room.
-void updateCrouch(const MapData &map, const UserCmd &cmd, PlayerState &player) {
+void updateCrouch(const MapData &map, const UserCmd &cmd, int slot, WorldState &state) {
+    PlayerState &player = state.players[static_cast<std::size_t>(slot)];
     if ((cmd.buttons & kButtonCrouch) != 0) {
         player.crouched = true;
     } else if (player.crouched) {
-        const Collider standing{.map = map, .maxs = playerMaxs(false)};
-        player.crouched = standing.trace(player.origin, player.origin).startSolid;
+        player.crouched = isStandUpBlocked(map, state, slot);
     }
 }
 
@@ -312,10 +344,16 @@ void updateGrounded(const MapData &map, const MoveTuning &tuning, PlayerState &p
 }
 
 void movePlayer(const MapData &map, const MoveTuning &tuning, const UserCmd &cmd, int slot,
-                PlayerState &player, EventList &events) {
+                WorldState &state, EventList &events) {
+    PlayerState &player = state.players[static_cast<std::size_t>(slot)];
     const bool startsGrounded = player.grounded;
-    updateCrouch(map, cmd, player);
-    const Collider collider{.map = map, .maxs = playerMaxs(player.crouched)};
+    updateCrouch(map, cmd, slot, state);
+    const Collider collider{
+        .map = map,
+        .state = &state,
+        .slot = slot,
+        .maxs = playerMaxs(player.crouched),
+    };
     std::optional<glm::vec3> ground = checkGround(collider, tuning, player);
 
     const auto pressed = static_cast<unsigned>(cmd.buttons);

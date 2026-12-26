@@ -1,12 +1,18 @@
 #pragma once
 
 #include "map/map.h"
+#include "sim/limits.h"
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
+
 namespace p341 {
 
-// The collision query against the solid brushes of the map (PLAN 7, ADR 6.5).
+struct WorldState;
+
+// The collision queries against the solid brushes of the map and the player boxes (PLAN 7,
+// ADR 6.5).
 
 inline constexpr float kTraceStopDistance = 0.03125f; // from the surface, along its normal
 
@@ -26,6 +32,18 @@ Trace traceBox(const MapData &map, glm::vec3 from, glm::vec3 to, glm::vec3 mins,
 // The same result from a test of every brush, with no grid. For the grid test only.
 Trace traceBoxBruteForce(const MapData &map, glm::vec3 from, glm::vec3 to, glm::vec3 mins,
                          glm::vec3 maxs);
+
+struct MoveTrace {
+    Trace trace;
+    uint8_t player = kNone; // the slot whose box stopped the move
+};
+
+// `traceBox` plus the boxes of the players that block the player of `slot`: every other living
+// player whose box does not overlap the moving box at `from`. A player stops the box like a brush
+// of the same size, but `brush` stays -1. At one fraction the map comes before a player, and a
+// lower slot before a higher one. Allocates no memory.
+MoveTrace traceMove(const MapData &map, const WorldState &state, int slot, glm::vec3 from,
+                    glm::vec3 to, glm::vec3 mins, glm::vec3 maxs);
 
 // True when the box `mins` to `maxs` at `origin` is partly inside the brush, solid or not. A box
 // that only touches the brush is not.
