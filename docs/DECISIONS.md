@@ -399,3 +399,9 @@ Decisions 213 to 217 are owner answers. All belong to T07.
 215. **The smoke test in two cases** (owner answer; T07; decision 207). The 100,000 ticks of the smoke test of milestone 2 run in the suite `slow`, so in `release` only. A case of 5,000 ticks runs in `debug` with the sanitizers. Both also check that `tick` allocates no memory.
 216. **`traceMove`** (owner answer; T07; ADR 6.5). It lives in `sim/trace.h`. A player hit has `brush` -1 and the slot in `player`. At equal fractions the map comes before a player, and a lower slot before a higher one. Boxes that only touch do not overlap. `playerMaxs` moves from `sim/move.h` to `sim/world_state.h`, because the traces and the tests need it too.
 217. **Test helpers of T06 in T07** (owner answer; T06, T07). The T07 tests include the locked `tests/acceptance/T06-player-movement/fixture_maps.h`. The other way was a fourth copy of the map text helpers.
+
+## 2026-12-26: T44 ramp freeze
+
+Decision 218 is an owner answer.
+
+218. **A box just behind a plane** (owner answer; T44, T05, T09; PLAN 7). The review of T07 found that rounding can put a player just inside a ramp when a second surface stops its slide. Every later trace then starts inside the brush, so the player never moves again. A box that is behind a plane of a brush by at most 0.01 units now counts as touching the brush, not as inside it. The value is above the rounding of a `float` at the world limit of 65,536 units (0.0078) and below the stop distance. The rule is for brushes only. The other way was to push the player out in `slideMove`, a special case that needs the plane and the depth, which `Trace` does not give. T44 builds the rule before the gate T09, where the owner plays both ramps.

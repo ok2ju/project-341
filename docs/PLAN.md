@@ -217,6 +217,7 @@ For the strafe test, each tick set the angle between velocity and wishdir to `ac
 - A brush is a convex solid made of planes. Build its faces by clipping large polygons against the other planes.
 - Collision is a swept axis-aligned box against brushes, by pushing each plane out by the box size. Add bevel planes: the six axis planes of each brush's bounds, plus planes from brush edge × world axis. Without these, players catch on ramps.
 - Stop traces 0.03125 units before the surface.
+- A box that is behind a plane of a brush by at most 0.01 units touches the brush there and is not inside it. A move further into that plane stops at fraction 0 with the normal of the plane, and a move away from it is free. Without this, rounding can put a player just inside a ramp, and it never moves again. The rule is for brushes only, not for player boxes.
 - Use a uniform grid with 128-unit cells to find nearby brushes. Exception: when a map needs more than 2^20 cells, or more than 2^22 brush entries in all cells together, the cell size doubles until the grid fits.
 - A zero-size box is a ray. Line-of-sight checks and instant-hit shots use it.
 - `traceBox` tests the map only. Movement also tests the boxes of the other living players (below). Shots also test the hit volumes of living enemies (section 8).
@@ -235,7 +236,7 @@ Trace traceBox(const MapData&, glm::vec3 from, glm::vec3 to, glm::vec3 mins, glm
 | Start inside a brush | 0          | `from`                                           | zero             | that brush      | true         |
 | `from` equals `to`   | 1          | `from`                                           | zero             | −1              | false        |
 
-A zero-length trace that starts inside a brush gives the "start inside a brush" row.
+"Inside a brush" means more than 0.01 units behind every plane of it. A zero-length trace that starts inside a brush gives the "start inside a brush" row.
 
 **Player collision**
 
@@ -889,9 +890,15 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 - Do: brush renderer, grid textures, basic light, first-person camera, interpolation, the map and `World` wired into the app loop, a plain box for every other player, debug line drawing, `setMoveTuning` and the live tuning panel for movement, speed meter.
 - Accept: `[test]` blended positions for `alpha` 0, 0.5 and 1; the camera angles of the human are not blended. `[test]` The brushes of `arena01` are drawn in at most 20 batches. `[manual]` `project341 --ticks 1250` in a debug build draws `arena01`, exits with code 0 and logs no `GL error` line.
 
+**T44 Ramp freeze**
+
+- Depends on: T07. Read: 5, 6, 7, 11.
+- Do: the rule of section 7 for a box that is behind a plane of a brush by at most 0.01 units, in `traceBox` and `traceBoxBruteForce`. The rules for player boxes do not change.
+- Accept: `[test]` a player whose box is 0.005 units behind the plane of a ramp moves up, down and along the ramp and can jump off it, and the state stays valid. `[test]` A trace from a start behind a plane by less than 0.01 units stops at fraction 0 into the brush and is free away from it; a deeper start gives the "start inside a brush" row. `[test]` `slow`: seeded random input for players on a ramp, with a post and with other players as the second surface, causes no invalid state; the same input fails without the rule. `[test]` The locked tests of T05, T06 and T07 pass. `[manual]` Average trace under 5 µs in the `timing` preset.
+
 **T09 Gate: movement**
 
-- Depends on: T04, T05, T06, T07, T08. Read: 4, 6, 7.
+- Depends on: T04, T05, T06, T07, T08, T44. Read: 4, 6, 7.
 - Checklist: mouse feel; on Windows: the window opens, the mouse is captured and released, fullscreen toggles; walking, strafe-jumping, both ramps and the jump pad; walk; running into idle players; a boost from a teammate's head onto the block of `boost01`, started with `--map boost01 --team-size 2`; an attempt to reach the south shelf from the south catwalk; the layout of `arena01` in TrenchBroom and in the game, which closes draft D15.
 - Values to try: `pm_autohop`, `pm_aircontrol`, the walk speed factor, the layout of `arena01`, the 5 % limit of the measured rules.
 - Accept: `[owner]` OWNER CHECK: the mouse feels direct on macOS and Windows, and everything on the checklist feels right.
