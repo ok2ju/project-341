@@ -23,7 +23,7 @@ Work on one ticket only. `<ticket>` is the ticket's file name without `.md` (`T0
    - a last step "fill the ticket".
 3. Owner: `/core:write-test-scenarios <ticket>: <worry>`. Claude cannot start this skill. It receives the `[test]` checks only, writes the tests in `tests/acceptance/<ticket>/`, runs them and stops. Its proposal to cut tests above ten is declined. A table of cases in a check becomes one table-driven test.
 4. Owner: review the tests, commit the tests only, add the deny rule `Edit(/tests/acceptance/<ticket>/**)`.
-5. Claude: `/core:ship <ticket>` writes the code. MUST NOT write code for the ticket before step 4 is finished. The first step declares the interface of `plan.md` with empty bodies. The last step fills the ticket: the Test scenarios block from `.scratch/<ticket>/tests.md`, the Command lines, Results including "Windows not verified", Status.
+5. Claude: `/core:ship <ticket>` writes the code. MUST NOT write code for the ticket before step 4 is finished. The first step declares the interface of `plan.md` with empty bodies. The last step fills the ticket: the Test scenarios block from `.scratch/<ticket>/tests.md`, the Command lines, Results including the green Windows CI run or "Windows not verified", Status.
 6. Claude: `git diff <tests commit> -- tests/acceptance/<ticket>/`. The empty output goes into Results.
 7. Owner: review, commit, remove the deny rule, merge.
 
@@ -130,7 +130,7 @@ On Windows, run them from a Visual Studio developer shell. The `format`, `format
 1. Every acceptance check passes, with the commands and results written in the ticket.
 2. Every test under the ticket's "Test scenarios" passes, and no file in `tests/acceptance/<ticket>/` changed after the owner committed it, except by the unlock steps.
 3. All tests pass in debug and release, with zero compiler warnings. `format-check` and the `lint` build are clean.
-4. Once T41 is done, CI is green on macOS and Windows. If you cannot see CI, say so; do not assume it. Until T41 is done there is no CI: write in the ticket's results that Windows was not verified.
+4. Once T41 is done, CI is green on macOS and Windows. If you cannot see CI, say so; do not assume it. Until T41 is done, CI covers Windows only (`.github/workflows/windows.yml`): name the green run in the ticket's results, or write there that Windows was not verified.
 5. Status is `done`, or `needs-owner-check` if the ticket has an OWNER CHECK. Only the owner may close an OWNER CHECK.
 
 Never report a check as passed unless you ran it.

@@ -44,8 +44,6 @@ none
 
 - [ ] [owner] OWNER CHECK: both zips run, the benchmark prints a `frame_ms_p99` at or under 4.17 on the owner's Windows PC, players stay easy to see everywhere, and the draft and menus are clear.
 
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
-
 ## Results
 
 _commands run, output summary, commit_

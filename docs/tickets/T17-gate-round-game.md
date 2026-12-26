@@ -73,8 +73,6 @@ none
 
 - [ ] [owner] OWNER CHECK: the base weapon feels right, and a round is easy to follow.
 
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
-
 ## Results
 
 _commands run, output summary, commit_

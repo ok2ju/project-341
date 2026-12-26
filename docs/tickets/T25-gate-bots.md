@@ -110,8 +110,6 @@ none
   - Pass: the first 20 letters of `winners` hold 14 or fewer `a`. With fewer than 20 letters, run again with more ticks.
 - [ ] [owner] OWNER CHECK: 5v5 with the base weapon only is fun, and difficulty 3 is a fair and believable opponent.
 
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
-
 ## Results
 
 _commands run, output summary, commit_

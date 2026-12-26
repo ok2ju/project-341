@@ -31,8 +31,6 @@ none
 
 - [ ] [owner] OWNER CHECK: the 12 characters are distinct, fair and fun.
 
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
-
 ## Results
 
 _commands run, output summary, commit_
