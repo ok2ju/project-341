@@ -62,7 +62,7 @@ TEST_CASE("map: a missing or malformed key or a wrong brush count is a Key error
 }
 
 TEST_CASE("map: a plane that adds no face to a brush is dropped") {
-    const std::vector<std::string_view> rows = {
+    const std::vector<std::string> rows = {
         // Repeats the west side.
         "( 0 8 8 ) ( 0 64 8 ) ( 0 8 64 ) trim [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
         // Parallel to the west side, outside the box.
@@ -70,7 +70,7 @@ TEST_CASE("map: a plane that adds no face to a brush is dropped") {
         // Touches the box along its south-west edge only.
         "( 0 0 0 ) ( -8 8 0 ) ( 0 0 64 ) trim [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
     };
-    for (const std::string_view row : rows) {
+    for (const std::string &row : rows) {
         CAPTURE(row);
         const MapResult result = parseMap("{\n\"classname\" \"worldspawn\"\n" + box(row) + "}\n");
         CAPTURE(result.message);
