@@ -156,6 +156,24 @@ def check_court():
         assert box[0][1] <= -COURT_Y and box[1][1] >= COURT_Y, f"{name} leaves the court open"
 
 
+def check_spawn_rooms():
+    """Each room is empty and ends at a wall on its four sides."""
+    solids = [(lo, hi) for _, lo, hi, _ in SHELL + FULL_HEIGHT + LOWER]
+    for side, room_lo, room_hi in SPAWN_ROOMS:
+        name = f"spawn room {side}"
+        for axis, across in ((0, 1), (1, 0)):
+            first, last = room_lo[axis], room_hi[axis]
+            beside = [
+                (lo[axis], hi[axis])
+                for lo, hi in solids
+                if all(lo[i] < room_hi[i] and hi[i] > room_lo[i] for i in (across, 2))
+            ]
+            assert any(hi == first for _, hi in beside), f"{name}: no wall at {'xy'[axis]} {first}"
+            assert any(lo == last for lo, _ in beside), f"{name}: no wall at {'xy'[axis]} {last}"
+            for lo, hi in beside:
+                assert hi <= first or lo >= last, f"{name}: a solid is in the room"
+
+
 def check_routes():
     solids = [(lo, hi) for _, lo, hi, _ in SHELL + FULL_HEIGHT + LOWER if 0 <= lo[2] < PLAYER_HEIGHT]
     solids += [((min(a, b), y0, 0), (max(a, b), y1, h)) for _, a, b, y0, y1, h in RAMPS]
@@ -258,6 +276,7 @@ def main():
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else default
     check_half_turn()
     check_court()
+    check_spawn_rooms()
     check_routes()
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in (("arena01.map", map_text()), ("arena01.rules.toml", rules_text())):

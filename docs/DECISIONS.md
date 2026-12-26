@@ -353,7 +353,7 @@ Decisions 176 to 181 and 185 are owner answers. The others are Claude's choices.
 
 ## 2026-12-26: T04 map loading
 
-Decisions 189 to 194 are owner answers. The others are Claude's choices. All belong to T04.
+Decisions 189 to 194 and 199 are owner answers. The others are Claude's choices. All belong to T04.
 
 189. **`parseMap`** (owner answer; T04; ADR 6.2). `parseMap(std::string_view text)` is public beside `loadMap`, which reads the file and calls it. So an error test holds its map text inline, with the line numbers in view. ADR 6.2 lists the signature.
 190. **`MapResult`** (owner answer; T04). It is a struct with `ok`, `error`, `line`, `message` and `map`, in the style of `ParseResult`. `error` is a `MapErrorKind`, so a test names the exact error and does not compare message texts.
@@ -363,5 +363,6 @@ Decisions 189 to 194 are owner answers. The others are Claude's choices. All bel
 194. **Unlock of the T04 tests** (owner answer, 2026-12-26; unlocked by T04, changed in T04). `tests/acceptance/T04-map-loading/maps_test.cpp:16` had a test case name with two commas, which decision 168 forbids, so the program did not build. The name is now `maps: arena01 has 5 spawn points per side and 1 zone and 2 lane points and 1 jump pad`. No assertion changed. Commit 52e1bff.
 195. **Planes that add no face** (T04, T05). The loader drops a plane that does not touch the solid, touches it only at an edge or a corner, or repeats an earlier plane. So `planes[i]` always holds `faces[i]`, until T05 adds the bevel planes behind them. A brush with fewer than 4 faces left is an error.
 196. **World limit** (T04). A brush with a vertex further than 65536 units from the origin on an axis is an error. The same test finds an open brush, because its faces have no end. The faces are computed in `double` and stored in `float`.
-197. **Keys** (T04). A key that PLAN 7 lists for a class is required. `origin` is exactly 3 numbers, each part of `color` is a whole number from 0 to 255, and `radius` is above 0. `zone` and `trigger_push` hold exactly 1 brush. When a key or a `targetname` appears twice, the first one counts. A brush in a class that is a point, such as `spawn`, is ignored.
+197. **Keys** (T04). A key that PLAN 7 lists for a class is required. `origin` is exactly 3 numbers, each part of `color` is a whole number from 0 to 255, and `radius` is above 0. A value of numbers that holds `//` is malformed. `zone` and `trigger_push` hold exactly 1 brush. When a key or a `targetname` appears twice, the first one counts. A brush in a class that is a point, such as `spawn`, is ignored.
 198. **Brushes in groups** (T04). TrenchBroom saves a group or a layer as an entity of the class `func_group`. That is an unknown class, so its brushes are skipped with a log line that gives their number. A map for the game keeps its solid brushes outside groups and layers.
+199. **Second unlock of the T04 tests** (owner answer after review round 1, 2026-12-26; unlocked by T04, changed in T04). `tests/acceptance/T04-map-loading/entity_test.cpp:153` and `:171` used the class name of a Quake pickup for the unknown class, against the rule in `CLAUDE.md`. The name is now `unknown_thing`. Nothing else changed. Commit 9f8d764.

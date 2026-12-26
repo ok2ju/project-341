@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <limits>
 #include <span>
 #include <system_error>
@@ -651,7 +650,11 @@ class Builder {
 
     // Reads exactly as many numbers, separated by white space, as `numbers` holds.
     bool readNumbers(const EntityText &entity, std::string_view key, std::span<float> numbers) {
-        Tokenizer words(entity.find(key).value_or(""));
+        const std::string_view text = entity.find(key).value_or("");
+        if (text.find("//") != std::string_view::npos) { // the tokenizer would skip the rest
+            return failKey(entity, key);
+        }
+        Tokenizer words(text);
         for (float &number : numbers) {
             const std::optional<double> value = parseNumber(words.next().text);
             if (!value) {
@@ -698,13 +701,20 @@ MapResult parseMap(std::string_view text) {
 MapResult loadMap(std::string_view path) {
     // A narrow path would be read in the ANSI code page on Windows, so it goes through char8_t.
     const std::filesystem::path utf8Path(std::u8string(path.begin(), path.end()));
+    std::error_code noSize; // set for a missing file and for a folder
+    const std::uintmax_t size = std::filesystem::file_size(utf8Path, noSize);
     std::ifstream file(utf8Path, std::ios::binary);
-    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-    if (!file.is_open() || file.bad()) {
+    std::string text;
+    if (!noSize && file.is_open()) {
+        text.resize(static_cast<std::size_t>(size));
+        file.read(text.data(), static_cast<std::streamsize>(size));
+    }
+    // A short read must not load as a map with entities missing.
+    if (noSize || !file) {
         return errorResult({
             .kind = MapErrorKind::File,
             .line = 0,
-            .text = "the map file does not open: " + std::string(path),
+            .text = "the map file does not open or read: " + std::string(path),
         });
     }
     return parseMap(text);

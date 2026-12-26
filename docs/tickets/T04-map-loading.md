@@ -51,15 +51,15 @@ The column "Today" is the state before the code. The criteria are those of the p
 Run on the development Mac on 2026-12-26. **Windows not verified**: the branch is not pushed, so `.github/workflows/windows.yml` has not run on it.
 
 - Tests of the ticket: `ctest --preset debug -L T04-map-loading` gave `100% tests passed out of 17`: the 16 cases above and the build check.
-- All tests: `ctest --preset debug` gave `100% tests passed out of 43`, `ctest --preset release` gave `100% tests passed out of 44`. No build printed a compiler warning.
-- Tests outside the locked folder: `tests/map_test.cpp` (the key rules, planes that add no face, CRLF line ends).
+- All tests: `ctest --preset debug` gave `100% tests passed out of 47`, `ctest --preset release` gave `100% tests passed out of 48`. No build printed a compiler warning.
+- Tests outside the locked folder: `tests/map_test.cpp` (the key rules, planes that add no face, the world limit, CRLF line ends, a folder in place of the file). Six rules were broken once each in a copy of the loader, and a test failed each time: the first equal key, the first equal `targetname`, a brush in a `spawn`, the world limit, `//` in a number value and the folder.
 - `format-check` and the `lint` build: exit 0.
-- `python3 tools/gen_arena01.py "$TMPDIR/gen"` and both `cmp` commands: exit 0, no `AssertionError`. The script also failed as it must on four changed tables: a shorter west block, a longer baffle, a route that starts off the wall and a moved zone door.
+- `python3 tools/gen_arena01.py "$TMPDIR/gen"` and both `cmp` commands: exit 0, no `AssertionError`. The script also failed as it must on six changed tables: a shorter west block, a longer baffle, a route that starts off the wall, a moved zone door, and the walls of the spawn rooms moved in and out.
 - The boxes of the generator against the tables of PLAN 7: a throwaway script read the 39 rows from `docs/PLAN.md` and found them equal. The ramps, the zone, the pad, the lane points and the spawn points were compared by eye.
 - `arena01.rules.toml`: 2 spawn rooms, 4 zone doors and 22 routes, the narrowest 128 wide.
 - `git diff main --stat -- docs/PLAN.md` printed nothing, so the layout keeps the mark `[draft D15]`.
-- `git diff 52e1bff -- tests/acceptance/T04-map-loading/` printed nothing. 52e1bff is the approved unlock (decision 194): it renames one test case of the tests commit 3e589bd.
-- Commit: on branch `T04-map-loading`, after 52e1bff.
+- `git diff 9f8d764 -- tests/acceptance/T04-map-loading/` printed nothing. After the tests commit 3e589bd the folder changed by two approved unlocks only: 52e1bff renames one test case (decision 194), and 9f8d764 replaces a Quake class name (decision 199).
+- Commit: on branch `T04-map-loading`, f3e98b8 and the fixes of review round 1.
 
 Not verified by any command:
 
