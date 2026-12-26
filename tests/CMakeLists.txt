@@ -61,6 +61,7 @@ function(p341_add_test_program name)
         PROPERTIES RESOURCE_LOCK p341_build LABELS "${arg_LABELS};build")
 endfunction()
 
-p341_add_test_program(p341_tests SOURCES input_test.cpp options_test.cpp sample_test.cpp)
+p341_add_test_program(p341_tests SOURCES
+    input_test.cpp map_test.cpp options_test.cpp sample_test.cpp)
 
 add_subdirectory(acceptance)
