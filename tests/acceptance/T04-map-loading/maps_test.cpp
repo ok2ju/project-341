@@ -13,7 +13,7 @@ using namespace p341;
 using namespace map_text;
 
 // Criterion A8.
-TEST_CASE("maps: arena01 has 5 spawn points per side, 1 zone, 2 lane points and 1 jump pad") {
+TEST_CASE("maps: arena01 has 5 spawn points per side and 1 zone and 2 lane points and 1 jump pad") {
     const MapResult result = loadMap(P341_ASSET_DIR "/maps/arena01.map");
     CAPTURE(result.message);
     REQUIRE(result.ok);
