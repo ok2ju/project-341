@@ -156,6 +156,7 @@ struct MapData {
 };
 
 MapResult loadMap(std::string_view path);    // MapData, or an error message with a line number
+MapResult parseMap(std::string_view text);   // the same for the text of a file; loadMap calls it
 ```
 
 - A `Brush` holds its planes (bevel planes included), its faces as polygons, its bounds and one material name per face.

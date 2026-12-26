@@ -99,6 +99,17 @@ A wrong command line writes one `[error]` line that names the flag and exits wit
 
 A debug build logs each OpenGL error as a line that contains `GL error`. This run checks the drawing: `./build/debug/project341 --ticks 1250`.
 
+## Maps
+
+`assets/maps/arena01.map` and `assets/maps/arena01.rules.toml` are the output of a script that holds the tables of PLAN 7. Do not edit the two files by hand: change PLAN and the script, then run it.
+
+```
+python3 tools/gen_arena01.py             # writes both files to assets/maps
+python3 tools/gen_arena01.py <folder>    # writes them to another folder, to compare
+```
+
+The script checks its tables first and ends with an `AssertionError` when a rule does not hold. `assets/maps/boost01.map` and the shared fixture maps in `tests/support/maps/` have no script and are edited as they are. All maps are TrenchBroom maps in the Valve 220 format.
+
 ## Format, lint and timing (macOS only)
 
 ```

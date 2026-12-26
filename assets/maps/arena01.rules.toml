@@ -1,0 +1,155 @@
+# Written by tools/gen_arena01.py. Only the T18 test reads this file.
+
+[[spawn_room]]
+side = 0
+min = [-2048, -384, 0]
+max = [-1600, 384, 640]
+
+[[spawn_room]]
+side = 1
+min = [1600, -384, 0]
+max = [2048, 384, 640]
+
+[[zone_door]]
+point = [192, 272, 0]
+
+[[zone_door]]
+point = [272, -192, 0]
+
+[[zone_door]]
+point = [-192, -272, 0]
+
+[[zone_door]]
+point = [-272, 192, 0]
+
+[[route]]
+name = "west spawn door"
+a = [-1568, -160, 0]
+b = [-1568, 160, 0]
+gap = 320
+
+[[route]]
+name = "east spawn door"
+a = [1568, -160, 0]
+b = [1568, 160, 0]
+gap = 320
+
+[[route]]
+name = "west lobby"
+a = [-1536, 272, 0]
+b = [-1344, 272, 0]
+gap = 192
+
+[[route]]
+name = "east lobby"
+a = [1344, -272, 0]
+b = [1536, -272, 0]
+gap = 192
+
+[[route]]
+name = "north lane, west"
+a = [-800, 896, 0]
+b = [-800, 1536, 0]
+gap = 640
+
+[[route]]
+name = "north lane, east"
+a = [800, 896, 0]
+b = [800, 1536, 0]
+gap = 640
+
+[[route]]
+name = "south lane, west"
+a = [-800, -1536, 0]
+b = [-800, -896, 0]
+gap = 640
+
+[[route]]
+name = "south lane, east"
+a = [800, -1536, 0]
+b = [800, -896, 0]
+gap = 640
+
+[[route]]
+name = "north baffle A"
+a = [-256, 1280, 0]
+b = [-256, 1536, 0]
+gap = 256
+
+[[route]]
+name = "north baffle B"
+a = [256, 896, 0]
+b = [256, 1152, 0]
+gap = 256
+
+[[route]]
+name = "north lane, between the baffles"
+a = [-192, 1216, 0]
+b = [192, 1216, 0]
+gap = 384
+
+[[route]]
+name = "south baffle A"
+a = [256, -1536, 0]
+b = [256, -1280, 0]
+gap = 256
+
+[[route]]
+name = "south baffle B"
+a = [-256, -1152, 0]
+b = [-256, -896, 0]
+gap = 256
+
+[[route]]
+name = "south lane, between the baffles"
+a = [-192, -1216, 0]
+b = [192, -1216, 0]
+gap = 384
+
+[[route]]
+name = "north-west connector"
+a = [-768, 672, 0]
+b = [-576, 672, 0]
+gap = 192
+
+[[route]]
+name = "north-east connector"
+a = [576, 672, 0]
+b = [768, 672, 0]
+gap = 192
+
+[[route]]
+name = "south-west connector"
+a = [-768, -672, 0]
+b = [-576, -672, 0]
+gap = 192
+
+[[route]]
+name = "south-east connector"
+a = [576, -672, 0]
+b = [768, -672, 0]
+gap = 192
+
+[[route]]
+name = "zone door, north"
+a = [128, 272, 0]
+b = [256, 272, 0]
+gap = 128
+
+[[route]]
+name = "zone door, east"
+a = [272, -256, 0]
+b = [272, -128, 0]
+gap = 128
+
+[[route]]
+name = "zone door, south"
+a = [-256, -272, 0]
+b = [-128, -272, 0]
+gap = 128
+
+[[route]]
+name = "zone door, west"
+a = [-272, 128, 0]
+b = [-272, 256, 0]
+gap = 128

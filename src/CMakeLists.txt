@@ -23,7 +23,7 @@ p341_add_module(core core/log.cpp core/log.h)
 target_include_directories(p341_core PUBLIC "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlplusplus)
 
-p341_add_module(map map/placeholder.cpp map/placeholder.h)
+p341_add_module(map map/map.cpp map/map.h)
 target_link_libraries(p341_map PUBLIC p341_core glm::glm)
 
 p341_add_module(sim sim/placeholder.cpp sim/placeholder.h sim/limits.h sim/user_cmd.h)
