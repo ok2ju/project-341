@@ -26,24 +26,28 @@ target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlpluspl
 p341_add_module(map map/placeholder.cpp map/placeholder.h)
 target_link_libraries(p341_map PUBLIC p341_core glm::glm)
 
-p341_add_module(sim sim/placeholder.cpp sim/placeholder.h)
+p341_add_module(sim sim/placeholder.cpp sim/placeholder.h sim/limits.h sim/user_cmd.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
 p341_add_module(bots bots/placeholder.cpp bots/placeholder.h)
 target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 
-p341_add_module(render render/placeholder.cpp render/placeholder.h)
+p341_add_module(render render/gl.cpp render/gl.h)
 target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)
 
 p341_add_module(audio audio/placeholder.cpp audio/placeholder.h)
 target_link_libraries(p341_audio PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE miniaudio)
 
-p341_add_module(ui ui/placeholder.cpp ui/placeholder.h)
+p341_add_module(ui ui/debug_overlay.cpp ui/debug_overlay.h)
 target_link_libraries(p341_ui
     PUBLIC p341_core p341_map p341_sim p341_render glm::glm
     PRIVATE imgui)
 
-p341_add_module(app app/app.cpp app/app.h)
+p341_add_module(app
+    app/app.cpp app/app.h
+    app/input.cpp app/input.h
+    app/loop.cpp app/loop.h
+    app/options.cpp app/options.h)
 target_link_libraries(p341_app
     PUBLIC p341_core p341_map p341_sim p341_bots p341_render p341_audio p341_ui
     PRIVATE SDL3::SDL3-static imgui_backends)
