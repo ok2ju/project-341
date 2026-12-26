@@ -76,8 +76,6 @@ none
 
 - [ ] [owner] OWNER CHECK: both characters are fun, their skills are easy to read, and the bots use them sensibly.
 
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
-
 ## Results
 
 _commands run, output summary, commit_

@@ -712,7 +712,7 @@ A TOML file in the folder returned by `SDL_GetPrefPath`. A value outside its ran
 - `tools/check_includes.py` runs as a test. It fails on any `#include` that the module table in the ADR forbids, and on any call of `World::restoreState` under `src/`.
 - Debug builds use AddressSanitizer and UBSan on macOS. Windows CI uses AddressSanitizer only.
 - Warnings are errors for project code: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wdouble-promotion` and MSVC `/W4`.
-- Until T41 is done there is no CI. Every check runs on the development Mac. The owner builds on Windows by hand with `docs/BUILDING.md` at every gate ticket. A ticket's results MUST say that Windows was not verified.
+- Until T41 is done, CI covers Windows only: `.github/workflows/windows.yml` builds and tests debug and release on every pull request and on `main`. Every other check runs on the development Mac. A ticket's results MUST name the green Windows run, or say that Windows was not verified.
 
 **Check tags**
 
@@ -830,7 +830,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 
 - Every ticket also reads the ADR and `docs/DECISIONS.md`.
 - Each milestone ends with a gate ticket, and every ticket of the next milestone depends on it, directly or through another ticket. Milestone 6 has a second gate, T33, after the first four characters. Only a gate ticket has an **OWNER CHECK**: a person must play and approve. Judgement inside a milestone is collected and judged at the gate in one play session.
-- An **OWNER** line is an action for the owner; it does not block `done`. Every gate except T03 has this one: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result. In T03 the Windows build is part of the OWNER CHECK.
+- An **OWNER** line is an action for the owner; it does not block `done`. No gate asks the owner to build and test on Windows by hand: CI does it (section 11).
 - Each check has a tag: `[test]`, `[manual]` or `[owner]` (section 11). A ticket with no `[test]` check skips the scenario step.
 - The Accept lines name the checks that must exist. `/core:plan` adds one criterion for every other rule in the ticket's Read sections that its Do covers. A rule that belongs to another ticket is context only. It also adds one for each decision from 111 on that names the ticket, and for each older decision that decision 119 gives to the ticket.
 
@@ -852,8 +852,8 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 **T03 Gate: foundation**
 
 - Depends on: T01, T02. Read: 2, 4, 11.
-- Checklist: the window opens on both systems; the mouse is captured and released; fullscreen toggles.
-- Accept: `[manual]` debug and release build with zero warnings and pass all tests; `format-check` and the `lint` build are clean. `[owner]` OWNER CHECK: the project builds and passes its tests on the Windows PC, and the checklist holds on macOS and Windows.
+- Checklist: on macOS: the window opens; the mouse is captured and released; fullscreen toggles.
+- Accept: `[manual]` debug and release build with zero warnings and pass all tests; `format-check` and the `lint` build are clean. `[manual]` The Windows CI jobs `windows-debug` and `windows-release` are green. `[owner]` OWNER CHECK: the checklist holds on macOS.
 
 ### Milestone 2: Movement
 
@@ -890,7 +890,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 **T09 Gate: movement**
 
 - Depends on: T04, T05, T06, T07, T08. Read: 4, 6, 7.
-- Checklist: mouse feel; walking, strafe-jumping, both ramps and the jump pad; walk; running into idle players; a boost from a teammate's head onto the block of `boost01`, started with `--map boost01 --team-size 2`; an attempt to reach the south shelf from the south catwalk; the layout of `arena01` in TrenchBroom and in the game, which closes draft D15.
+- Checklist: mouse feel; on Windows: the window opens, the mouse is captured and released, fullscreen toggles; walking, strafe-jumping, both ramps and the jump pad; walk; running into idle players; a boost from a teammate's head onto the block of `boost01`, started with `--map boost01 --team-size 2`; an attempt to reach the south shelf from the south catwalk; the layout of `arena01` in TrenchBroom and in the game, which closes draft D15.
 - Values to try: `pm_autohop`, `pm_aircontrol`, the walk speed factor, the layout of `arena01`, the 5 % limit of the measured rules.
 - Accept: `[owner]` OWNER CHECK: the mouse feels direct on macOS and Windows, and everything on the checklist feels right.
 
@@ -1103,7 +1103,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 **T41 Continuous integration**
 
 - Depends on: T40. Read: 2, 11.
-- Do: GitHub Actions for macOS and Windows, debug and release. Upload a Windows release zip with the `.exe` and `assets/`. Link the MSVC runtime statically. Cache the dependency builds: macOS runner minutes are billed at about ten times the Linux rate. One macOS job also runs `format-check` and the `lint` build. The release jobs run the `slow` tests.
+- Do: GitHub Actions for macOS and Windows, debug and release. `.github/workflows/windows.yml` already builds and tests on Windows (decision 187): extend it. Upload a Windows release zip with the `.exe` and `assets/`. Link the MSVC runtime statically. Cache the dependency builds: macOS runner minutes are billed at about ten times the Linux rate. One macOS job also runs `format-check` and the `lint` build. The release jobs run the `slow` tests.
 - Accept: `[manual]` all jobs are green. `[manual]` The zip contains no debug DLL dependency.
 - OWNER: make the CI checks required on `main`, if the GitHub plan allows it.
 

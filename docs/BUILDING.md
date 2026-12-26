@@ -19,7 +19,7 @@ Run every command from the repository root.
 - Git for Windows and Python 3, both on `PATH`.
 - Run every command from the "x64 Native Tools Command Prompt for VS 2022", so that `cl`, `cmake` and `ninja` are found.
 
-The Windows steps have not been run yet. T03 is the first ticket that builds on Windows.
+CI runs these steps for `debug` and `release` on every pull request and on `main`: `.github/workflows/windows.yml`. It does not open the window.
 
 ## Configure, build and test
 

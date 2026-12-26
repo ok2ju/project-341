@@ -9,6 +9,7 @@ Read: PLAN sections 4, 6, 7
 ### Checklist
 
 - mouse feel
+- on Windows: the window opens, the mouse is captured and released, fullscreen toggles
 - walking, strafe-jumping, both ramps and the jump pad
 - walk
 - running into idle players
@@ -49,8 +50,6 @@ none
 ## Acceptance checks
 
 - [ ] [owner] OWNER CHECK: the mouse feels direct on macOS and Windows, and everything on the checklist feels right.
-
-OWNER: build and run the tests on the Windows PC with `docs/BUILDING.md`, and report the result.
 
 ## Results
 
