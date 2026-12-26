@@ -1,0 +1,40 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace p341 {
+
+inline constexpr int kDefaultTeamSize = 5;
+inline constexpr int kDefaultDifficulty = 3;
+inline constexpr int kDefaultRoundsToWin = 7;
+
+enum class Quality : uint8_t { Low, High };
+
+// The command line of PLAN 11.
+struct Options {
+    std::string map = "arena01";
+    int teamSize = kDefaultTeamSize;
+    bool solo = false; // --bots 0
+    int difficultyA = kDefaultDifficulty;
+    int difficultyB = kDefaultDifficulty;
+    int roundsToWin = kDefaultRoundsToWin;
+    std::optional<uint64_t> seed;   // empty: from the clock when the match starts
+    std::optional<int64_t> ticks;   // empty: no limit
+    std::optional<Quality> quality; // empty: the setting decides
+};
+
+struct ParseResult {
+    bool ok;
+    std::string message; // names the flag that is wrong. Empty when ok
+    Options options;
+};
+
+// Parses the arguments after the program name. A flag and its value are two arguments. When a flag
+// is given twice, the last one counts.
+ParseResult parseArgs(std::span<const std::string_view> args);
+
+} // namespace p341

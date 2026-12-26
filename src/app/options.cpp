@@ -1,0 +1,179 @@
+#include "app/options.h"
+
+#include "sim/limits.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cstddef>
+#include <iterator>
+#include <limits>
+#include <string>
+#include <system_error>
+#include <utility>
+
+namespace p341 {
+
+namespace {
+
+constexpr int kMinDifficulty = 1;
+constexpr int kMaxDifficulty = 5;
+
+// The flags read so far. The difficulty of one team wins over --skill in any order, so the three
+// values stay apart until the end.
+struct Parsed {
+    Options options;
+    std::optional<int> difficulty;
+    std::optional<int> difficultyA;
+    std::optional<int> difficultyB;
+};
+
+// Reads the whole of `text` as a decimal number from `min` to `max`.
+template <typename T> std::optional<T> parseNumber(std::string_view text, T min, T max) {
+    T value = 0;
+    const std::from_chars_result result =
+        std::from_chars(text.data(), text.data() + text.size(), value);
+    const bool readsAll = result.ptr == text.data() + text.size();
+    if (result.ec != std::errc() || !readsAll || value < min || value > max) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+// Writes the number to `target`. Returns false, and leaves `target` alone, on a bad value.
+template <typename T, typename Target>
+bool readNumber(std::string_view text, T min, T max, Target &target) {
+    const std::optional<T> value = parseNumber<T>(text, min, max);
+    if (value) {
+        target = *value;
+    }
+    return value.has_value();
+}
+
+struct Flag {
+    std::string_view name;
+    std::string_view expected; // completes the error message "<name> needs ..."
+    bool (*read)(std::string_view value, Parsed &parsed); // false: a bad value
+};
+
+constexpr Flag kFlags[] = {
+    {
+        .name = "--map",
+        .expected = "a map name",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                parsed.options.map = value;
+                // A value that starts with "--" is the next flag: the map name was forgotten.
+                return !value.empty() && !value.starts_with("--");
+            },
+    },
+    {
+        .name = "--team-size",
+        .expected = "a number from 1 to 5",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber(value, 1, kMaxTeamSize, parsed.options.teamSize);
+            },
+    },
+    {
+        .name = "--bots",
+        .expected = "the value 0",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                parsed.options.solo = parseNumber(value, 0, 0).has_value();
+                return parsed.options.solo;
+            },
+    },
+    {
+        .name = "--skill",
+        .expected = "a number from 1 to 5",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber(value, kMinDifficulty, kMaxDifficulty, parsed.difficulty);
+            },
+    },
+    {
+        .name = "--skill-a",
+        .expected = "a number from 1 to 5",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber(value, kMinDifficulty, kMaxDifficulty, parsed.difficultyA);
+            },
+    },
+    {
+        .name = "--skill-b",
+        .expected = "a number from 1 to 5",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber(value, kMinDifficulty, kMaxDifficulty, parsed.difficultyB);
+            },
+    },
+    {
+        .name = "--rounds",
+        .expected = "a number of 1 or more",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber(value, 1, std::numeric_limits<int>::max(),
+                                  parsed.options.roundsToWin);
+            },
+    },
+    {
+        .name = "--seed",
+        .expected = "a number from 0 to 18446744073709551615",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber<uint64_t>(value, 0, std::numeric_limits<uint64_t>::max(),
+                                            parsed.options.seed);
+            },
+    },
+    {
+        .name = "--ticks",
+        .expected = "a number of 0 or more",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                return readNumber<int64_t>(value, 0, std::numeric_limits<int64_t>::max(),
+                                           parsed.options.ticks);
+            },
+    },
+    {
+        .name = "--quality",
+        .expected = "the value low or high",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                parsed.options.quality = value == "low" ? Quality::Low : Quality::High;
+                return value == "low" || value == "high";
+            },
+    },
+};
+
+ParseResult parseError(std::string message) {
+    return {.ok = false, .message = std::move(message), .options = {}};
+}
+
+} // namespace
+
+ParseResult parseArgs(std::span<const std::string_view> args) {
+    Parsed parsed;
+    for (std::size_t index = 0; index < args.size(); index += 2) {
+        const std::string name(args[index]);
+        const auto *const flag = std::ranges::find(kFlags, name, &Flag::name);
+        if (flag == std::end(kFlags)) {
+            return parseError("unknown flag " + name);
+        }
+        const std::string needs = name + " needs " + std::string(flag->expected);
+        if (index + 1 == args.size()) {
+            return parseError(needs + ", but has no value");
+        }
+        const std::string_view value = args[index + 1];
+        if (!flag->read(value, parsed)) {
+            return parseError(needs + ", not \"" + std::string(value) + "\"");
+        }
+    }
+
+    Options options = std::move(parsed.options);
+    const int both = parsed.difficulty.value_or(kDefaultDifficulty);
+    options.difficultyA = parsed.difficultyA.value_or(both);
+    options.difficultyB = parsed.difficultyB.value_or(both);
+    return {.ok = true, .message = "", .options = std::move(options)};
+}
+
+} // namespace p341
