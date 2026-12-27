@@ -45,12 +45,12 @@ The column "Today" is the state before the code. The criteria are those of the p
 
 ## Results
 
-Run on the development Mac on 2026-12-27. Windows not verified: the branch has no CI run yet.
+Run on the development Mac on 2026-12-27. Windows not verified: CI run 52100478682 on commit c85cb0f failed in both jobs, because two test files lacked an include (decision 230). The run after the fix is open.
 
 - Tests of the ticket: `ctest --preset debug -L T08-world-rendering-and-camera` gave `100% tests passed out of 16`.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 154`, `ctest --preset release` gave `100% tests passed out of 157`. No build printed a compiler warning.
 - `format-check` and the `lint` build: exit 0.
-- `git diff 71221e8 -- tests/acceptance/T08-world-rendering-and-camera/` printed nothing.
+- `git diff 0ba1dce -- tests/acceptance/T08-world-rendering-and-camera/` printed nothing. Commit 0ba1dce is the unlock of decision 230. Against the first tests commit 71221e8 it adds two `#include` lines and nothing else.
 - The tuning panel is in the release build: `nm -C build/release/project341 | grep -c drawMoveTuningPanel` gave 1.
 - Tests outside the locked folder: `tests/overlay_test.cpp`, written after review round 1. It types a value into each field of the tuning panel and checks that only that field changes. It fails when a row names the wrong field, and when a typed `nan` gets through.
 - The runs in the window, with the code after the fixes of review round 1 (decision 229), by the owner in Terminal, because the sandbox of Claude has no display:
@@ -69,3 +69,5 @@ build/debug/project341 --map boost01 --team-size 2 --ticks 250    # the match li
 build/debug/project341 --bots 0 --ticks 250                       # the match line has players=1
 build/release/project341 --ticks 250
 ```
+
+Commit: c85cb0f on branch `T08-world-rendering-and-camera`, and 0ba1dce for the unlock.

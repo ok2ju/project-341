@@ -408,7 +408,7 @@ Decision 218 is an owner answer.
 
 ## 2026-12-27: T08 world rendering and camera
 
-Decisions 219 to 227 are owner answers: the owner approved the choices of the plan. Decisions 228 and 229 are Claude's choices. All belong to T08.
+Decisions 219 to 227 are owner answers: the owner approved the choices of the plan. Decisions 228 and 229 are Claude's choices. Decision 230 is an owner answer. All belong to T08.
 
 219. **Speed meter** (owner answer; T08, T37; PLAN 10). A checkbox in the F1 overlay switches it, and it starts off. It stays visible with the overlay closed, because the open overlay releases the mouse. It shows the horizontal speed of slot 0 in the current state. T37 adds the setting.
 220. **The zone is translucent** (owner answer; T08; PLAN 7). The material `zone` is drawn after the opaque batches, with no depth write and no face culling. An opaque box would hide the cover inside the zone room.
@@ -421,3 +421,4 @@ Decisions 219 to 227 are owner answers: the owner approved the choices of the pl
 227. **Seed from the clock** (owner answer; T08; PLAN 11). With no `--seed`, `app` takes the seed from the system clock. It logs the seed with the map and the number of players.
 228. **Details of the drawing** (T08). One cell of the grid texture is 64 units, and the grid lies on the world axes. The debug lines are drawn without the depth test, so they show through walls. Each value of the tuning panel has a range, also when it is typed in, because a gravity of 0 breaks the jump pad formula of PLAN 7. A typed `nan` is ignored.
 229. **Fixes after review round 1** (T08). The zone is drawn with a polygon offset, because it shares planes with the floor and the cover and flickered there. `kNearPlane` is 3, not the 4 of the plan: the eye of a crouched player is 4 units under the top of its box, and a near plane at 4 reached 4.8 units up. While a field of the tuning panel is open for typing, no key starts an action of the game. `tests/overlay_test.cpp` types into each field of the panel with no window. It is the only test that includes Dear ImGui.
+230. **Unlock of the T08 tests** (owner answer, 2026-12-27; unlocked by T08, changed in T08). The program did not compile on Windows. `debug_test.cpp` uses `std::minmax` without `<algorithm>`, and `mesh_test.cpp` prints a `std::string_view` without `<ostream>`. The standard library on macOS brings both in through other headers. Each file gained its include. No assertion changed. Commit 0ba1dce.
