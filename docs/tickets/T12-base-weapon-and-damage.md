@@ -60,7 +60,7 @@ Not tested here: R9, every other test program, run by `ctest --preset debug` and
 
 ## Results
 
-Run on the development Mac on 2026-12-27, before the commit of the code. Windows not verified: the code is not pushed, so the workflow has not run on it.
+Run on the development Mac on 2026-12-27, before the commit of the code. Windows: CI run on pull request #24, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T12-base-weapon-and-damage` and `ctest --preset release -L T12-base-weapon-and-damage` each gave `100% tests passed out of 20`: 19 test cases and the build of the program.
 - With only the interface declared and `hitVolumes` returning zero boxes, 18 of the 19 cases failed and the case `damage: the base row ...` passed, as `tests.md` expects.
@@ -71,4 +71,5 @@ Run on the development Mac on 2026-12-27, before the commit of the code. Windows
 - Tests outside the locked folder: `tests/weapon_test.cpp` has four cases, written after review round 1: a shot starts at the eye after the move, the pitch limit on both sides, the order at an equal hit fraction, and the refire timer in `RoundEnd`. Each rule was broken in a temporary copy of `src/`, and only the matching case failed.
 - The program itself was not started: the sandbox of the session has no display, and no check of this ticket needs it.
 - Until T14 and T16 a shot has no tracer and no sound. Until T22 no bot fires, so a human can kill idle players and win rounds.
-- Commit: `feat: add the base weapon and damage (T12)` on branch `T12-base-weapon-and-damage`, after the tests commit 87e21ca.
+- Windows CI: the owner reported on 2026-12-27 that all checks of pull request #24 are green (https://github.com/ok2ju/project-341/pull/24). Its last commit is 0b6dda2. Claude did not read the run, because `gh` failed in its sandbox.
+- Commit: 0b6dda2 on branch `T12-base-weapon-and-damage`, after the tests commit 87e21ca, merged to `main` as b1d734d (#24).
