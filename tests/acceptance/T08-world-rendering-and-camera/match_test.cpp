@@ -118,8 +118,8 @@ TEST_CASE("match: start loads the map and the players of the options or returns 
     };
     const std::vector<Row> rows = {
         {"default", Options{}, true, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, ""},
-        {"boost01 with 2 per team", optionsOf("boost01", 2, false), true, {0, 1, 5, 6}, ""},
-        {"solo", optionsOf(Options{}.map, kDefaultTeamSize, true), true, {0}, ""},
+        {"2 per team", optionsOf(Options{}.map, 2, false), true, {0, 1, 5, 6}, ""},
+        {"boost01 solo", optionsOf("boost01", kDefaultTeamSize, true), true, {0}, ""},
         {"no such map", optionsOf("nosuchmap", kDefaultTeamSize, false), false, {}, "nosuchmap"},
         {"boost01 with 5 per team", optionsOf("boost01", 5, false), false, {}, ""},
     };
