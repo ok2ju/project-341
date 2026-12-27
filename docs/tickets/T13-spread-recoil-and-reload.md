@@ -63,7 +63,7 @@ Not tested here: R5, every other test program, run by `ctest --preset debug` and
 
 ## Results
 
-Run on the development Mac on 2026-12-27, before the commit of the code. Windows not verified: the code is not pushed, so the workflow has not run on it.
+Run on the development Mac on 2026-12-27, before the commit of the code. Windows: CI run on pull request #26, see below.
 
 - Tests of the ticket: the label `T13-spread-recoil-and-reload` ran in `ctest --preset debug` and in `ctest --preset release`. All 25 tests passed in each: 24 test cases and the build of the program.
 - With only the interface declared, 20 of the 24 cases failed, as the table expects. The other four are guards.
@@ -73,4 +73,5 @@ Run on the development Mac on 2026-12-27, before the commit of the code. Windows
 - Four files of the T12 tests changed by the unlock steps (decision 279). Before the change, three T12 cases failed with the finished rules, and the duel of `memory_test.cpp` depended on the seed.
 - Tests outside the locked folders, written after review round 1: `tests/weapon_test.cpp` checks that the recoil recovers while fire is held with no shot, and that a running player shoots with the spread of its speed. Each rule was broken in a temporary copy of `src/`, and only the matching case failed. `tests/move_test.cpp` checks that `isValid` reads `recoilOffset`.
 - The program itself was not started: no check of this ticket needs it. Until T14 the camera does not show the recoil, and until T15 the HUD shows no ammunition.
-- Commit: `feat: add spread, recoil and reload (T13)` on branch `T13-spread-recoil-and-reload`, after the tests commit 398a8c6 and the T12 unlock commit bb5f540.
+- Windows CI: the owner reported on 2026-12-27 that the Windows run of pull request #26 is green (https://github.com/ok2ju/project-341/pull/26). Its last commit is f7d5443. Claude did not read the run, because `gh` failed in its sandbox.
+- Commit: f7d5443 on branch `T13-spread-recoil-and-reload`, after the tests commit 398a8c6 and the T12 unlock commit bb5f540. Merged to `main` as 19db28a (#26).
