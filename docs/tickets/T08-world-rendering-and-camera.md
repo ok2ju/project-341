@@ -45,7 +45,7 @@ The column "Today" is the state before the code. The criteria are those of the p
 
 ## Results
 
-Run on the development Mac on 2026-12-27. Windows not verified: CI run 52100478682 on commit c85cb0f failed in both jobs, because two test files lacked an include (decision 230). The run after the fix is open.
+Run on the development Mac on 2026-12-27. Windows: CI run on pull request #14, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T08-world-rendering-and-camera` gave `100% tests passed out of 16`.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 154`, `ctest --preset release` gave `100% tests passed out of 157`. No build printed a compiler warning.
@@ -60,6 +60,8 @@ Run on the development Mac on 2026-12-27. Windows not verified: CI run 521004786
   - `--ticks 1250` in debug: exit code 0, no `GL error` line. The log has `match: map=arena01 players=10`, `world mesh: batches=5 triangles=496` and `ticks=1250 frames=2397`.
 - In place of the window, Claude drew frames of `arena01` and `boost01` off-screen with a throwaway program. It used the real `Match`, `Renderer` and panels in a debug build, with the overlay open too, and logged no `GL error` line. `arena01` has 5 batches and 496 triangles. This does not replace the window run.
 - Those pictures lacked the floor at some view angles. The cause is the software renderer of Apple, which loses triangles that cross the edge of the view. A bare OpenGL program without the code of this project lost them too. With the triangles clipped before the draw call, no floor pixel was missing at 24 view angles. Whether the floor is complete on a graphics card is for the owner to see.
+- Windows CI: run 52101542740 on commit 4ee8b0f ended with `success` in `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52101542740). Each job configures, builds and runs `ctest`, and opens no window. Claude read the result of the jobs, not their logs. The first run, 52100478682 on commit c85cb0f, failed because two test files lacked an include (decision 230).
+- Commits: c85cb0f, 0ba1dce for the unlock and 4ee8b0f on branch `T08-world-rendering-and-camera`, merged to `main` as e6b7e4c (#14).
 
 The commands of the window runs. Each one passes with exit code 0, and each debug run with no `GL error` line:
 
@@ -69,5 +71,3 @@ build/debug/project341 --map boost01 --team-size 2 --ticks 250    # the match li
 build/debug/project341 --bots 0 --ticks 250                       # the match line has players=1
 build/release/project341 --ticks 250
 ```
-
-Commit: c85cb0f on branch `T08-world-rendering-and-camera`, and 0ba1dce for the unlock.
