@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "sim/move.h"
 #include "sim/trace.h"
+#include "sim/weapon.h"
 
 #include <algorithm>
 #include <array>
@@ -100,7 +101,10 @@ void startRound(const MapData &map, const MatchConfig &config, WorldState &state
         }
         // loadError checked the number of spawn points
         const SpawnPoint *spawn = findSpawn(map, sideOf(state, teamOf(slot)), slot % kMaxTeamSize);
+        const PlayerState before = player;
         player = PlayerState{};
+        player.kills = before.kills; // the counts hold for the match
+        player.deaths = before.deaths;
         player.active = true;
         player.alive = true;
         player.health = kFullHealth;
@@ -281,10 +285,14 @@ void World::tick(std::span<const UserCmd> cmds) {
         const UserCmd &cmd = cmds[slot];
         player.yaw = cmd.yaw;
         player.pitch = cmd.pitch;
+        player.refireTimer = std::max(player.refireTimer - 1, 0); // in every phase that ticks
         if (worldState.phase == MatchPhase::Freeze) {
             continue;
         }
         movePlayer(*mapData, matchConfig.move, cmd, static_cast<int>(slot), worldState, eventList);
+        if (worldState.phase == MatchPhase::Playing) {
+            fireWeapon(*mapData, cmd, static_cast<int>(slot), worldState, eventList);
+        }
         player.lastButtons = cmd.buttons;
     }
     updateZone(*mapData, matchConfig, worldState, eventList);

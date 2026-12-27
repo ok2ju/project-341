@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace p341 {
 
@@ -124,6 +125,58 @@ void clipToPlayer(const PlayerState &player, int slot, const Move &move, MoveTra
     best = {.trace = trace, .player = static_cast<uint8_t>(slot)};
 }
 
+// The fraction of the segment `from` to `to` at which it enters the box `low` to `high`, or empty
+// when it misses the box. A segment that starts inside the box enters it at 0. There is no stop
+// distance, because the zone and the damage of a shot need the exact point.
+std::optional<float> enterFraction(glm::vec3 from, glm::vec3 to, glm::vec3 low, glm::vec3 high) {
+    const glm::vec3 delta = to - from;
+    float enter = 0.0f;
+    float leave = 1.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (delta[axis] == 0.0f) {
+            if (from[axis] < low[axis] || from[axis] > high[axis]) {
+                return std::nullopt;
+            }
+            continue;
+        }
+        const float a = (low[axis] - from[axis]) / delta[axis];
+        const float b = (high[axis] - from[axis]) / delta[axis];
+        enter = std::max(enter, std::min(a, b));
+        leave = std::min(leave, std::max(a, b));
+    }
+    if (enter > leave) {
+        return std::nullopt;
+    }
+    return enter;
+}
+
+// Tests the shot against the hit volumes of one player, the head box first, and keeps the result in
+// `best` when its fraction is smaller.
+void shootPlayer(const PlayerState &player, int slot, glm::vec3 from, glm::vec3 to,
+                 ShotTrace &best) {
+    const HitVolumes volumes = hitVolumes(player.crouched);
+    HitZone zone = HitZone::Head;
+    std::optional<float> enter =
+        enterFraction(from, to, player.origin + volumes.headMins, player.origin + volumes.headMaxs);
+    if (!enter) {
+        zone = HitZone::Body;
+        enter = enterFraction(from, to, player.origin + volumes.bodyMins,
+                              player.origin + volumes.bodyMaxs);
+    }
+    if (!enter || *enter >= best.trace.fraction) {
+        return;
+    }
+    const glm::vec3 end = from + *enter * (to - from);
+    if (zone == HitZone::Body && end.z < player.origin.z + volumes.legSplitZ) {
+        zone = HitZone::Legs;
+    }
+    best = {
+        .trace = {.fraction = *enter, .end = end},
+        .player = static_cast<uint8_t>(slot),
+        .zone = zone,
+    };
+}
+
 // Sets `end`, the last field.
 Trace finished(Trace trace, const Move &move) {
     trace.end = trace.brush < 0 ? move.to : move.from + trace.fraction * (move.to - move.from);
@@ -225,6 +278,32 @@ MoveTrace traceMove(const MapData &map, const WorldState &state, int slot, glm::
         const PlayerState &player = state.players[static_cast<std::size_t>(other)];
         if (other != slot && player.active && player.alive) {
             clipToPlayer(player, other, move, best);
+        }
+    }
+    return best;
+}
+
+HitVolumes hitVolumes(bool crouched) {
+    const float lowered = kPlayerMaxs.z - playerMaxs(crouched).z;
+    const glm::vec3 offset(0.0f, 0.0f, -lowered);
+    return {
+        .bodyMins = kPlayerMins,
+        .bodyMaxs = playerMaxs(crouched),
+        .headMins = kHeadMins + offset,
+        .headMaxs = kHeadMaxs + offset,
+        .legSplitZ = kLegSplitZ - lowered,
+    };
+}
+
+ShotTrace traceShot(const MapData &map, const WorldState &state, int slot, glm::vec3 from,
+                    glm::vec3 to) {
+    const glm::vec3 point(0.0f);
+    ShotTrace best{.trace = traceBox(map, from, to, point, point)};
+    for (int other = 0; other < kMaxPlayers; ++other) {
+        const PlayerState &player = state.players[static_cast<std::size_t>(other)];
+        // The team test skips the shooter too.
+        if (player.active && player.alive && teamOf(other) != teamOf(slot)) {
+            shootPlayer(player, other, from, to, best);
         }
     }
     return best;

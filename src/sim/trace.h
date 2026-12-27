@@ -1,6 +1,7 @@
 #pragma once
 
 #include "map/map.h"
+#include "sim/game_event.h"
 #include "sim/limits.h"
 
 #include <glm/glm.hpp>
@@ -49,6 +50,33 @@ struct MoveTrace {
 // lower slot before a higher one. Allocates no memory.
 MoveTrace traceMove(const MapData &map, const WorldState &state, int slot, glm::vec3 from,
                     glm::vec3 to, glm::vec3 mins, glm::vec3 maxs);
+
+struct ShotTrace {
+    Trace trace;
+    uint8_t player = kNone; // the enemy that the shot hits
+    HitZone zone = HitZone::None;
+};
+
+// What a shot can hit of a player, relative to its origin (PLAN 5). The legs are the part of the
+// body box below `legSplitZ`.
+struct HitVolumes {
+    glm::vec3 bodyMins, bodyMaxs;
+    glm::vec3 headMins, headMaxs;
+    float legSplitZ;
+};
+
+// The one source of the hit volumes. Crouch lowers the head box and the leg split together with the
+// top of the body box.
+HitVolumes hitVolumes(bool crouched);
+
+// A ray against the map and the hit volumes of the living enemies of `slot` (PLAN 8). For each
+// enemy the head box comes before the body box, also when the ray enters the body box first. A body
+// hit is a leg hit when the ray enters the box below the leg split. When a player is hit, `end` is
+// the point where the ray enters the box of the zone, and `brush` is -1. When not, `trace` is the
+// result of `traceBox`. At one fraction the map comes before a player, and a lower slot before a
+// higher one. Allocates no memory.
+ShotTrace traceShot(const MapData &map, const WorldState &state, int slot, glm::vec3 from,
+                    glm::vec3 to);
 
 // True when the box `mins` to `maxs` at `origin` is partly inside the brush, solid or not. A box
 // that only touches the brush is not. This test is exact: it does not use `kTraceTouchDepth`.

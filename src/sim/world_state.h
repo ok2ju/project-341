@@ -21,6 +21,12 @@ constexpr glm::vec3 playerMaxs(bool crouched) {
     return {kPlayerMaxs.x, kPlayerMaxs.y, crouched ? kPlayerCrouchMaxZ : kPlayerMaxs.z};
 }
 
+// The head box and the height that splits the legs from the body, for a standing player, relative
+// to the origin (PLAN 5) [tune]. `hitVolumes` gives them for a crouched player too.
+inline constexpr glm::vec3 kHeadMins{-7.0f, -7.0f, 18.0f};
+inline constexpr glm::vec3 kHeadMaxs{7.0f, 7.0f, kPlayerMaxs.z};
+inline constexpr float kLegSplitZ = -2.0f;
+
 inline constexpr int kFullHealth = 100;           // PLAN 8, the health of every character
 inline constexpr float kFootstepDistance = 96.0f; // [tune], ground travel per Footstep event
 
@@ -45,6 +51,10 @@ struct PlayerState {
     float pitch = 0.0f;            // degrees, from the last command
     float footstepDistance = 0.0f; // ground travel since the last Footstep event
     int32_t health = 0;
+    int32_t shield = 0;       // absorbs damage before health
+    int32_t refireTimer = 0;  // ticks until the next shot is allowed
+    int32_t kills = 0;        // of the match, a round start keeps them
+    int32_t deaths = 0;       // of the match, a round start keeps them
     uint16_t lastButtons = 0; // the buttons of the last command
     bool active = false;
     bool grounded = false;
