@@ -129,7 +129,7 @@ Not tested:
 
 ## Results
 
-Run on the development Mac on 2026-12-27, with the code not committed yet. Windows not verified: the Windows CI runs on a pull request, and this code is in no commit yet.
+Run on the development Mac on 2026-12-27, before the commit. Windows: CI run on pull request #16, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T44-ramp-freeze` gave `100% tests passed out of 6`. `ctest --preset release -L T44-ramp-freeze` gave `100% tests passed out of 8`, with the two `slow` cases in 7.8 s and 5.8 s. No seed found an invalid tick.
 - Before the rule, with only the constant `kTraceTouchDepth` added, `ctest --preset debug` failed in 4 of 160 tests. All 4 are tests of this ticket that `tests.md` expects to fail.
@@ -137,4 +137,6 @@ Run on the development Mac on 2026-12-27, with the code not committed yet. Windo
 - Trace time: three runs of `ctest --preset timing -L T05-collision -V` printed `average_trace_us` 0.197, 0.193 and 0.193, each with `100% tests passed out of 2`.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 160`, `ctest --preset release` gave `100% tests passed out of 165`. No build printed a compiler warning.
 - `format-check` and the `lint` build: exit 0.
+- Windows CI: the owner reported on 2026-12-27 that all checks of pull request #16 are green (https://github.com/ok2ju/project-341/pull/16). Its last commit is 6384a75. Claude did not read the run, because `gh` failed in its sandbox.
 - `git diff dd293f6 -- tests/acceptance/T44-ramp-freeze/` printed nothing.
+- Commit: 6384a75 on branch `T44-ramp-freeze`, merged to `main` as 7af0cda (#16).
