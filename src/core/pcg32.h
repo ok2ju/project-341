@@ -24,6 +24,13 @@ inline uint32_t pcg32Next(Pcg32 &rng) {
     return std::rotr(mixed, static_cast<int>(old >> kRotationShift));
 }
 
+// One draw as a float, uniform in [0, 1): the top 24 bits, which a float holds exactly.
+inline float pcg32Unit(Pcg32 &rng) {
+    constexpr unsigned kDroppedBits = 8;
+    constexpr float kScale = 0x1p-24f;
+    return static_cast<float>(pcg32Next(rng) >> kDroppedBits) * kScale;
+}
+
 // The reference seeding. Two streams give two different sequences for one seed.
 inline Pcg32 pcg32Seed(uint64_t seed, uint64_t stream) {
     Pcg32 rng{.state = 0, .inc = (stream << 1U) | 1U};

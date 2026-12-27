@@ -490,6 +490,12 @@ TEST_CASE("world: isValid reads every float of a player and uses the crouched bo
         world.restoreState(broken);
         CHECK_FALSE(isValid(world));
     }
+    for (float RecoilOffset::*field : {&RecoilOffset::pitch, &RecoilOffset::yaw}) {
+        WorldState broken = state;
+        broken.players[0].recoilOffset.*field = std::numeric_limits<float>::quiet_NaN();
+        world.restoreState(broken);
+        CHECK_FALSE(isValid(world));
+    }
 }
 
 TEST_CASE(

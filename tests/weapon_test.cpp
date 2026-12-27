@@ -7,6 +7,7 @@
 #include "sim/trace.h"
 #include "sim/user_cmd.h"
 #include "sim/view.h"
+#include "sim/weapon.h"
 #include "sim/world.h"
 #include "sim/world_state.h"
 #include "support/neutral_config.h"
@@ -15,12 +16,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
 using namespace p341;
 
-// The shot rules that no acceptance test of T12 covers. Slot 0 shoots and slot 5 is the enemy.
+// The weapon rules that no acceptance test of T12 and T13 covers. Slot 0 shoots and slot 5 is the
+// enemy.
 
 namespace {
 
@@ -161,4 +164,71 @@ TEST_CASE("weapon: the refire timer counts down in RoundEnd and no shot follows"
         CHECK(world.state().players[0].refireTimer == expected);
         CHECK(world.events().empty());
     }
+}
+
+// PLAN 8 Recoil: it recovers on every tick with no shot, also while the command holds fire.
+TEST_CASE("weapon: the recoil recovers while fire is held and no shot is fired") {
+    const WeaponRow &row = weaponTable()[kBaseWeapon];
+    const float step = row.recoilRecover * kTickSeconds;
+    const MapData map = flatRoom();
+    World world;
+    startPlaying(world, map);
+    UserCmd cmd{};
+    cmd.buttons = kButtonFire;
+
+    SUBCASE("in the refire wait") {
+        tickShooter(world, cmd);
+        REQUIRE(world.state().players[0].refireTimer == row.fireInterval);
+        for (int tick = 1; tick < row.fireInterval; ++tick) {
+            CAPTURE(tick);
+            tickShooter(world, cmd);
+            const float expected =
+                std::max(row.recoilPitch - (static_cast<float>(tick) * step), 0.0f);
+            CHECK(std::abs(world.state().players[0].recoilOffset.pitch - expected) < 0.001f);
+        }
+    }
+    SUBCASE("in a reload") {
+        WorldState state = world.state();
+        state.players[0].reloadTimer = 10;
+        state.players[0].recoilOffset = {.pitch = 2.0f, .yaw = -2.0f};
+        world.restoreState(state);
+        for (int tick = 1; tick < 10; ++tick) {
+            CAPTURE(tick);
+            tickShooter(world, cmd);
+            const float expected = 2.0f - (static_cast<float>(tick) * step);
+            CHECK(std::abs(world.state().players[0].recoilOffset.pitch - expected) < 0.001f);
+            CHECK(std::abs(world.state().players[0].recoilOffset.yaw + expected) < 0.001f);
+        }
+    }
+}
+
+// PLAN 8 Spread: the speed of the shooter reaches the shot. Slot 0 runs along Y and shoots at the
+// west wall, 512 units away at right angles.
+TEST_CASE("weapon: a running player shoots with the spread of its speed") {
+    const MapData map = flatRoom();
+    World world;
+    startPlaying(world, map);
+    WorldState start = world.state();
+    start.players[0].origin = {-512.0f, 0.0f, 24.0f};
+    start.players[0].velocity = {0.0f, 320.0f, 0.0f};
+    start.players[0].grounded = true;
+    UserCmd cmd{};
+    cmd.yaw = 180.0f;
+    cmd.buttons = kButtonFire;
+
+    float largest = 0.0f; // distance from the aimed point, as a part of the radius of the disc
+    for (int shot = 0; shot < 200; ++shot) {
+        start.rng = world.state().rng; // each shot draws new numbers
+        world.restoreState(start);
+        tickShooter(world, cmd);
+        const glm::vec3 eye = eyeOf(world.state().players[0]);
+        const glm::vec3 end = eventOf(world, EventType::Impact).pos2;
+        REQUIRE(std::abs(end.x + 1024.0f) < 0.1f);
+        const float offset = glm::distance(glm::vec2(end.y, end.z), glm::vec2(eye.y, eye.z));
+        const float radius = currentSpread(world.state(), 0) * glm::distance(eye.x, end.x);
+        REQUIRE(radius > 2.0f * weaponTable()[kBaseWeapon].spreadStill * 512.0f);
+        CHECK(offset < radius + 0.1f);
+        largest = std::max(largest, offset / radius);
+    }
+    CHECK(largest > 0.9f);
 }

@@ -63,7 +63,8 @@ bool isFinite(glm::vec3 v) {
 
 bool isPlayerValid(const MapData &map, const PlayerState &player) {
     if (!isFinite(player.origin) || !isFinite(player.velocity) || !std::isfinite(player.yaw) ||
-        !std::isfinite(player.pitch) || !std::isfinite(player.footstepDistance)) {
+        !std::isfinite(player.pitch) || !std::isfinite(player.footstepDistance) ||
+        !std::isfinite(player.recoilOffset.pitch) || !std::isfinite(player.recoilOffset.yaw)) {
         return false;
     }
     if (glm::any(glm::lessThan(player.origin, map.mins)) ||
@@ -110,6 +111,7 @@ void startRound(const MapData &map, const MatchConfig &config, WorldState &state
         player.health = kFullHealth;
         player.origin = spawn->origin;
         player.yaw = spawn->angle;
+        refillWeapons(player);
         updateGrounded(map, config.move, player); // so the first tick emits no Land
     }
 }
@@ -285,13 +287,14 @@ void World::tick(std::span<const UserCmd> cmds) {
         const UserCmd &cmd = cmds[slot];
         player.yaw = cmd.yaw;
         player.pitch = cmd.pitch;
-        player.refireTimer = std::max(player.refireTimer - 1, 0); // in every phase that ticks
+        advanceWeaponTimers(player); // in every phase that ticks, like the recovery of the recoil
         if (worldState.phase == MatchPhase::Freeze) {
+            recoverRecoil(player);
             continue;
         }
         movePlayer(*mapData, matchConfig.move, cmd, static_cast<int>(slot), worldState, eventList);
-        if (worldState.phase == MatchPhase::Playing) {
-            fireWeapon(*mapData, cmd, static_cast<int>(slot), worldState, eventList);
+        if (!updateWeapon(*mapData, cmd, static_cast<int>(slot), worldState, eventList)) {
+            recoverRecoil(player);
         }
         player.lastButtons = cmd.buttons;
     }
