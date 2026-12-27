@@ -52,7 +52,7 @@ Not tested:
 
 ## Results
 
-Run on the development Mac on 2026-12-27, before the commit of the code. Windows not verified: the code is not pushed, so the workflow has not run on it.
+Run on the development Mac on 2026-12-27, before the commit of the code. Windows: CI run on pull request #22, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T11-zone` and `ctest --preset release -L T11-zone` each gave `100% tests passed out of 16`: 15 test cases and the build of the program.
 - With only the interface declared, 14 of the 15 cases failed and the case `off:` passed, as `tests.md` expects.
@@ -69,4 +69,5 @@ Run on the development Mac on 2026-12-27, before the commit of the code. Windows
   ```
 - Tests outside the locked folder: `tests/world_test.cpp` has two more cases, written after review round 1. A negative `zoneWinTicks` switches the zone off, and a crouched player is not in a zone that starts above its box. With `!= 0` in place of `> 0`, and with the standing box in place of the crouched one, the matching case failed.
 - Until T12 nobody dies and until T22 no bot moves, so a player who stands in the zone alone wins the round 40 s after the freeze.
-- Commit: `feat: add the zone to the simulation (T11)` on branch `T11-zone`, after the unlock commit.
+- Windows CI: the owner reported on 2026-12-27 that all checks of pull request #22 are green (https://github.com/ok2ju/project-341/pull/22). Its last commit is 30ad63b. Claude did not read the run, because `gh` failed in its sandbox.
+- Commit: 09749a1 on branch `T11-zone`, merged to `main` as 010462d (#22).
