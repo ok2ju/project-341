@@ -66,8 +66,10 @@ struct WorldState {
     MatchPhase phase = MatchPhase::Freeze;
     RoundResult lastResult = RoundResult::None; // of the last round that ended
     uint8_t sideOfTeamA = 0;                    // 0 or 1. Team B is on the other side
-    // Always zero. With the three bytes above it fills 8 bytes, the alignment of the struct.
-    std::array<uint8_t, sizeof(uint64_t) - 3> reserved{};
+    bool zoneUnlocked = false;                  // the zone has unlocked in this round
+    uint8_t zoneHolder = kNone; // the team whose counter gained on the last Playing tick, or kNone
+    // Always zero. With the five bytes above it fills 8 bytes, the alignment of the struct.
+    std::array<uint8_t, 3> reserved{};
     std::array<PlayerState, kMaxPlayers> players{};
 };
 
