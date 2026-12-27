@@ -45,6 +45,7 @@ TEST_CASE("jump: a player on the floor that moves up is not grounded and emits n
     const MapData map = flatMap();
     World world;
     loadWorld(world, map, neutralMatchConfig());
+    advance(world, idleCmd()); // the first tick of the round, which emits MatchPhase
 
     placeOnGround(world, kStart, {0.0f, 0.0f, 100.0f});
     advance(world, idleCmd());

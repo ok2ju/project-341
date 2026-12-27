@@ -109,6 +109,7 @@ TEST_CASE("event: a jump emits one Jump and one Land with the player and the pos
     const MapData map = flatMap();
     World world;
     loadWorld(world, map, neutralMatchConfig());
+    advance(world, idleCmd()); // the first tick of the round, which emits MatchPhase
     placeOnGround(world, kStart);
 
     const auto checkFields = [](const GameEvent &event, EventType type, glm::vec3 pos) {

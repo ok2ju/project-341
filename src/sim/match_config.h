@@ -24,8 +24,15 @@ struct MoveTuning {
 
 // The rules of one match (ADR 6.4). A ticket adds the fields that it reads.
 struct MatchConfig {
-    int teamSize = 5;  // players per team, 1 to 5
-    bool solo = false; // true: only slot 0 is active
+    int teamSize = 5;            // players per team, 1 to 5
+    int roundsToWin = 7;         // rounds that a team needs to win the match
+    int bansPerTeam = 1;         // used by the draft only
+    int freezeTicks = 375;       // [tune]. 0: no freeze phase
+    int zoneUnlockTicks = 3750;  // [tune]
+    int zoneWinTicks = 1250;     // [tune]. 0: the zone is off
+    int roundLimitTicks = 11250; // [tune]. 0: no limit
+    int roundEndTicks = 375;     // [tune]
+    bool solo = false;           // true: only slot 0 is active, and there are no rounds
     MoveTuning move;
 };
 

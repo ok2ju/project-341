@@ -21,7 +21,12 @@ constexpr glm::vec3 playerMaxs(bool crouched) {
     return {kPlayerMaxs.x, kPlayerMaxs.y, crouched ? kPlayerCrouchMaxZ : kPlayerMaxs.z};
 }
 
+inline constexpr int kFullHealth = 100;           // PLAN 8, the health of every character
 inline constexpr float kFootstepDistance = 96.0f; // [tune], ground travel per Footstep event
+
+enum class MatchPhase : uint8_t { Freeze, Playing, RoundEnd, MatchEnd };
+
+enum class RoundResult : uint8_t { None, TeamA, TeamB, Draw }; // None: no round has ended yet
 
 // The snapshot of the simulation (ADR 6.6). World::hash reads its raw bytes, so a padding byte is
 // an error here. When a new field leaves a gap, resize `reserved`.
@@ -39,7 +44,8 @@ struct PlayerState {
     float yaw = 0.0f;              // degrees, from the last command
     float pitch = 0.0f;            // degrees, from the last command
     float footstepDistance = 0.0f; // ground travel since the last Footstep event
-    uint16_t lastButtons = 0;      // the buttons of the last command
+    int32_t health = 0;
+    uint16_t lastButtons = 0; // the buttons of the last command
     bool active = false;
     bool grounded = false;
     bool crouched = false;
@@ -51,6 +57,17 @@ struct PlayerState {
 struct WorldState {
     uint64_t tick = 0; // 0 after load, +1 per tick
     Pcg32 rng;
+    // Ticks that the current phase has run. `Freeze` with 0 is the state before the first tick of
+    // a round, in every config.
+    int32_t phaseTimer = 0;
+    int32_t roundTimer = 0;                        // Playing ticks of this round
+    std::array<int32_t, kTeamCount> roundsWon{};   // the score
+    std::array<int32_t, kTeamCount> zoneCounter{}; // ticks that each team held the zone
+    MatchPhase phase = MatchPhase::Freeze;
+    RoundResult lastResult = RoundResult::None; // of the last round that ended
+    uint8_t sideOfTeamA = 0;                    // 0 or 1. Team B is on the other side
+    // Always zero. With the three bytes above it fills 8 bytes, the alignment of the struct.
+    std::array<uint8_t, sizeof(uint64_t) - 3> reserved{};
     std::array<PlayerState, kMaxPlayers> players{};
 };
 

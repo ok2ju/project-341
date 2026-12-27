@@ -104,7 +104,10 @@ TEST_CASE("load: the neutral config has slots 0 and 5 and its first tick moves n
     const glm::vec3 before0 = playerOf(world, 0).origin;
     const glm::vec3 before5 = playerOf(world, 5).origin;
     advance(world, idleCmd());
-    CHECK(world.events().empty());
+    // The first tick of a round emits MatchPhase, which names no player.
+    for (const GameEvent &event : world.events()) {
+        CHECK(event.player == kNone);
+    }
     CHECK(world.state().tick == 1);
     INFO("slot 0: ", text(playerOf(world, 0)), ", slot 5: ", text(playerOf(world, 5)));
     CHECK(glm::distance(playerOf(world, 0).origin, before0) <= kPositionTolerance);
