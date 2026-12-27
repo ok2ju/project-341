@@ -162,13 +162,14 @@ TEST_CASE("match: tick keeps the state before it and sends the command to slot 0
     CHECK(scene::sameBytes(match.previous(), before));
     CHECK(match.world().state().tick == 1U);
 
-    const int ticks = 50;
+    // A freeze ignores movement, so 50 more ticks follow it.
+    const int ticks = match.world().config().freezeTicks + 50;
     for (int i = 1; i < ticks; ++i) {
         match.tick(forward);
     }
     const WorldState &after = match.world().state();
-    CHECK(after.tick == 50U);
-    CHECK(match.previous().tick == 49U);
+    CHECK(after.tick == static_cast<std::uint64_t>(ticks));
+    CHECK(match.previous().tick == static_cast<std::uint64_t>(ticks - 1));
     CHECK(scene::horizontal(after.players[0].origin - before.players[0].origin) > 50.0f);
     for (int slot = 1; slot < kMaxPlayers; ++slot) {
         CAPTURE(slot);
@@ -189,6 +190,10 @@ TEST_CASE("match: setMoveTuning reaches the world") {
 
     match.setMoveTuning(fastTuning());
     CHECK(match.world().config().move.maxSpeed == kFastSpeed);
+    // A freeze ignores movement, so the run starts after it.
+    for (int i = 0; i < match.world().config().freezeTicks; ++i) {
+        match.tick(UserCmd{});
+    }
     for (int i = 0; i < kSteadyTicks; ++i) {
         match.tick(forward);
     }
