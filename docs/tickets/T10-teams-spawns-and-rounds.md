@@ -62,7 +62,7 @@ Not tested:
 
 ## Results
 
-Run on the development Mac on 2026-12-27, before the commit of the code. Windows not verified: the code is not pushed, so the workflow has not run on it.
+Run on the development Mac on 2026-12-27, before the commit of the code. Windows: CI run on pull request #20, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T10-teams-spawns-and-rounds` gave `100% tests passed out of 24`: 23 test cases and the build of the program.
 - With only the interface declared, `ctest --preset debug` failed in 22 of 184 tests. All 22 are tests of this ticket. The 23rd case, the neutral config, was green from then on, as `tests.md` expects.
@@ -75,4 +75,5 @@ Run on the development Mac on 2026-12-27, before the commit of the code. Windows
 - `tests/support/neutral_config.h` has three new neutral values: `freezeTicks`, `zoneWinTicks` and `roundLimitTicks` are 0.
 - `git diff 8d26273 -- tests/acceptance/T10-teams-spawns-and-rounds/` printed nothing.
 - Until T12 nobody dies in the game, so each round ends as a draw at the limit of 90 s.
-- Commit: `feat: run the round game in the simulation (T10)` on branch `T10-teams-spawns-and-rounds`, after the two unlock commits.
+- Windows CI: the owner reported on 2026-12-27 that all checks of pull request #20 are green (https://github.com/ok2ju/project-341/pull/20). Its last commit is cdfa307. Claude did not read the run, because `gh` failed in its sandbox.
+- Commit: cdfa307 on branch `T10-teams-spawns-and-rounds`, merged to `main` as af5fe9a (#20).
