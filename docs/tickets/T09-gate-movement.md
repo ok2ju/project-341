@@ -1,6 +1,6 @@
 # T09 Gate: movement
 
-Status: done
+Status: needs-owner-check
 Depends on: T04, T05, T06, T07, T08, T44
 Read: PLAN sections 4, 6, 7
 
@@ -43,7 +43,7 @@ The 5 % limit of the measured rules (section 7):
 
 ### Final values
 
-The starting values, with no change (decision 232):
+The starting values, with no change, from the session on macOS (decision 232):
 
 - `pm_autohop`: false
 - `pm_aircontrol`: 0
@@ -57,7 +57,7 @@ none
 
 ## Acceptance checks
 
-- [x] [owner] OWNER CHECK: the mouse feels direct on macOS and Windows, and everything on the checklist feels right.
+- [ ] [owner] OWNER CHECK: the mouse feels direct on macOS and Windows, and everything on the checklist feels right.
 
 OWNER: Build `main` in release on both systems: `cmake --preset release`, then `cmake --build --preset release`. On Windows, run both from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`).
 
@@ -93,8 +93,10 @@ Run on the development Mac on 2026-12-27, branch `T09-gate-movement` at commit `
 - Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried.
 - Windows: not verified. Claude could not read the Windows CI run of `main`: `gh run list` failed in the sandbox of Claude with a certificate error. The owner can read it with `gh run list --branch main --workflow windows.yml --limit 1`.
 
-OWNER CHECK, reported by the owner on 2026-12-27: "everything feels good". The owner closed the gate (decision 232).
+OWNER CHECK, reported by the owner on 2026-12-27. The gate stays open for Windows.
+
+- macOS: "everything feels good". The checklist passes (decision 232).
+- Windows: not played yet. Open: item 1 of session 1 (the window, the mouse capture and fullscreen, decision 188) and the mouse feel on Windows.
 
 - The owner named no variant to try, so no value changed and no file under `src`, `tools` or `assets` changed. The run of `ctest --preset release` above is the run with the final values.
-- The report names no system. The check covers macOS and Windows, with the Windows checklist of decision 188.
 - PLAN and the ADR lost the draft mark D15 and the sentences that call it open. No value of PLAN changed.

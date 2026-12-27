@@ -431,6 +431,6 @@ Decision 231 is an owner answer: the owner approved the choices of the plan.
 
 ## 2026-12-27: T09 gate
 
-Decision 232 is an owner answer: the owner played the checklist of T09 and reported "everything feels good".
+Decision 232 is an owner answer: the owner played the checklist of T09 on macOS and reported "everything feels good".
 
-232. **The movement gate** (owner answer; T09; decisions 143, 155 and 188). The OWNER CHECK of T09 passes with no change. The final values are the starting values: `pm_autohop` false, `pm_aircontrol` 0, the walk speed factor 0.5, the layout of `arena01` as `tools/gen_arena01.py` writes it, and the 5 % limit of the measured rules. They keep the mark `[tune]`. Draft D15 is approved, so PLAN 7 loses the mark `[draft D15]` and no draft is left in PLAN or the ADR. The report of the owner names no system; the check covers macOS and Windows. PLAN 6, 7.
+232. **The movement gate** (owner answer; T09; decisions 143, 155 and 188). On macOS the checklist of T09 passes with no change. The final values are the starting values: `pm_autohop` false, `pm_aircontrol` 0, the walk speed factor 0.5, the layout of `arena01` as `tools/gen_arena01.py` writes it, and the 5 % limit of the measured rules. They keep the mark `[tune]`. Draft D15 is approved, because the layout does not depend on the system, so PLAN 7 loses the mark `[draft D15]` and no draft is left in PLAN or the ADR. The owner did not play on Windows yet. The Windows checklist of decision 188 and the mouse feel on Windows are open, and T09 stays `needs-owner-check` until the owner reports them. PLAN 6, 7.
