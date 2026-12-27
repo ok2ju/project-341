@@ -422,3 +422,9 @@ Decisions 219 to 227 are owner answers: the owner approved the choices of the pl
 228. **Details of the drawing** (T08). One cell of the grid texture is 64 units, and the grid lies on the world axes. The debug lines are drawn without the depth test, so they show through walls. Each value of the tuning panel has a range, also when it is typed in, because a gravity of 0 breaks the jump pad formula of PLAN 7. A typed `nan` is ignored.
 229. **Fixes after review round 1** (T08). The zone is drawn with a polygon offset, because it shares planes with the floor and the cover and flickered there. `kNearPlane` is 3, not the 4 of the plan: the eye of a crouched player is 4 units under the top of its box, and a near plane at 4 reached 4.8 units up. While a field of the tuning panel is open for typing, no key starts an action of the game. `tests/overlay_test.cpp` types into each field of the panel with no window. It is the only test that includes Dear ImGui.
 230. **Unlock of the T08 tests** (owner answer, 2026-12-27; unlocked by T08, changed in T08). The program did not compile on Windows. `debug_test.cpp` uses `std::minmax` without `<algorithm>`, and `mesh_test.cpp` prints a `std::string_view` without `<ostream>`. The standard library on macOS brings both in through other headers. Each file gained its include. No assertion changed. Commit 0ba1dce.
+
+## 2026-12-27: T44 plan
+
+Decision 231 is an owner answer: the owner approved the choices of the plan.
+
+231. **The touch depth in code and tests** (owner answer; T44; decision 218). `kTraceTouchDepth` is public in `sim/trace.h`, so the tests hold no literal 0.01 and a changed value needs no unlock. The T44 tests include the locked helper headers of T06 and T07, as in decision 217. The other way was a fifth copy of the map and player helpers. `tests/trace_test.cpp` and `tests/move_test.cpp` get no new case, because the acceptance tests cover the rule.

@@ -33,6 +33,8 @@ float pushedDistance(const Plane &plane, glm::vec3 mins, glm::vec3 maxs) {
 
 // The move of a box against the planes of one convex solid.
 struct PlaneSweep {
+    // How far behind a plane the box can start and still touch the solid there.
+    float touchDepth = 0.0f;
     bool startsInside = true;
     // The fraction at which the box is at the stop distance from the last plane that it passes.
     float enter = std::numeric_limits<float>::lowest();
@@ -40,10 +42,11 @@ struct PlaneSweep {
     glm::vec3 normal{0.0f}; // of the plane of `enter`
 
     // Adds one plane, with the distance of the box in front of it at both ends of the move.
-    // Returns false when the box stays in front of the plane, so the move misses the solid.
+    // Returns false when the box stays in front of the plane, or starts at most the touch depth
+    // behind it and goes no deeper, so the move misses the solid.
     bool add(glm::vec3 planeNormal, float fromDistance, float toDistance) {
-        if (fromDistance >= 0.0f) {
-            if (toDistance >= 0.0f) {
+        if (fromDistance >= -touchDepth) {
+            if (toDistance >= std::min(fromDistance, 0.0f)) {
                 return false;
             }
             startsInside = false;
@@ -64,7 +67,7 @@ struct PlaneSweep {
 // a brush, then the smaller fraction, then the lower index. So the order of the calls, and a second
 // call for one brush, do not change the result. Sets every field but `end`.
 void clipToBrush(const Brush &brush, int index, const Move &move, Trace &best) {
-    PlaneSweep sweep;
+    PlaneSweep sweep{.touchDepth = kTraceTouchDepth};
     for (const Plane &plane : brush.planes) {
         const float dist = pushedDistance(plane, move.mins, move.maxs);
         if (!sweep.add(plane.normal, glm::dot(plane.normal, move.from) - dist,
@@ -78,7 +81,7 @@ void clipToBrush(const Brush &brush, int index, const Move &move, Trace &best) {
         }
         return;
     }
-    // The box can start nearer than the stop distance.
+    // The box can start nearer than the stop distance, or just behind the plane.
     const float enter = std::max(sweep.enter, 0.0f);
     if (best.startSolid || enter >= sweep.leave) {
         return;
