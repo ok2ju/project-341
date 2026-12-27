@@ -468,3 +468,20 @@ Decisions 246 to 253 are owner answers: the owner approved the choices of the pl
 251. **A negative `zoneWinTicks`** (owner answer; T11). It counts as 0, so the zone is off. `load` adds no other check of the zone fields.
 252. **Test helpers of T06, T07 and T10 in T11** (owner answer; T11; decisions 217 and 241). The T11 tests include the locked helper headers of the three folders.
 253. **Unlock of the T08 tests** (owner answer, 2026-12-27; T08, unlocked by T11). `boost01` has no zone (decision 246), and one row of `match_test.cpp` started it with 2 players per team. That row now uses the default map, and the solo row uses `boost01`. No expected value changed. Commit e76a9ca.
+
+## 2026-12-27: T12 base weapon and damage
+
+Decisions 254 to 264 are owner answers: the owner approved the choices of the plan. Decision 265 is Claude's choice.
+
+254. **Columns of `WeaponRow`** (owner answer; T12; decision 208). The row holds the columns that T12 reads: the kind, the damage, the fire interval, the falloff and the two zone multipliers. T13, T26 and T27 add theirs. `WeaponKind` has all five names of PLAN 8.
+255. **Names of the combat state** (owner answer; T12; ADR 6.6). `PlayerState` holds `shield`, `refireTimer`, `kills` and `deaths`, each `int32_t`.
+256. **The counts hold for the match** (owner answer; T12; decision 157). PLAN 8 does not list kills and deaths under "Round start", so a round start keeps them. `World::load` clears them.
+257. **No ammunition in T12** (owner answer; T12, T13). A shot uses none. T13 owns the magazine.
+258. **Place of the combat events** (owner answer; T12; ADR 6.7). `WeaponFire`, `Impact`, `Damage` and `Death` stand after `JumpPad` and before `ZoneUnlock` in `EventType`, the order of the ADR table.
+259. **Place of the shot code** (owner answer; T12; decision 216). `traceShot` and `hitVolumes` are in `sim/trace.h`, beside `traceMove`. The weapon table and the fire step are in `sim/weapon.h`.
+260. **`traceDamage` is public** (owner answer; T12; decision 131). A test needs it for a row whose `falloffEnd` is not greater than its `falloffStart`, which the base weapon does not have.
+261. **The order of hits** (owner answer; T12; PLAN 8). The smaller hit fraction wins, then the lower slot. The map wins a tie. A ray that starts inside a hit box hits it at fraction 0. No test asserts the last rule.
+262. **The refire timer outside `Playing`** (owner answer; T12; ADR 8). It also counts down in `Freeze` and `RoundEnd`.
+263. **`Damage.amount`** (owner answer; T12; ADR 6.7). It is the damage after step 1, also when the shield and the health of the victim held less.
+264. **Test helpers of T06, T07 and T10 in T12** (owner answer; T12; decisions 217, 241 and 252). The T12 tests include the locked helper headers of the three folders.
+265. **The pitch limit in `sim`** (T12; PLAN 5). `sim/weapon.cpp` has its own constant of 89 degrees, because `sim` cannot include `app/input.h` and T12 changes no `app` code.
