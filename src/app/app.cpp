@@ -2,18 +2,25 @@
 
 #include "app/input.h"
 #include "app/loop.h"
+#include "app/match.h"
 #include "app/options.h"
 #include "core/log.h"
 #include "core/names.h"
+#include "render/camera.h"
+#include "render/debug_lines.h"
 #include "render/gl.h"
+#include "render/renderer.h"
 #include "ui/debug_overlay.h"
 
 #include <SDL3/SDL.h>
+#include <glm/glm.hpp>
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -29,6 +36,12 @@ namespace {
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
 
+constexpr int kDepthBits = 24; // 16 bits make far walls flicker
+
+constexpr glm::vec3 kPlayerLineColor{1.0f, 1.0f, 0.0f};
+
+constexpr int kHumanSlot = 0; // the view slot of a living human (ADR 7)
+
 constexpr double kNanosecondsPerMillisecond = 1e6;
 
 using WindowPtr = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;
@@ -39,6 +52,7 @@ struct PlayerInput {
     InputState actions;
     ViewAngles view{};
     bool overlayOpen = false;
+    bool speedMeterOn = false;  // the overlay switches it, until T37 adds the setting
     bool captured = false;      // the mouse is in relative mode
     bool captureFailed = false; // the last change of `captured` failed and is logged
     bool quit = false;
@@ -85,7 +99,8 @@ void handleKeyDown(const SDL_KeyboardEvent &key, SDL_Window *window, PlayerInput
         input.overlayOpen = !input.overlayOpen;
     } else if (key.scancode == SDL_SCANCODE_RETURN && (key.mod & SDL_KMOD_ALT) != 0) {
         toggleFullscreen(window);
-    } else if (const auto action = actionForKey(SDL_GetScancodeName(key.scancode))) {
+    } else if (const auto action = actionForKey(SDL_GetScancodeName(key.scancode));
+               action && !ImGui::GetIO().WantTextInput) { // a field of the panel takes the key
         input.actions.press(*action);
     }
 }
@@ -162,36 +177,89 @@ void updateCapture(SDL_Window *window, PlayerInput &input) {
     }
 }
 
-void drawFrame(SDL_Window *window, bool overlayOpen, double frameMs, double tickMs) {
+// The number of active players.
+int playerCount(const WorldState &state) {
+    return static_cast<int>(std::ranges::count_if(
+        state.players, [](const PlayerState &player) { return player.active; }));
+}
+
+// The match seed: from the command line, or from the system clock.
+uint64_t matchSeed(const Options &options) {
+    const auto sinceEpoch = std::chrono::system_clock::now().time_since_epoch();
+    return options.seed.value_or(static_cast<uint64_t>(sinceEpoch.count()));
+}
+
+// The wire box of every other player at its current state. The drawn box is blended, so the gap
+// between the two is the delay of the drawing.
+std::vector<DebugLine> playerLines(const WorldState &state) {
+    std::vector<DebugLine> lines;
+    const PlayerBoxes players = playerBoxes(state, state, 1.0f, kHumanSlot);
+    for (int index = 0; index < players.count; ++index) {
+        const PlayerBox &box = players.boxes[static_cast<std::size_t>(index)];
+        addBoxLines(lines, box.mins, box.maxs, kPlayerLineColor);
+    }
+    return lines;
+}
+
+void drawUi(PlayerInput &input, Match &match, double frameMs, double tickMs) {
+    if (input.overlayOpen) {
+        drawDebugOverlay(frameMs, tickMs, input.speedMeterOn);
+        MoveTuning tuning = match.world().config().move;
+        if (drawMoveTuningPanel(tuning)) {
+            match.setMoveTuning(tuning);
+        }
+    }
+    if (input.speedMeterOn) {
+        const PlayerState &human = match.world().state().players[kHumanSlot];
+        drawSpeedMeter(horizontalSpeed(human.velocity));
+    }
+}
+
+void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &renderer,
+               float alpha, double frameMs, double tickMs) {
     // Dear ImGui gets a frame also with the overlay closed, so that its event queue stays empty.
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    if (overlayOpen) {
-        drawDebugOverlay(frameMs, tickMs);
-    }
+    drawUi(input, match, frameMs, tickMs);
     ImGui::Render();
 
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
-    clearFrame(width, height);
+    const WorldState &current = match.world().state();
+    const std::vector<DebugLine> lines =
+        input.overlayOpen ? playerLines(current) : std::vector<DebugLine>{};
+    renderer.draw(
+        {
+            .previous = match.previous(),
+            .current = current,
+            .alpha = alpha,
+            .viewSlot = kHumanSlot,
+            .yaw = input.view.yaw,
+            .pitch = input.view.pitch,
+            .lines = lines,
+        },
+        width, height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
 }
 
 // The loop of ADR 7. It ends when the window closes or after `tickLimit` ticks.
-void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit) {
+void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
+             Renderer &renderer) {
     PlayerInput input;
+    const PlayerState &human = match.world().state().players[kHumanSlot];
+    input.view = {.yaw = human.yaw, .pitch = human.pitch}; // as the spawn point looks
     int64_t ticks = 0;
     int64_t frames = 0;
     double tickMs = 0.0;
     int64_t frameStartNs = nowNs();
     TickClock clock(frameStartNs);
 
-    // T02 has no world. The ticket that adds one calls World::tick between the two clock reads.
-    const auto onTick = [&](const UserCmd & /*cmd*/) {
+    const auto onTick = [&](const UserCmd &cmd) {
         const int64_t startNs = nowNs();
+        match.tick(cmd);
         ++ticks;
         tickMs = toMilliseconds(nowNs() - startNs);
     };
@@ -211,8 +279,8 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit) {
         const int maxTicks = static_cast<int>(std::min<int64_t>(ticksLeft, kMaxTicksPerFrame));
         runFrameTicks(clock, input.actions, input.view, nowNs(), maxTicks, onTick);
 
-        drawFrame(window, input.overlayOpen, toMilliseconds(frameStartNs - previousStartNs),
-                  tickMs);
+        drawFrame(window, input, match, renderer, clock.alpha(),
+                  toMilliseconds(frameStartNs - previousStartNs), tickMs);
         ++frames;
 
         const int64_t waitNs = frameLimitWaitNs(nowNs() - frameStartNs, kDefaultFrameLimit);
@@ -231,6 +299,7 @@ int runGame(const Options &options) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, kDepthBits);
     const WindowPtr window(SDL_CreateWindow(kDisplayName, kWindowWidth, kWindowHeight,
                                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE),
                            SDL_DestroyWindow);
@@ -249,6 +318,23 @@ int runGame(const Options &options) {
         return startupFailure("the OpenGL functions do not load");
     }
 
+    const char *basePath = SDL_GetBasePath(); // ends with a separator
+    if (basePath == nullptr) {
+        return startupFailure(std::string("no folder of the executable: ") + SDL_GetError());
+    }
+    const std::string assetDir = std::string(basePath) + "assets";
+    const uint64_t seed = matchSeed(options);
+    Match match;
+    if (const MatchStart start = match.start(options, assetDir, seed); !start.ok) {
+        return startupFailure(start.message);
+    }
+    logInfo("match: map=" + options.map + " players=" +
+            std::to_string(playerCount(match.world().state())) + " seed=" + std::to_string(seed));
+    Renderer renderer;
+    if (const RendererStart start = renderer.init(match.world().map(), assetDir); !start.ok) {
+        return startupFailure(start.message);
+    }
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr; // no imgui.ini in the working directory
@@ -257,7 +343,7 @@ int runGame(const Options &options) {
         return startupFailure("Dear ImGui does not start");
     }
 
-    runLoop(window.get(), options.ticks);
+    runLoop(window.get(), options.ticks, match, renderer);
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
