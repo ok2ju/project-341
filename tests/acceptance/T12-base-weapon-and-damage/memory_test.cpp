@@ -63,8 +63,16 @@ MatchConfig memoryConfig() {
     return config;
 }
 
-// Both players hold fire at each other from their spawn points, on every tick. The level view of
-// each meets the head box of the other.
+// The world before its first tick, with the two players 256 units apart. The recoil lifts each shot
+// of held fire, and at this distance the first three shots still hit the head box. So slot 0, which
+// fires first, wins with every seed.
+void loadDuel(World &world, const MapData &map, const MatchConfig &config) {
+    loadWorld(world, map, config);
+    placeDuel(world);
+}
+
+// Both players hold fire at each other, on every tick. The level view of each meets the head box of
+// the other.
 Commands duelCmds() {
     Commands cmds{};
     cmds[static_cast<std::size_t>(kShooter)] = fireAlong(0.0f);
@@ -110,7 +118,7 @@ bool sameEvents(std::span<const GameEvent> a, const std::vector<GameEvent> &b) {
 TEST_CASE("memory: no tick of a fight allocates") {
     const MapData map = arena();
     World world;
-    loadWorld(world, map, memoryConfig());
+    loadDuel(world, map, memoryConfig());
     const Commands cmds = duelCmds();
 
     BrokenTicks allocating;
@@ -148,7 +156,7 @@ TEST_CASE("memory: a restored fight goes on exactly as the run that it came from
 
     // Run 1. `run[t]` is what tick `t` left, and `run[0]` is the state before the first tick.
     World first;
-    loadWorld(first, map, config);
+    loadDuel(first, map, config);
     std::vector<TickRecord> run;
     run.push_back(recordOf(first));
     int killTick = 0;
@@ -178,7 +186,7 @@ TEST_CASE("memory: a restored fight goes on exactly as the run that it came from
     for (const Row &row : rows) {
         CAPTURE(row.name);
         World second;
-        loadWorld(second, map, config);
+        loadDuel(second, map, config);
         for (int tick = 1; tick <= 3; ++tick) {
             second.tick(cmds);
         }
