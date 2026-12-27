@@ -405,3 +405,19 @@ Decisions 213 to 217 are owner answers. All belong to T07.
 Decision 218 is an owner answer.
 
 218. **A box just behind a plane** (owner answer; T44, T05, T09; PLAN 7). The review of T07 found that rounding can put a player just inside a ramp when a second surface stops its slide. Every later trace then starts inside the brush, so the player never moves again. A box that is behind a plane of a brush by at most 0.01 units now counts as touching the brush, not as inside it. The value is above the rounding of a `float` at the world limit of 65,536 units (0.0078) and below the stop distance. The rule is for brushes only. The other way was to push the player out in `slideMove`, a special case that needs the plane and the depth, which `Trace` does not give. T44 builds the rule before the gate T09, where the owner plays both ramps.
+
+## 2026-12-27: T08 world rendering and camera
+
+Decisions 219 to 227 are owner answers: the owner approved the choices of the plan. Decisions 228 and 229 are Claude's choices. All belong to T08.
+
+219. **Speed meter** (owner answer; T08, T37; PLAN 10). A checkbox in the F1 overlay switches it, and it starts off. It stays visible with the overlay closed, because the open overlay releases the mouse. It shows the horizontal speed of slot 0 in the current state. T37 adds the setting.
+220. **The zone is translucent** (owner answer; T08; PLAN 7). The material `zone` is drawn after the opaque batches, with no depth write and no face culling. An opaque box would hide the cover inside the zone room.
+221. **Eye height over a crouch change** (owner answer; T08; PLAN 5, ADR 7). The eye height is blended between the last two states like a position.
+222. **Basic light** (owner answer; T08, T39; PLAN 10). One sun with a Lambert term, plus the sky and the ground ambient colours. The constants stand in `render/renderer.cpp` until T39 sets the final ones. T08 has no shadow map and no point lights.
+223. **Player boxes** (owner answer; T08, T14). Every other living player is a box of one plain colour. The team colours come with T14.
+224. **Shader files** (owner answer; T08; ADR 4). The shader sources are files in `assets/shaders/`. A shader that does not open, compile or link is a startup failure.
+225. **`sim/view.h` and `Match`** (owner answer; T08; ADR 7, ADR 10). `sim/view.h` holds the eye heights and the view vectors of PLAN 5, so `render` copies no formula. The class `Match` in `app/match.h` owns the `MapData`, the `World` and the previous state, so a test can drive the wiring with no window.
+226. **Debug lines** (owner answer; T08). With the overlay open, the lines show the box of each other player at its current state. The solid box is blended, so the gap between the two is the delay of the drawing.
+227. **Seed from the clock** (owner answer; T08; PLAN 11). With no `--seed`, `app` takes the seed from the system clock. It logs the seed with the map and the number of players.
+228. **Details of the drawing** (T08). One cell of the grid texture is 64 units, and the grid lies on the world axes. The debug lines are drawn without the depth test, so they show through walls. Each value of the tuning panel has a range, also when it is typed in, because a gravity of 0 breaks the jump pad formula of PLAN 7. A typed `nan` is ignored.
+229. **Fixes after review round 1** (T08). The zone is drawn with a polygon offset, because it shares planes with the floor and the cover and flickered there. `kNearPlane` is 3, not the 4 of the plan: the eye of a crouched player is 4 units under the top of its box, and a near plane at 4 reached 4.8 units up. While a field of the tuning panel is open for typing, no key starts an action of the game. `tests/overlay_test.cpp` types into each field of the panel with no window. It is the only test that includes Dear ImGui.

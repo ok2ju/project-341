@@ -30,6 +30,10 @@ class World {
     // command of an inactive slot is ignored. Needs a `load` that returned ok. Allocates no memory.
     void tick(std::span<const UserCmd> cmds);
 
+    // Changes the movement constants from the next tick on. Only the debug tuning panel calls it,
+    // between ticks.
+    void setMoveTuning(const MoveTuning &tuning);
+
     // Copies the state and empties the event list. Only tests and tools call it.
     void restoreState(const WorldState &newState);
 

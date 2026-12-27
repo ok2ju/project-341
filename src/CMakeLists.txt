@@ -30,13 +30,20 @@ p341_add_module(sim
     sim/move.cpp sim/move.h
     sim/trace.cpp sim/trace.h
     sim/world.cpp sim/world.h
-    sim/game_event.h sim/limits.h sim/match_config.h sim/user_cmd.h sim/world_state.h)
+    sim/game_event.h sim/limits.h sim/match_config.h sim/user_cmd.h sim/view.h
+    sim/world_state.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
 p341_add_module(bots bots/placeholder.cpp bots/placeholder.h)
 target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 
-p341_add_module(render render/gl.cpp render/gl.h)
+p341_add_module(render
+    render/camera.cpp render/camera.h
+    render/debug_lines.cpp render/debug_lines.h
+    render/gl.cpp render/gl.h
+    render/material.cpp render/material.h
+    render/renderer.cpp render/renderer.h
+    render/world_mesh.cpp render/world_mesh.h)
 target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)
 
 p341_add_module(audio audio/placeholder.cpp audio/placeholder.h)
@@ -51,6 +58,7 @@ p341_add_module(app
     app/app.cpp app/app.h
     app/input.cpp app/input.h
     app/loop.cpp app/loop.h
+    app/match.cpp app/match.h
     app/options.cpp app/options.h)
 target_link_libraries(p341_app
     PUBLIC p341_core p341_map p341_sim p341_bots p341_render p341_audio p341_ui

@@ -19,6 +19,10 @@ int TickClock::advance(int64_t nowNs) {
     return static_cast<int>(due);
 }
 
+float TickClock::alpha() const {
+    return static_cast<float>(accumulatorNs) / static_cast<float>(kTickNanoseconds);
+}
+
 int runFrameTicks(TickClock &clock, InputState &input, ViewAngles view, int64_t nowNs, int maxTicks,
                   const std::function<void(const UserCmd &)> &onTick) {
     const int ticks = std::min(clock.advance(nowNs), maxTicks);

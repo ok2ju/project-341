@@ -70,11 +70,11 @@ The log file is `%APPDATA%\project-341\project-341\project341.log`.
 
 On both systems the build copies `assets/` next to the executable, into `build/<preset>/assets`.
 
-The program opens a window of 1280 x 720. Close the window to end it.
+The program opens a window of 1280 x 720 and starts a match on the map. The human is slot 0, and the other players stand still until T22 adds the bots. PLAN 4 lists the keys. Close the window to end it.
 
 | Key       | Does                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
-| F1        | Opens and closes the debug overlay with the frame time and the tick time. The open overlay releases the mouse |
+| F1        | Opens and closes the debug overlay: the frame time, the tick time, the switch of the speed meter and the panel with the movement values. It also draws the box of each other player at its current position as lines. The open overlay releases the mouse |
 | Alt+Enter | Switches between the window and fullscreen                                                 |
 
 On macOS the mouse movement has the pointer acceleration of the system, so a fast movement turns the view further than a slow one over the same distance. Before a play session, switch it off: System Settings > Mouse > Advanced > Pointer acceleration.
@@ -93,11 +93,19 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`.
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s |
 | `--quality LEVEL`          | `low` or `high`                                                    |
 
-Until the game has a map and matches, only `--ticks` changes what the program does. The other flags are read and checked.
+The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1, also shows a message box.
+`--map`, `--team-size`, `--bots 0`, `--seed` and `--ticks` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
 
-A debug build logs each OpenGL error as a line that contains `GL error`. This run checks the drawing: `./build/debug/project341 --ticks 1250`.
+A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1 or a map that does not load, also shows a message box.
+
+A debug build logs each OpenGL error as a line that contains `GL error`. These runs check the drawing. Each one ends with exit code 0 and logs no such line.
+
+```
+./build/debug/project341 --ticks 1250
+./build/debug/project341 --map boost01 --team-size 2 --ticks 250
+./build/debug/project341 --bots 0 --ticks 250
+```
 
 ## Maps
 

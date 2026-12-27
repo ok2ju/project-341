@@ -24,6 +24,10 @@ class TickClock {
     // limit is dropped.
     int advance(int64_t nowNs);
 
+    // The part of a tick that is left after the last `advance`, 0 up to 1: how far the frame is
+    // between the last two states.
+    float alpha() const;
+
   private:
     int64_t previousNs;
     int64_t accumulatorNs = 0;

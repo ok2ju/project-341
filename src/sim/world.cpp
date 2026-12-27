@@ -118,6 +118,8 @@ void World::tick(std::span<const UserCmd> cmds) {
     }
 }
 
+void World::setMoveTuning(const MoveTuning &tuning) { matchConfig.move = tuning; }
+
 void World::restoreState(const WorldState &newState) {
     worldState = newState;
     eventList.clear();
