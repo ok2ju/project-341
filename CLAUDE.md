@@ -15,17 +15,17 @@ Work on one ticket only. `<ticket>` is the ticket's file name without `.md` (`T0
 
 1. Claude: read the ticket, every PLAN section it lists, the architecture doc and `docs/DECISIONS.md`. Check that every ticket under "Depends on" has status `done`. `needs-owner-check` is not `done`. If one is not `done`, stop. Then create the branch: `git switch -c <ticket>`.
 2. Claude: `/core:plan <ticket>` builds `.scratch/<ticket>/plan.md` from the ticket file. Explore runs first when `.scratch/<ticket>/notes.md` is missing. The ticket stays the source of requirements. `plan.md` holds:
-   - the interface section: every public header, type and signature the tests may use;
-   - the criteria. The Accept lines name the checks that must exist. `/core:plan` adds one criterion for every other rule in the ticket's Read sections that its Do covers. A rule that belongs to another ticket is context only. It also adds one for each decision from 111 on that names the ticket, and for each older decision that decision 119 gives to the ticket;
-   - a tag for each check, and the command of each `[manual]` check;
-   - "Invalidates": the locked tests that this ticket affects;
-   - a proposed worry line;
-   - a last step "fill the ticket".
+    - the interface section: every public header, type and signature the tests may use;
+    - the criteria. The Accept lines name the checks that must exist. `/core:plan` adds one criterion for every other rule in the ticket's Read sections that its Do covers. A rule that belongs to another ticket is context only. It also adds one for each decision from 111 on that names the ticket, and for each older decision that decision 119 gives to the ticket;
+    - a tag for each check, and the command of each `[manual]` check;
+    - "Invalidates": the locked tests that this ticket affects;
+    - a proposed worry line;
+    - a last step "fill the ticket".
 3. Owner: `/core:write-test-scenarios <ticket>: <worry>`. Claude cannot start this skill. It receives the `[test]` checks only, writes the tests in `tests/acceptance/<ticket>/`, runs them and stops. Its proposal to cut tests above ten is declined. A table of cases in a check becomes one table-driven test.
-4. Owner: review the tests, commit the tests only, add the deny rule `Edit(/tests/acceptance/<ticket>/**)`.
+4. Owner: review the tests, then run `python3 tools/lock_tests.py lock <ticket>`. It commits the tests only and adds the deny rule `Edit(/tests/acceptance/<ticket>/**)`. Commit a change to `tests/support/` separately. Claude MUST NOT run this script.
 5. Claude: `/core:ship <ticket>` writes the code. MUST NOT write code for the ticket before step 4 is finished. The first step declares the interface of `plan.md` with empty bodies. The last step fills the ticket: the Test scenarios block from `.scratch/<ticket>/tests.md`, the Command lines, Results including the green Windows CI run or "Windows not verified", Status.
 6. Claude: `git diff <tests commit> -- tests/acceptance/<ticket>/`. The empty output goes into Results.
-7. Owner: review, commit, remove the deny rule, merge.
+7. Owner: review, commit, run `python3 tools/lock_tests.py unlock <ticket>`, merge.
 
 A ticket with no `[test]` check runs steps 1, 2, 5 and 7.
 
@@ -43,9 +43,9 @@ Each folder under `tests/acceptance/` builds its own test program, so a test for
 A locked test folder changes for two reasons only: a broken test found when ship first compiles it, or a later ticket that changes a signature or rule by owner decision.
 
 1. Claude stops and reports the file, lines, reason and proposed diff.
-2. The owner approves and removes the deny rule.
+2. The owner approves and runs `python3 tools/lock_tests.py unlock <ticket>`, with the ticket of the locked folder.
 3. The change goes in its own commit that touches only that folder.
-4. The owner restores the rule.
+4. The owner restores the rule: `python3 tools/lock_tests.py lock <ticket>`.
 5. Record the unlock in `docs/DECISIONS.md` with the date, both ticket IDs and the reason.
 
 An asserted value changes only if the PLAN value behind it changed by owner answer.
