@@ -24,8 +24,9 @@ class World {
   public:
     // Resets everything, seeds the generator and places each active player on its spawn point, with
     // team A on side 0. The phase is then `Freeze` with a timer of 0, also when the config has no
-    // freeze: the first tick starts the first round. The map must outlive the world. After an error
-    // the world is unchanged.
+    // freeze: the first tick starts the first round. The map must outlive the world. It is an error
+    // when a side has too few spawn points, or when the zone is on and the map has no zone. After
+    // an error the world is unchanged.
     LoadResult load(const MapData &newMap, const MatchConfig &newConfig, uint64_t seed);
 
     // One step of kTickSeconds. `cmds` holds one command per slot, kMaxPlayers in total. The

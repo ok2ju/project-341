@@ -455,3 +455,16 @@ Decisions 234 to 244 are owner answers: the owner approved the choices of the pl
 243. **Unlock of the T06 tests** (owner answer, 2026-12-27; T06, unlocked by T10). The first tick after `load` now emits `MatchPhase` (PLAN 8), and three tests counted every event of that tick. `load_test.cpp` now checks that no event of the tick names a player. `event_test.cpp` and `jump_test.cpp` run one idle tick first. Commit e072bd2.
 244. **Unlock of the T08 tests** (owner answer, 2026-12-27; T08, unlocked by T10). The default config now starts with a freeze of 375 ticks (PLAN 8), and two tests of `match_test.cpp` moved a player from the first tick on. They now count their ticks from the end of the freeze. No distance or speed limit changed. Commit c34bf59.
 245. **No round timer in solo** (T10; PLAN 8). With `solo` the round timer stays 0, because PLAN 8 gives solo no timer.
+
+## 2026-12-27: T11 zone
+
+Decisions 246 to 253 are owner answers: the owner approved the choices of the plan and the unlock.
+
+246. **`boost01` has no zone** (owner answer; T11, T08; PLAN 7). The map stays as it is, so a match with teams on `boost01` ends with the zone error of `World::load`. With `solo` it starts. `docs/BUILDING.md` names the solo command.
+247. **Names of the zone state** (owner answer; T11; ADR 6.6). `WorldState` holds `zoneUnlocked` and `zoneHolder`. `zoneHolder` is the team whose counter gained on the last `Playing` tick, or `kNone`.
+248. **Place of `ZoneUnlock`** (owner answer; T11; ADR 6.7). It stands before `MatchPhase` in `EventType`, the order of the ADR table.
+249. **An unlock time of 0** (owner answer; T11; decision 129). With `zoneUnlockTicks` 0 the first `Playing` tick unlocks the zone and can gain, so the earliest win stays at `zoneUnlockTicks` + `zoneWinTicks`. No test asserts it.
+250. **The zone in `RoundEnd`** (owner answer; T11; PLAN 8). The zone fields keep the values of the result tick. The round start resets them.
+251. **A negative `zoneWinTicks`** (owner answer; T11). It counts as 0, so the zone is off. `load` adds no other check of the zone fields.
+252. **Test helpers of T06, T07 and T10 in T11** (owner answer; T11; decisions 217 and 241). The T11 tests include the locked helper headers of the three folders.
+253. **Unlock of the T08 tests** (owner answer, 2026-12-27; T08, unlocked by T11). `boost01` has no zone (decision 246), and one row of `match_test.cpp` started it with 2 players per team. That row now uses the default map, and the solo row uses `boost01`. No expected value changed. Commit e76a9ca.

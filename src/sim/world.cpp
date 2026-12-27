@@ -35,6 +35,8 @@ int activePlayers(const MatchConfig &config, int team) {
     return config.teamSize;
 }
 
+bool isZoneOn(const MatchConfig &config) { return config.zoneWinTicks > 0 && !config.solo; }
+
 // Returns why the match cannot start on this map, or an empty text.
 std::string loadError(const MapData &map, const MatchConfig &config) {
     if (!config.solo && (config.teamSize < 1 || config.teamSize > kMaxTeamSize)) {
@@ -47,6 +49,9 @@ std::string loadError(const MapData &map, const MatchConfig &config) {
             return "side " + std::to_string(side) + " of the map has fewer than " +
                    std::to_string(needed) + " spawn points";
         }
+    }
+    if (isZoneOn(config) && !map.zone) {
+        return "the map has no zone, but zoneWinTicks is " + std::to_string(config.zoneWinTicks);
     }
     return {};
 }
@@ -86,6 +91,8 @@ void startRound(const MapData &map, const MatchConfig &config, WorldState &state
     state.phaseTimer = 0;
     state.roundTimer = 0;
     state.zoneCounter = {};
+    state.zoneUnlocked = false;
+    state.zoneHolder = kNone;
     for (int slot = 0; slot < kMaxPlayers; ++slot) {
         PlayerState &player = state.players[static_cast<std::size_t>(slot)];
         if (!player.active) {
@@ -134,6 +141,44 @@ void advancePhase(const MapData &map, const MatchConfig &config, WorldState &sta
     }
 }
 
+// True when a living player of `team` has its box in the zone. A box that only touches the volume
+// is not in it.
+bool isTeamInZone(const Brush &zone, const WorldState &state, int team) {
+    for (int slot = team * kMaxTeamSize; slot < (team + 1) * kMaxTeamSize; ++slot) {
+        const PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+        if (player.active && player.alive &&
+            boxOverlapsBrush(zone, player.origin, kPlayerMins, playerMaxs(player.crouched))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Step 5 of the tick (ADR 8): unlocks the zone and counts for the team that holds it alone. The
+// first gain comes one tick after the unlock time, so the earliest win is at a round timer of
+// `zoneUnlockTicks` + `zoneWinTicks`.
+void updateZone(const MapData &map, const MatchConfig &config, WorldState &state,
+                EventList &events) {
+    // loadError made sure that a map has a zone when the zone is on
+    if (state.phase != MatchPhase::Playing || !isZoneOn(config) || !map.zone) {
+        return;
+    }
+    if (!state.zoneUnlocked && state.roundTimer >= config.zoneUnlockTicks) {
+        state.zoneUnlocked = true;
+        events.push({.type = EventType::ZoneUnlock});
+    }
+    state.zoneHolder = kNone;
+    if (state.roundTimer <= config.zoneUnlockTicks) {
+        return;
+    }
+    const bool isTeamAIn = isTeamInZone(*map.zone, state, 0);
+    const bool isTeamBIn = isTeamInZone(*map.zone, state, 1);
+    if (isTeamAIn != isTeamBIn) {
+        state.zoneHolder = isTeamAIn ? 0 : 1;
+        ++state.zoneCounter[state.zoneHolder];
+    }
+}
+
 // What the round limit compares, in this order (PLAN 8).
 struct Standing {
     int32_t living = 0;
@@ -160,13 +205,24 @@ Standing standingOf(const WorldState &state, int team) {
 RoundResult roundResult(const MatchConfig &config, const WorldState &state) {
     const Standing teamA = standingOf(state, 0);
     const Standing teamB = standingOf(state, 1);
-    const bool isLimit = config.roundLimitTicks > 0 && state.roundTimer >= config.roundLimitTicks;
-    if (teamA.living > 0 && teamB.living > 0 && !isLimit) {
-        return RoundResult::None;
+    if (teamA.living == 0 && teamB.living == 0) {
+        return RoundResult::Draw;
     }
-    // A team with no living player loses to any other team, so one order serves every rule. Only
-    // two dead teams need their own line: their zone counters do not count.
-    if ((teamA.living == 0 && teamB.living == 0) || teamA == teamB) {
+    if (teamA.living > 0 && teamB.living > 0) {
+        // One counter at most gains per tick, so the two teams never get there together.
+        if (isZoneOn(config) && teamA.zoneCounter >= config.zoneWinTicks) {
+            return RoundResult::TeamA;
+        }
+        if (isZoneOn(config) && teamB.zoneCounter >= config.zoneWinTicks) {
+            return RoundResult::TeamB;
+        }
+        if (config.roundLimitTicks <= 0 || state.roundTimer < config.roundLimitTicks) {
+            return RoundResult::None;
+        }
+    }
+    // A team with no living player loses to any other team, so one order serves the dead team and
+    // the round limit.
+    if (teamA == teamB) {
         return RoundResult::Draw;
     }
     return teamA > teamB ? RoundResult::TeamA : RoundResult::TeamB;
@@ -231,6 +287,7 @@ void World::tick(std::span<const UserCmd> cmds) {
         movePlayer(*mapData, matchConfig.move, cmd, static_cast<int>(slot), worldState, eventList);
         player.lastButtons = cmd.buttons;
     }
+    updateZone(*mapData, matchConfig, worldState, eventList);
     decideRound(matchConfig, worldState, eventList);
     if (eventList.dropped() > 0) {
         constexpr std::size_t kMaxLine = 64;

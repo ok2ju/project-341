@@ -103,7 +103,7 @@ A debug build logs each OpenGL error as a line that contains `GL error`. These r
 
 ```
 ./build/debug/project341 --ticks 1250
-./build/debug/project341 --map boost01 --team-size 2 --ticks 250
+./build/debug/project341 --map boost01 --bots 0 --ticks 250
 ./build/debug/project341 --bots 0 --ticks 250
 ```
 
