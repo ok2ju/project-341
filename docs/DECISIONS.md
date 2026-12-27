@@ -485,3 +485,22 @@ Decisions 254 to 264 are owner answers: the owner approved the choices of the pl
 263. **`Damage.amount`** (owner answer; T12; ADR 6.7). It is the damage after step 1, also when the shield and the health of the victim held less.
 264. **Test helpers of T06, T07 and T10 in T12** (owner answer; T12; decisions 217, 241 and 252). The T12 tests include the locked helper headers of the three folders.
 265. **The pitch limit in `sim`** (T12; PLAN 5). `sim/weapon.cpp` has its own constant of 89 degrees, because `sim` cannot include `app/input.h` and T12 changes no `app` code.
+
+## 2026-12-27: T13 spread, recoil and reload
+
+Decisions 266 to 279 are owner answers: the owner approved the choices of the plan and the unlock.
+
+266. **Ammunition per weapon slot** (owner answer; T13; ADR 6.6). `magazine` and `reserve` are arrays of `kWeaponSlots`, and T13 uses index 0. `kWeaponSlots` is in `sim/world_state.h`, because ADR 6.1 lists the content of `limits.h`.
+267. **Names of T13** (owner answer; T13; ADR 6.6). `RecoilOffset`, `recoilOffset`, `reloadTimer`, `kInfiniteReserve`, `kSpreadSpeedMin`, `kSpreadSpeedMax`, `kCrouchSpreadFactor`, `spreadOffset` and `pcg32Unit`. The two speeds are constants of the spread formula, not `MoveTuning` values.
+268. **Random floats** (owner answer; T13; PLAN 8). `pcg32Unit` uses the top 24 bits of one draw. The `u` of the recoil is `2 × pcg32Unit - 1`.
+269. **The draws of a shot** (owner answer; T13; ADR 8). A shot draws `u1` and `u2` of the spread, then `u` of the recoil. Nothing else in a tick draws.
+270. **The spread of a shot** (owner answer; T13; PLAN 8). It reads the state after the move of the player. The axes of the disc are `viewRight` of the yaw with recoil, and the cross product of that axis and the shot direction.
+271. **Recoil outside `Playing`** (owner answer; T13; decision 262). The recoil recovers in every phase that ticks. A dead player keeps its value.
+272. **The reload bit is a level** (owner answer; T13; ADR 8). The weapon step tests the reload before the fire.
+273. **The start of the automatic reload** (owner answer; T13; PLAN 8). It starts on the tick after the shot that empties the magazine.
+274. **The end of a reload** (owner answer; T13; decision 129). A reload that starts in tick T fills the magazine in tick T + `reloadTicks`, and a shot is possible on that tick.
+275. **Reload outside `Playing`** (owner answer; T13; ADR 8). A reload by key starts in `RoundEnd` and waits in `Freeze`.
+276. **A tolerance for the spread in the T12 tests** (owner answer; T13; T12). The T12 tests change by the unlock steps, see decision 279.
+277. **The smoke test of milestone 3** (owner answer; T13; PLAN 11). It is not in the suite `slow`: it has at most 11,625 ticks.
+278. **Test helpers of T06, T07, T10 and T12 in T13** (owner answer; T13; decision 264). The T13 tests include the locked helper headers of the four folders.
+279. **Unlock of the T12 tests** (owner answer, 2026-12-27; T12, unlocked by T13). The spread of PLAN 8 moves the hit of a shot away from the aimed point, and three test cases allowed 0.1 units. `shots.h`, `fire_test.cpp` and `target_test.cpp` now allow 0.1 units plus `currentSpread` times the distance from the eye, for the point of a hit only. In `memory_test.cpp` the duel now stands 256 units apart: over 1024 units the spread and the recoil decide who wins, so the result depended on the seed. No asserted value changed. Commit bb5f540.

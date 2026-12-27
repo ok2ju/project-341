@@ -31,8 +31,10 @@ class World {
 
     // One step of kTickSeconds. `cmds` holds one command per slot, kMaxPlayers in total. The
     // command of an inactive slot or a dead player is ignored. A living player
-    // fires in `Playing` only, on every tick that holds fire with a refire timer of 0 (PLAN 8). In
-    // `Freeze` a command turns the view only, and in `MatchEnd` it does nothing. Needs a `load`
+    // fires in `Playing` only, on every tick that holds fire with a refire timer of 0, a shot in
+    // the magazine and no reload (PLAN 8). A reload starts by key in `Playing` and `RoundEnd`, and
+    // by itself in `Playing` when fire is held with an empty magazine. In `Freeze` a command turns
+    // the view only, and in `MatchEnd` it does nothing. Needs a `load`
     // that returned ok. Allocates no memory.
     void tick(std::span<const UserCmd> cmds);
 

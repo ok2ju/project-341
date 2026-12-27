@@ -193,12 +193,14 @@ TEST_CASE("fire: a shot at a wall emits WeaponFire and Impact from the eye") {
                     .player = static_cast<uint8_t>(kShooter),
                     .param = kBaseWeapon,
                     .pos = eye});
-        checkEvent(theEvent(world, EventType::Impact), {.type = EventType::Impact,
-                                                        .player = static_cast<uint8_t>(kShooter),
-                                                        .other = kNone,
-                                                        .param = kBaseWeapon,
-                                                        .pos = eye,
-                                                        .pos2 = ray.end});
+        checkEvent(theEvent(world, EventType::Impact),
+                   {.type = EventType::Impact,
+                    .player = static_cast<uint8_t>(kShooter),
+                    .other = kNone,
+                    .param = kBaseWeapon,
+                    .pos = eye,
+                    .pos2 = ray.end},
+                   hitTolerance(world, kShooter, ray.end));
     }
 }
 
@@ -231,25 +233,29 @@ TEST_CASE("fire: a shot that kills emits its four events in order") {
         REQUIRE(glm::distance(eye, *hit) < weapon.falloffStart);
         const auto shooter = static_cast<uint8_t>(kShooter);
         const auto victim = static_cast<uint8_t>(kTarget);
+        const float tolerance = hitTolerance(world, kShooter, *hit);
 
         // The last enemy died, so the round ends in this tick.
         CHECK(eventTypes(world) == "WeaponFire Impact Damage Death MatchPhase");
         checkEvent(
             theEvent(world, EventType::WeaponFire),
             {.type = EventType::WeaponFire, .player = shooter, .param = kBaseWeapon, .pos = eye});
-        checkEvent(theEvent(world, EventType::Impact), {.type = EventType::Impact,
-                                                        .player = shooter,
-                                                        .other = victim,
-                                                        .param = kBaseWeapon,
-                                                        .pos = eye,
-                                                        .pos2 = *hit});
+        checkEvent(theEvent(world, EventType::Impact),
+                   {.type = EventType::Impact,
+                    .player = shooter,
+                    .other = victim,
+                    .param = kBaseWeapon,
+                    .pos = eye,
+                    .pos2 = *hit},
+                   tolerance);
         checkEvent(theEvent(world, EventType::Damage),
                    {.type = EventType::Damage,
                     .player = victim,
                     .other = shooter,
                     .zone = HitZone::Body,
                     .amount = expectedDamage(weapon, 1.0f, HitZone::Body),
-                    .pos = *hit});
+                    .pos = *hit},
+                   tolerance);
         checkEvent(theEvent(world, EventType::Death), {.type = EventType::Death,
                                                        .player = victim,
                                                        .other = shooter,

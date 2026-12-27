@@ -95,7 +95,7 @@ TEST_CASE("targets: a dead player does not stop a shot") {
             const glm::vec3 onWall(1024.0f, 0.0f, eyeOf(world, kShooter).z);
             const std::string pos2 = vec(impact.pos2) + ", expected " + vec(onWall);
             CAPTURE(pos2);
-            CHECK(isNearPoint(impact.pos2, onWall));
+            CHECK(isNearPoint(impact.pos2, onWall, hitTolerance(world, kShooter, onWall)));
             CHECK(damage.empty());
         } else {
             REQUIRE(damage.size() == 1U);

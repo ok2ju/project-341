@@ -289,8 +289,16 @@ inline std::optional<glm::vec3> entryPoint(glm::vec3 from, glm::vec3 direction,
     return entryPoint(from, direction, target.origin + mins, target.origin + maxs);
 }
 
-inline bool isNearPoint(glm::vec3 point, glm::vec3 expected) {
-    return glm::distance(point, expected) <= kPointTolerance;
+inline bool isNearPoint(glm::vec3 point, glm::vec3 expected, float tolerance = kPointTolerance) {
+    return glm::distance(point, expected) <= tolerance;
+}
+
+// How far the hit of a shot of `slot` may be from `aimed`, the point that the shot meets without
+// spread. The spread of PLAN 8 moves it by up to `currentSpread` times the distance from the eye.
+// Read it after the shot tick: the shot uses the state after the move of the shooter.
+inline float hitTolerance(const p341::World &world, int slot, glm::vec3 aimed) {
+    return kPointTolerance +
+           p341::currentSpread(world.state(), slot) * glm::distance(eyeOf(world, slot), aimed);
 }
 
 // --- Events --------------------------------------------------------------------------------------
@@ -334,9 +342,15 @@ inline std::size_t shotEventCount(const p341::World &world) {
            eventsOf(world, p341::EventType::Damage).size();
 }
 
-// Every field of `actual` has the value of `expected`. A point may differ by `kPointTolerance`. A
-// field that ADR 6.7 does not list for the event keeps its default in `expected`.
-inline void checkEvent(const p341::GameEvent &actual, const p341::GameEvent &expected) {
+// Every field of `actual` has the value of `expected`. A point may differ by `kPointTolerance`, and
+// the point of a hit (`pos2` of Impact, `pos` of Damage) by `hitPointTolerance`. A field that ADR
+// 6.7 does not list for the event keeps its default in `expected`.
+inline void checkEvent(const p341::GameEvent &actual, const p341::GameEvent &expected,
+                       float hitPointTolerance = kPointTolerance) {
+    const float posTolerance =
+        expected.type == p341::EventType::Damage ? hitPointTolerance : kPointTolerance;
+    const float pos2Tolerance =
+        expected.type == p341::EventType::Impact ? hitPointTolerance : kPointTolerance;
     const std::string event = name(expected.type);
     const std::string pos = movement::vec(actual.pos) + ", expected " + movement::vec(expected.pos);
     const std::string pos2 =
@@ -350,8 +364,8 @@ inline void checkEvent(const p341::GameEvent &actual, const p341::GameEvent &exp
     CHECK(int{actual.param} == int{expected.param});
     CHECK(actual.zone == expected.zone);
     CHECK(actual.amount == expected.amount);
-    CHECK(isNearPoint(actual.pos, expected.pos));
-    CHECK(isNearPoint(actual.pos2, expected.pos2));
+    CHECK(isNearPoint(actual.pos, expected.pos, posTolerance));
+    CHECK(isNearPoint(actual.pos2, expected.pos2, pos2Tolerance));
 }
 
 // The counts of every slot as text: "kills 1 0 .. 0 deaths 0 .. 1 .. 0".

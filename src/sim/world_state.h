@@ -27,7 +27,8 @@ inline constexpr glm::vec3 kHeadMins{-7.0f, -7.0f, 18.0f};
 inline constexpr glm::vec3 kHeadMaxs{7.0f, 7.0f, kPlayerMaxs.z};
 inline constexpr float kLegSplitZ = -2.0f;
 
-inline constexpr int kFullHealth = 100;           // PLAN 8, the health of every character
+inline constexpr int kWeaponSlots = 2;  // PLAN 8, the weapons that every character carries
+inline constexpr int kFullHealth = 100; // PLAN 8, the health of every character
 inline constexpr float kFootstepDistance = 96.0f; // [tune], ground travel per Footstep event
 
 enum class MatchPhase : uint8_t { Freeze, Playing, RoundEnd, MatchEnd };
@@ -44,6 +45,12 @@ enum class RoundResult : uint8_t { None, TeamA, TeamB, Draw }; // None: no round
 #pragma GCC diagnostic error "-Wpadded"
 #endif
 
+// Degrees that recoil adds to the view angles of a shot (PLAN 8).
+struct RecoilOffset {
+    float pitch = 0.0f;
+    float yaw = 0.0f;
+};
+
 struct PlayerState {
     glm::vec3 origin{0.0f};
     glm::vec3 velocity{0.0f};
@@ -51,8 +58,12 @@ struct PlayerState {
     float pitch = 0.0f;            // degrees, from the last command
     float footstepDistance = 0.0f; // ground travel since the last Footstep event
     int32_t health = 0;
-    int32_t shield = 0;       // absorbs damage before health
-    int32_t refireTimer = 0;  // ticks until the next shot is allowed
+    int32_t shield = 0;                           // absorbs damage before health
+    int32_t refireTimer = 0;                      // ticks until the next shot is allowed
+    int32_t reloadTimer = 0;                      // ticks until the reload ends, 0 = no reload runs
+    std::array<int32_t, kWeaponSlots> magazine{}; // shots in it. Index 0 is weapon slot 1
+    std::array<int32_t, kWeaponSlots> reserve{};  // spare shots, kInfiniteReserve = infinite
+    RecoilOffset recoilOffset;
     int32_t kills = 0;        // of the match, a round start keeps them
     int32_t deaths = 0;       // of the match, a round start keeps them
     uint16_t lastButtons = 0; // the buttons of the last command
