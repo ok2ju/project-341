@@ -428,3 +428,9 @@ Decisions 219 to 227 are owner answers: the owner approved the choices of the pl
 Decision 231 is an owner answer: the owner approved the choices of the plan.
 
 231. **The touch depth in code and tests** (owner answer; T44; decision 218). `kTraceTouchDepth` is public in `sim/trace.h`, so the tests hold no literal 0.01 and a changed value needs no unlock. The T44 tests include the locked helper headers of T06 and T07, as in decision 217. The other way was a fifth copy of the map and player helpers. `tests/trace_test.cpp` and `tests/move_test.cpp` get no new case, because the acceptance tests cover the rule.
+
+## 2026-12-27: T09 gate
+
+Decision 232 is an owner answer: the owner played the checklist of T09 and reported "everything feels good".
+
+232. **The movement gate** (owner answer; T09; decisions 143, 155 and 188). The OWNER CHECK of T09 passes with no change. The final values are the starting values: `pm_autohop` false, `pm_aircontrol` 0, the walk speed factor 0.5, the layout of `arena01` as `tools/gen_arena01.py` writes it, and the 5 % limit of the measured rules. They keep the mark `[tune]`. Draft D15 is approved, so PLAN 7 loses the mark `[draft D15]` and no draft is left in PLAN or the ADR. The report of the owner names no system; the check covers macOS and Windows. PLAN 6, 7.

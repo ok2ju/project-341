@@ -1,6 +1,6 @@
 # Project 341: implementation plan
 
-This file is `docs/PLAN.md`. It holds scope, values, formulas and tickets. The structure of the code (modules, contracts, data flow) is in `docs/adr/0001-architecture.md`, called "the ADR" below. Both are binding. MUST and MUST NOT are strict requirements. Values marked **[tune]** are starting values that only the owner may change after playtesting. Text marked **[draft Dn]** is Claude's answer to a question the owner has not answered yet. It becomes binding when the owner approves it; the mark is then removed and the answer becomes a numbered decision in `docs/DECISIONS.md`. One draft is left: D15, the layout of `arena01` (section 7).
+This file is `docs/PLAN.md`. It holds scope, values, formulas and tickets. The structure of the code (modules, contracts, data flow) is in `docs/adr/0001-architecture.md`, called "the ADR" below. Both are binding. MUST and MUST NOT are strict requirements. Values marked **[tune]** are starting values that only the owner may change after playtesting. Text marked **[draft Dn]** is Claude's answer to a question the owner has not answered yet. It becomes binding when the owner approves it; the mark is then removed and the answer becomes a numbered decision in `docs/DECISIONS.md`. No draft is left: the owner approved the last one, D15, the layout of `arena01` (section 7), at the T09 gate (decision 232).
 
 ## 1. Goal and scope
 
@@ -286,9 +286,9 @@ An entity of an unknown class is not an error: it is skipped with a log message.
 
 **Jump pad:** player origin at touch is `p`, target is `t`. `time = sqrt((t.z − p.z) / 400)`, vertical velocity = `800 × time`, horizontal velocity = horizontal offset / time. This replaces the player's velocity, so the target is the top of the arc. A player touches the pad when the player box overlaps the volume. While that lasts, recompute every tick; emit the jump pad event on the first tick only. `loadMap` MUST return an error unless the target Z is greater than the volume's maximum Z + 24, so that `t.z − p.z` is always positive.
 
-### The map: `arena01` **[draft D15]**
+### The map: `arena01`
 
-`tools/gen_arena01.py` writes `assets/maps/arena01.map` from these tables, and `arena01.rules.toml` beside it for the measured rules below. The layout is a starting point **[tune]**: Claude drafts it, and the owner reviews it in TrenchBroom and in the game.
+`tools/gen_arena01.py` writes `assets/maps/arena01.map` from these tables, and `arena01.rules.toml` beside it for the measured rules below. The layout is **[tune]**: Claude drafted it, and the owner approved it at the T09 gate (decision 232).
 
 The interior is 4096 × 3072 × 640: X from −2048 to 2048, Y from −1536 to 1536. Side 0 is west (−X) and side 1 is east.
 

@@ -4,7 +4,7 @@
 - **Covers:** the structure of the v1 code: the modules, the contracts between them, the data flow, and the rules that keep them apart.
 - **Does not cover:** scope, gameplay values, formulas and tickets. Those are in `docs/PLAN.md`, cited here as "PLAN 6" for section 6.
 - **What is binding:** module names, the dependency table, every code block in section 6, and every numbered rule. A list that starts with "holds" describes content only; the ticket that builds it chooses the field names.
-- **Drafts:** the choices that this document made as drafts, D71–D78, are approved (decision 153). Section 16 lists them. One draft mark is left, in PLAN: D15, the layout of `arena01`.
+- **Drafts:** the choices that this document made as drafts, D71–D78, are approved (decision 153). Section 16 lists them. No draft mark is left: the T09 gate approved D15, the layout of `arena01` in PLAN (decision 232).
 
 Sections 1–3 give the picture. Sections 4–13 are the contracts. Section 14 gives the reasons.
 
@@ -647,4 +647,4 @@ Two former choices are gone. "Players do not block each other" is replaced by de
 | D77 | 7 | The spectator camera blends the watched player's view angles | – |
 | D78 | 8 | The tick order: timers, then per player skills, movement, weapon; then projectiles, zone, result. The phase table: in `Freeze` only the view angles apply, so reload, switch and zoom wait too | 129 |
 
-**Made in this version, waiting for the owner.** Nothing. The one draft that is still open is in PLAN: D15, the layout of `arena01`, which the T09 gate closes (decision 155). No contract of this document depends on it.
+**Made in this version, waiting for the owner.** Nothing. The T09 gate closed the last draft, D15 in PLAN, the layout of `arena01` (decision 232). No contract of this document depends on it.
