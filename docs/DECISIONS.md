@@ -434,3 +434,7 @@ Decision 231 is an owner answer: the owner approved the choices of the plan.
 Decision 232 is an owner answer: the owner played the checklist of T09 on macOS and reported "everything feels good".
 
 232. **The movement gate** (owner answer; T09; decisions 143, 155 and 188). On macOS the checklist of T09 passes with no change. The final values are the starting values: `pm_autohop` false, `pm_aircontrol` 0, the walk speed factor 0.5, the layout of `arena01` as `tools/gen_arena01.py` writes it, and the 5 % limit of the measured rules. They keep the mark `[tune]`. Draft D15 is approved, because the layout does not depend on the system, so PLAN 7 loses the mark `[draft D15]` and no draft is left in PLAN or the ADR. The owner did not play on Windows yet. The Windows checklist of decision 188 and the mouse feel on Windows are open, and T09 stays `needs-owner-check` until the owner reports them. PLAN 6, 7.
+
+Decision 233 is an owner answer: the owner played the session of T09 on Windows and reported "Windows session passed".
+
+233. **The movement gate on Windows** (owner answer; T09; decisions 188 and 232). The owner played the session on Windows and reported that it passed. This closes what decision 232 left open: the Windows checklist of decision 188 (the window, the mouse capture and fullscreen) and the mouse feel on Windows. No value changed. The OWNER CHECK of T09 passes on both systems, and T09 is `done`. PLAN 4, 13.
