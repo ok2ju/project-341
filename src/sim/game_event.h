@@ -13,7 +13,7 @@ namespace p341 {
 
 // What happened in a tick (ADR 6.7). Events are one-way notices: the simulation never reads them.
 
-enum class EventType : uint8_t { Jump, Land, Footstep, JumpPad };
+enum class EventType : uint8_t { Jump, Land, Footstep, JumpPad, MatchPhase };
 
 enum class HitZone : uint8_t { None, Head, Body, Legs }; // None: splash, or no player hit
 

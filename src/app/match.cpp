@@ -17,6 +17,7 @@ MatchStart Match::start(const Options &options, std::string_view assetDir, uint6
     MatchConfig config;
     config.teamSize = options.teamSize;
     config.solo = options.solo;
+    config.roundsToWin = options.roundsToWin;
     LoadResult result = matchWorld.load(map, config, seed);
     if (!result.ok) {
         return {.ok = false, .message = std::move(result.message)};

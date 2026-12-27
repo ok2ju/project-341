@@ -23,11 +23,15 @@ struct LoadResult {
 class World {
   public:
     // Resets everything, seeds the generator and places each active player on its spawn point, with
-    // team A on side 0. The map must outlive the world. After an error the world is unchanged.
+    // team A on side 0. The phase is then `Freeze` with a timer of 0, also when the config has no
+    // freeze: the first tick starts the first round. The map must outlive the world. After an error
+    // the world is unchanged.
     LoadResult load(const MapData &newMap, const MatchConfig &newConfig, uint64_t seed);
 
     // One step of kTickSeconds. `cmds` holds one command per slot, kMaxPlayers in total. The
-    // command of an inactive slot is ignored. Needs a `load` that returned ok. Allocates no memory.
+    // command of an inactive slot or a dead player is ignored. In `Freeze` a command turns the view
+    // only, and in `MatchEnd` it does nothing. Needs a `load` that returned ok. Allocates no
+    // memory.
     void tick(std::span<const UserCmd> cmds);
 
     // Changes the movement constants from the next tick on. Only the debug tuning panel calls it,

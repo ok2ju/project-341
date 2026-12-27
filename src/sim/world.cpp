@@ -8,6 +8,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <compare>
 #include <cstddef>
 #include <cstdio>
 #include <utility>
@@ -67,6 +68,128 @@ bool isPlayerValid(const MapData &map, const PlayerState &player) {
                 .startSolid;
 }
 
+// The side of `team` in this round.
+int sideOf(const WorldState &state, int team) {
+    return team == 0 ? state.sideOfTeamA : 1 - state.sideOfTeamA;
+}
+
+// Resets everything that PLAN 8 lists under "Round start" and leaves the state in front of the
+// first tick of the round. The teams swap sides here, after the point that makes the sum of the
+// scores `roundsToWin` - 1. A draw brings no point, so it never swaps.
+void startRound(const MapData &map, const MatchConfig &config, WorldState &state) {
+    const bool gavePoint =
+        state.lastResult == RoundResult::TeamA || state.lastResult == RoundResult::TeamB;
+    if (gavePoint && state.roundsWon[0] + state.roundsWon[1] == config.roundsToWin - 1) {
+        state.sideOfTeamA = 1;
+    }
+    state.phase = MatchPhase::Freeze;
+    state.phaseTimer = 0;
+    state.roundTimer = 0;
+    state.zoneCounter = {};
+    for (int slot = 0; slot < kMaxPlayers; ++slot) {
+        PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+        if (!player.active) {
+            continue;
+        }
+        // loadError checked the number of spawn points
+        const SpawnPoint *spawn = findSpawn(map, sideOf(state, teamOf(slot)), slot % kMaxTeamSize);
+        player = PlayerState{};
+        player.active = true;
+        player.alive = true;
+        player.health = kFullHealth;
+        player.origin = spawn->origin;
+        player.yaw = spawn->angle;
+        updateGrounded(map, config.move, player); // so the first tick emits no Land
+    }
+}
+
+void emitPhase(EventList &events, MatchPhase phase) {
+    events.push({.type = EventType::MatchPhase, .param = static_cast<uint8_t>(phase)});
+}
+
+// Step 1 of the tick (ADR 8): changes the phase when its time is over and advances the timers.
+void advancePhase(const MapData &map, const MatchConfig &config, WorldState &state,
+                  EventList &events) {
+    const MatchPhase before = state.phase;
+    if (state.phase == MatchPhase::RoundEnd && state.phaseTimer >= config.roundEndTicks) {
+        if (std::ranges::max(state.roundsWon) >= config.roundsToWin) {
+            state.phase = MatchPhase::MatchEnd;
+            state.phaseTimer = 0;
+        } else {
+            startRound(map, config, state);
+        }
+    }
+    const bool isRoundStart = state.phase == MatchPhase::Freeze && state.phaseTimer == 0;
+    if (state.phase == MatchPhase::Freeze &&
+        (config.solo || state.phaseTimer >= config.freezeTicks)) {
+        state.phase = MatchPhase::Playing;
+        state.phaseTimer = 0;
+    }
+    ++state.phaseTimer;
+    if (state.phase == MatchPhase::Playing && !config.solo) {
+        ++state.roundTimer;
+    }
+    if (isRoundStart || state.phase != before) {
+        emitPhase(events, state.phase);
+    }
+}
+
+// What the round limit compares, in this order (PLAN 8).
+struct Standing {
+    int32_t living = 0;
+    int32_t health = 0; // of the living players
+    int32_t zoneCounter = 0;
+
+    auto operator<=>(const Standing &) const = default;
+};
+
+Standing standingOf(const WorldState &state, int team) {
+    Standing standing;
+    standing.zoneCounter = state.zoneCounter[static_cast<std::size_t>(team)];
+    for (int slot = team * kMaxTeamSize; slot < (team + 1) * kMaxTeamSize; ++slot) {
+        const PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+        if (player.active && player.alive) {
+            ++standing.living;
+            standing.health += player.health;
+        }
+    }
+    return standing;
+}
+
+// The result at the end of a `Playing` tick, or None when the round goes on.
+RoundResult roundResult(const MatchConfig &config, const WorldState &state) {
+    const Standing teamA = standingOf(state, 0);
+    const Standing teamB = standingOf(state, 1);
+    const bool isLimit = config.roundLimitTicks > 0 && state.roundTimer >= config.roundLimitTicks;
+    if (teamA.living > 0 && teamB.living > 0 && !isLimit) {
+        return RoundResult::None;
+    }
+    // A team with no living player loses to any other team, so one order serves every rule. Only
+    // two dead teams need their own line: their zone counters do not count.
+    if ((teamA.living == 0 && teamB.living == 0) || teamA == teamB) {
+        return RoundResult::Draw;
+    }
+    return teamA > teamB ? RoundResult::TeamA : RoundResult::TeamB;
+}
+
+// Step 6 of the tick (ADR 8).
+void decideRound(const MatchConfig &config, WorldState &state, EventList &events) {
+    if (state.phase != MatchPhase::Playing || config.solo) {
+        return;
+    }
+    const RoundResult result = roundResult(config, state);
+    if (result == RoundResult::None) {
+        return;
+    }
+    if (result != RoundResult::Draw) {
+        ++state.roundsWon[result == RoundResult::TeamA ? 0 : 1];
+    }
+    state.lastResult = result;
+    state.phase = MatchPhase::RoundEnd;
+    state.phaseTimer = 0;
+    emitPhase(events, state.phase);
+}
+
 } // namespace
 
 LoadResult World::load(const MapData &newMap, const MatchConfig &newConfig, uint64_t seed) {
@@ -79,19 +202,10 @@ LoadResult World::load(const MapData &newMap, const MatchConfig &newConfig, uint
     worldState.rng = pcg32Seed(seed, 0);
     eventList.clear();
     for (int slot = 0; slot < kMaxPlayers; ++slot) {
-        const int team = teamOf(slot);
-        const int index = slot % kMaxTeamSize;
-        if (index >= activePlayers(matchConfig, team)) {
-            continue;
-        }
-        const SpawnPoint *spawn = findSpawn(newMap, team, index); // loadError checked the count
-        PlayerState &player = worldState.players[static_cast<std::size_t>(slot)];
-        player.active = true;
-        player.alive = true;
-        player.origin = spawn->origin;
-        player.yaw = spawn->angle;
-        updateGrounded(newMap, matchConfig.move, player); // so the first tick emits no Land
+        worldState.players[static_cast<std::size_t>(slot)].active =
+            slot % kMaxTeamSize < activePlayers(matchConfig, teamOf(slot));
     }
+    startRound(newMap, matchConfig, worldState);
     return {.ok = true, .message = {}};
 }
 
@@ -99,6 +213,10 @@ void World::tick(std::span<const UserCmd> cmds) {
     assert(cmds.size() == worldState.players.size());
     eventList.clear();
     ++worldState.tick;
+    advancePhase(*mapData, matchConfig, worldState, eventList);
+    if (worldState.phase == MatchPhase::MatchEnd) {
+        return;
+    }
     for (std::size_t slot = 0; slot < worldState.players.size(); ++slot) {
         PlayerState &player = worldState.players[slot];
         if (!player.active || !player.alive) {
@@ -107,9 +225,13 @@ void World::tick(std::span<const UserCmd> cmds) {
         const UserCmd &cmd = cmds[slot];
         player.yaw = cmd.yaw;
         player.pitch = cmd.pitch;
+        if (worldState.phase == MatchPhase::Freeze) {
+            continue;
+        }
         movePlayer(*mapData, matchConfig.move, cmd, static_cast<int>(slot), worldState, eventList);
         player.lastButtons = cmd.buttons;
     }
+    decideRound(matchConfig, worldState, eventList);
     if (eventList.dropped() > 0) {
         constexpr std::size_t kMaxLine = 64;
         std::array<char, kMaxLine> line{}; // a std::string could allocate

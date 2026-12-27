@@ -438,3 +438,20 @@ Decision 232 is an owner answer: the owner played the checklist of T09 on macOS 
 Decision 233 is an owner answer: the owner played the session of T09 on Windows and reported "Windows session passed".
 
 233. **The movement gate on Windows** (owner answer; T09; decisions 188 and 232). The owner played the session on Windows and reported that it passed. This closes what decision 232 left open: the Windows checklist of decision 188 (the window, the mouse capture and fullscreen) and the mouse feel on Windows. No value changed. The OWNER CHECK of T09 passes on both systems, and T09 is `done`. PLAN 4, 13.
+
+## 2026-12-27: T10 teams, spawns and rounds
+
+Decisions 234 to 244 are owner answers: the owner approved the choices of the plan and both unlocks. Decision 245 is Claude's choice.
+
+234. **Names of the round state** (owner answer; T10; ADR 6.6). `sim/world_state.h` holds the enums `MatchPhase` and `RoundResult` and the fields `phase`, `phaseTimer`, `roundTimer`, `roundsWon`, `zoneCounter`, `lastResult` and `sideOfTeamA`. The ADR lists the content and leaves the names to the ticket.
+235. **Health comes with T10** (owner answer; T10, T12; PLAN 8). The round limit compares the health, so T10 adds `PlayerState::health` and `kFullHealth`. T12 adds the shield.
+236. **The state in front of a round** (owner answer; T10; PLAN 8). After `load` and after each reset the state is `Freeze` with a phase timer of 0, in every config. The first tick turns a freeze of 0 ticks into `Playing`. So the state after `load` does not depend on `freezeTicks`.
+237. **Phase timing** (owner answer; T10; decision 129). The tick that decides a result ends in `RoundEnd` with a phase timer of 0, and exactly `roundEndTicks` more ticks follow.
+238. **The side swap** (owner answer; T10; PLAN 8). The sides swap at the round start after the point that brings the sum of the scores to `roundsToWin` - 1. With `roundsToWin` 1 no swap happens.
+239. **Solo** (owner answer; T10; PLAN 8). The first tick emits `MatchPhase` with `Playing`, and `freezeTicks` is ignored.
+240. **No check of the new fields in `load`** (owner answer; T10; PLAN 7). PLAN lists no such error, and `parseArgs` already refuses `--rounds 0`.
+241. **Test helpers of T06 and T07 in T10** (owner answer; T10; decision 217). The T10 tests include the locked helper headers of both folders.
+242. **The view at a round start** (owner answer; T10). The human keeps the old view angles over a round start, so after the swap it looks at the wall. T10 writes no `app` code for it. The item is in `docs/BACKLOG.md`.
+243. **Unlock of the T06 tests** (owner answer, 2026-12-27; T06, unlocked by T10). The first tick after `load` now emits `MatchPhase` (PLAN 8), and three tests counted every event of that tick. `load_test.cpp` now checks that no event of the tick names a player. `event_test.cpp` and `jump_test.cpp` run one idle tick first. Commit e072bd2.
+244. **Unlock of the T08 tests** (owner answer, 2026-12-27; T08, unlocked by T10). The default config now starts with a freeze of 375 ticks (PLAN 8), and two tests of `match_test.cpp` moved a player from the first tick on. They now count their ticks from the end of the freeze. No distance or speed limit changed. Commit c34bf59.
+245. **No round timer in solo** (T10; PLAN 8). With `solo` the round timer stays 0, because PLAN 8 gives solo no timer.

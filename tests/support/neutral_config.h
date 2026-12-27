@@ -9,6 +9,9 @@ namespace p341 {
 inline MatchConfig neutralMatchConfig() {
     MatchConfig config;
     config.teamSize = 1; // slots 0 and 5 are active
+    config.freezeTicks = 0;
+    config.zoneWinTicks = 0;
+    config.roundLimitTicks = 0;
     return config;
 }
 
