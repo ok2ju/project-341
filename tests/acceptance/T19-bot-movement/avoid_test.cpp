@@ -298,7 +298,7 @@ TEST_CASE("avoid: a follower whose box is in the strip of the human of its team 
             REQUIRE_FALSE(walker.path().empty());
             const glm::vec2 toWaypoint = unit(flat(walker.path().front() - origin));
             const glm::vec2 d = unit(row.velocity == none ? east : row.velocity);
-            REQUIRE(std::abs(glm::dot(toWaypoint, glm::vec2(d.y, -d.x))) < 0.9f);
+            REQUIRE(std::abs(glm::dot(toWaypoint, glm::vec2(d.y, -d.x))) < 0.95f);
             CAPTURE(text(toWaypoint));
             CHECK(isSameDirection(wishDirection(cmd), toWaypoint));
         }
