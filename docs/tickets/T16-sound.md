@@ -46,7 +46,7 @@ Not tested: the `[manual]` checks, `AudioDevice::Default`, the side and the dist
 
 ## Results
 
-Run on the development Mac on 2026-12-28, before the commit of the code.
+Run on the development Mac on 2026-12-28, before the commit of the code. Windows: CI run on pull request #32, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T16-sound` gave `100% tests passed out of 13`: 12 test cases and the build of the program.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 316`, `ctest --preset release` gave `100% tests passed out of 321`. No build printed a compiler warning.
@@ -57,5 +57,5 @@ Run on the development Mac on 2026-12-28, before the commit of the code.
 - Outside the repository, with temporary programs: `Audio` with `AudioDevice::Default` in the sandbox, which has no sound device, gave a good start with no open device and 0 started sounds. With the null device, 40 events in one tick started 32 sounds, the size of the pool, and 40 more after 0.6 s started 32 again. The calls of `Audio` on a miniaudio engine with no device gave a sound on the right a level 5 times higher in the right channel, the mirror of that on the left, half the level at volume 50, and silence at volume 0.
 - After review round 1: decisions 329 and 330. The tests, `format-check`, `lint` and the generator check above ran again after these changes, with the same results. The owner ran the game again. A temporary program stopped the null device: 40 events then started 0 sounds, and 32 after the device started again. The loss of a real device was not tested.
 - After review round 2: decision 329 changed, and `audio` logs one warning when the device stops. The tests, `format-check`, `lint` and the generator check ran again, with the same results. The temporary program showed one warning per stop. The owner ran the game again.
-- Windows not verified: the branch has no CI run yet.
-- Commit: on branch `T16-sound`, after the tests commit 4ae3782.
+- Windows CI: the run of pull request #32 on commit 59b7e0a is green, `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52314814786). It builds the program and runs the tests, with the null device of miniaudio. It does not start the game, so a real sound device and the loss of one are not verified on Windows.
+- Commit: 59b7e0a on branch `T16-sound`, after the tests commit 4ae3782. Merged to `main` as 243982f (#32).
