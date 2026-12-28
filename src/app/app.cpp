@@ -4,6 +4,7 @@
 #include "app/loop.h"
 #include "app/match.h"
 #include "app/options.h"
+#include "audio/audio.h"
 #include "core/log.h"
 #include "core/names.h"
 #include "render/camera.h"
@@ -11,6 +12,7 @@
 #include "render/gl.h"
 #include "render/renderer.h"
 #include "render/screenshot.h"
+#include "sim/view.h"
 #include "ui/debug_overlay.h"
 #include "ui/hud.h"
 
@@ -280,9 +282,16 @@ ViewAngles startView(const Match &match) {
     return {.yaw = human.yaw, .pitch = human.pitch};
 }
 
+// The human hears from where the camera is.
+void moveListener(Audio &audio, const Match &match, ViewAngles view, float alpha) {
+    const Camera camera = viewCamera(match.previous(), match.world().state(), alpha, kHumanSlot,
+                                     view.yaw, view.pitch);
+    audio.setListener(camera.eye, viewForward(camera.yaw, camera.pitch));
+}
+
 // The loop of ADR 7. It ends when the window closes or after `tickLimit` ticks.
-void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
-             Renderer &renderer) {
+void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match, Renderer &renderer,
+             Audio &audio) {
     PlayerInput input;
     input.view = startView(match);
     HudState hud;
@@ -298,6 +307,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         ++ticks;
         tickMs = toMilliseconds(nowNs() - startNs);
         showTick(match.world(), renderer, hud);
+        audio.tick(match.world().events(), match.world().state(), kHumanSlot);
     };
 
     while (!input.quit && (!tickLimit || ticks < *tickLimit)) {
@@ -314,6 +324,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         const int64_t ticksLeft = tickLimit ? *tickLimit - ticks : kMaxTicksPerFrame;
         const int maxTicks = static_cast<int>(std::min<int64_t>(ticksLeft, kMaxTicksPerFrame));
         runFrameTicks(clock, input.actions, input.view, nowNs(), maxTicks, onTick);
+        moveListener(audio, match, input.view, clock.alpha());
 
         drawFrame(window, input, match, renderer, hud, clock.alpha(),
                   toMilliseconds(frameStartNs - previousStartNs), tickMs);
@@ -323,6 +334,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         SDL_DelayPrecise(static_cast<uint64_t>(waitNs));
     }
     logInfo("ticks=" + std::to_string(ticks) + " frames=" + std::to_string(frames));
+    logInfo("audio: started " + std::to_string(audio.started()) + " sounds");
 }
 
 // Runs the ticks of `options` with a human who does nothing, then draws one frame off-screen and
@@ -403,6 +415,17 @@ int runGame(const Options &options) {
         return runScreenshot(options, *options.screenshot, *options.size, match, renderer);
     }
 
+    Audio audio;
+    if (const AudioStart start = audio.init(assetDir, AudioDevice::Default); !start.ok) {
+        return startupFailure(start.message);
+    }
+    if (audio.deviceOpen()) {
+        logInfo("audio: device open");
+    } else {
+        logWarn("audio: no sound device, sound is off");
+    }
+    audio.setMasterVolume(kDefaultMasterVolume); // until T37 adds the setting
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr; // no imgui.ini in the working directory
@@ -411,7 +434,7 @@ int runGame(const Options &options) {
         return startupFailure("Dear ImGui does not start");
     }
 
-    runLoop(window.get(), options.ticks, match, renderer);
+    runLoop(window.get(), options.ticks, match, renderer, audio);
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

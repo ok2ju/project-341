@@ -548,3 +548,25 @@ Decisions 295 to 309 are owner answers: the owner approved 295 to 299 by name an
 311. **The view of a screenshot** (T15; PLAN 11). The idle human holds the angles of its spawn point, as in the window. An empty command would turn it to yaw 0.
 312. **What `ui` uses of `render`** (owner answer, 2026-12-28; T15; ADR 4). The row of `ui` now also allows the camera projection and the team colours. `crosshairGap` calls `projectionMatrix`, because a copy of the formula could differ from the picture (ADR 10 rule 3), and the HUD shows the team colours of T14.
 313. **UTF-8 arguments on Windows** (owner answer, 2026-12-28; T15; ADR 12). `src/app/main.cpp` includes `SDL3/SDL_main.h`, the entry point of SDL (docs/README-main-functions.md of SDL). A plain `main` gets the arguments in the ANSI code page, and a file name of `--screenshot` or `--map` that is not ASCII could stop the program.
+
+## 2026-12-28: T16 sound
+
+Decisions 314 to 326 are owner answers: the owner approved 314 to 317 by name and confirmed the plan that holds 318 to 326.
+
+314. **`Impact` has no sound** (owner answer; T16; ADR 6.7). ADR 6.7 names the explosion, and no weapon has splash yet: `WeaponRow` has no splash column, so no code can choose it. The explosion sound is in `docs/BACKLOG.md`.
+315. **Fire sounds** (owner answer; T16; PLAN 10). There is one for each of the five values of `WeaponKind`, from one function of the generator, varied by pitch, filter and length. Only `Hitscan` has a weapon row today.
+316. **The signals of a round** (owner answer; T16; ADR 6.7). `MatchPhase` plays a round-start signal for `Playing` and a round-end signal for `RoundEnd`. `Freeze` and `MatchEnd` are silent.
+317. **The injected device failure** (owner answer; T16; decision 121). `Audio::init` takes `AudioDevice::Default`, `Null` or `Fail`. `Null` is the null backend of miniaudio. `Fail` acts as a device that does not open.
+318. **The hit sound** (owner answer; T16; PLAN 10). It plays only when the attacker is the view slot and the victim is another slot, like the hit marker of T15. It is one sound for every hit zone.
+319. **Sounds of the view slot** (owner answer; T16; PLAN 10). They are not positional. The listener is the blended eye and the event is at the tick position, so a positional own sound would move to the side while the player strafes.
+320. **The place of the death sound** (owner answer; T16; decision 280). It is the origin of the victim in the state, because `Death` carries no position.
+321. **A sound file that does not load** (owner answer; T16; ADR 12). With an open device it is a failed start, like a missing font. With no device no file is read.
+322. **The master volume** (owner answer; T16; PLAN 10 "Settings"). The gain is `percent / 100`, limited to 0 to 100. `app` sets the default 80. There is no volume flag, and T37 connects the setting.
+323. **Distance** (owner answer; T16; PLAN 10). The volume falls by the inverse distance model of miniaudio between `kSoundMinDistance` 128 and `kSoundMaxDistance` 2048. Both and `kMaxVoices` 32 are `[tune]`, and T17 judges them. Walls do not damp a sound.
+324. **A full voice pool** (owner answer; T16; decision 285). It drops the new sound.
+325. **No sound in a screenshot run** (owner answer; T16; PLAN 11). It opens no sound device.
+326. **Names of T16** (owner answer; T16). `SoundId`, `SoundRow`, `EventSoundRow`, `SoundCue`, `soundTable`, `eventSoundTable`, `fireSound`, `soundCue` and `masterGain` in `audio/sounds.h`. `AudioDevice`, `AudioStart` and `Audio` in `audio/audio.h`. The 14 files in `assets/sounds`.
+327. **Unlock of the T16 tests** (owner answer, 2026-12-28; unlocked by T16, changed in T16). Six test case names in `device_test.cpp`, `fire_test.cpp`, `volume_test.cpp` and `wav_test.cpp` of `tests/acceptance/T16-sound/` had commas, which decision 168 forbids, so the program did not build. The names have no comma now. No assertion changed. The tests commit is 4ae3782.
+328. **The null backend is no device** (T16; decision 317). miniaudio falls back to its null backend, which plays nothing, when a system has no other one. `AudioDevice::Default` treats that as a device that does not open, so the log tells the truth.
+329. **A sound device that stops** (owner answer after the review, 2026-12-28; T16; ADR 10). While the device is stopped, for example unplugged, `Audio::tick` drops every sound and counts none. A stopped device ends no voice, so the sounds would fill the pool and all play at once later. `audio` logs one warning per stop. miniaudio starts the device again in some cases only, so the game can stay silent until its next start. Opening the device again is in `docs/BACKLOG.md`.
+330. **The cause of a silent game** (owner answer after the review, 2026-12-28; T16; ADR 12). When the sound device does not open, `audio` logs the cause that miniaudio gives, such as a device that another program holds.

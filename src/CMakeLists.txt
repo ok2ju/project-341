@@ -52,7 +52,9 @@ p341_add_module(render
     render/world_mesh.cpp render/world_mesh.h)
 target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)
 
-p341_add_module(audio audio/placeholder.cpp audio/placeholder.h)
+p341_add_module(audio
+    audio/audio.cpp audio/audio.h
+    audio/sounds.cpp audio/sounds.h)
 target_link_libraries(p341_audio PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE miniaudio)
 
 p341_add_module(ui
