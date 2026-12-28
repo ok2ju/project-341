@@ -10,7 +10,9 @@
 #include "render/debug_lines.h"
 #include "render/gl.h"
 #include "render/renderer.h"
+#include "render/screenshot.h"
 #include "ui/debug_overlay.h"
+#include "ui/hud.h"
 
 #include <SDL3/SDL.h>
 #include <glm/glm.hpp>
@@ -24,6 +26,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -215,8 +218,45 @@ void drawUi(PlayerInput &input, Match &match, double frameMs, double tickMs) {
     }
 }
 
+// Hands the events of the last tick to the effects and the HUD. Call it once after each tick.
+void showTick(const World &world, Renderer &renderer, HudState &hud) {
+    renderer.tick(world.events(), world.state());
+    tickHud(hud, world.events(), kHumanSlot);
+}
+
+// The world and the HUD over it, as the human sees them. The size is in pixels.
+void drawView(Renderer &renderer, const Match &match, const HudState &hud, ViewAngles view,
+              float alpha, std::span<const DebugLine> lines, int width, int height) {
+    const World &world = match.world();
+    renderer.draw(
+        {
+            .previous = match.previous(),
+            .current = world.state(),
+            .alpha = alpha,
+            .viewSlot = kHumanSlot,
+            .yaw = view.yaw,
+            .pitch = view.pitch,
+            .lines = lines,
+        },
+        width, height);
+    if (width <= 0 || height <= 0) {
+        return; // a minimized window
+    }
+    const HudLayout layout = hudLayout(
+        {
+            .state = world.state(),
+            .config = world.config(),
+            .viewSlot = kHumanSlot,
+            .width = width,
+            .height = height,
+            .horizontalFov = kDefaultHorizontalFov,
+        },
+        hud, renderer.font());
+    drawHud(renderer, layout, width, height);
+}
+
 void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &renderer,
-               float alpha, double frameMs, double tickMs) {
+               const HudState &hud, float alpha, double frameMs, double tickMs) {
     // Dear ImGui gets a frame also with the overlay closed, so that its event queue stays empty.
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -227,30 +267,25 @@ void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &r
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
-    const WorldState &current = match.world().state();
     const std::vector<DebugLine> lines =
-        input.overlayOpen ? playerLines(current) : std::vector<DebugLine>{};
-    renderer.draw(
-        {
-            .previous = match.previous(),
-            .current = current,
-            .alpha = alpha,
-            .viewSlot = kHumanSlot,
-            .yaw = input.view.yaw,
-            .pitch = input.view.pitch,
-            .lines = lines,
-        },
-        width, height);
+        input.overlayOpen ? playerLines(match.world().state()) : std::vector<DebugLine>{};
+    drawView(renderer, match, hud, input.view, alpha, lines, width, height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
+}
+
+// Where the human looks at the start: as the spawn point does.
+ViewAngles startView(const Match &match) {
+    const PlayerState &human = match.world().state().players[kHumanSlot];
+    return {.yaw = human.yaw, .pitch = human.pitch};
 }
 
 // The loop of ADR 7. It ends when the window closes or after `tickLimit` ticks.
 void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
              Renderer &renderer) {
     PlayerInput input;
-    const PlayerState &human = match.world().state().players[kHumanSlot];
-    input.view = {.yaw = human.yaw, .pitch = human.pitch}; // as the spawn point looks
+    input.view = startView(match);
+    HudState hud;
     int64_t ticks = 0;
     int64_t frames = 0;
     double tickMs = 0.0;
@@ -262,7 +297,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         match.tick(cmd);
         ++ticks;
         tickMs = toMilliseconds(nowNs() - startNs);
-        renderer.tick(match.world().events(), match.world().state());
+        showTick(match.world(), renderer, hud);
     };
 
     while (!input.quit && (!tickLimit || ticks < *tickLimit)) {
@@ -280,7 +315,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         const int maxTicks = static_cast<int>(std::min<int64_t>(ticksLeft, kMaxTicksPerFrame));
         runFrameTicks(clock, input.actions, input.view, nowNs(), maxTicks, onTick);
 
-        drawFrame(window, input, match, renderer, clock.alpha(),
+        drawFrame(window, input, match, renderer, hud, clock.alpha(),
                   toMilliseconds(frameStartNs - previousStartNs), tickMs);
         ++frames;
 
@@ -290,7 +325,35 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
     logInfo("ticks=" + std::to_string(ticks) + " frames=" + std::to_string(frames));
 }
 
-// Opens the window and runs the game in it. Returns the exit code.
+// Runs the ticks of `options` with a human who does nothing, then draws one frame off-screen and
+// saves it. It reads no clock, so one seed always gives one picture. Returns the exit code.
+int runScreenshot(const Options &options, const std::string &file, ScreenSize size, Match &match,
+                  Renderer &renderer) {
+    const ViewAngles view = startView(match);
+    UserCmd cmd{};
+    cmd.yaw = view.yaw;
+    cmd.pitch = view.pitch;
+    HudState hud;
+    for (int64_t tick = 0; tick < options.ticks.value_or(0); ++tick) {
+        match.tick(cmd);
+        showTick(match.world(), renderer, hud);
+    }
+    ScreenshotTarget target;
+    if (!target.begin(size.width, size.height)) {
+        logError("OpenGL cannot draw a screenshot of this size");
+        return 1;
+    }
+    drawView(renderer, match, hud, view, 1.0f, {}, size.width, size.height);
+    if (!target.save(file)) {
+        logError("the screenshot cannot be saved: " + file);
+        return 1;
+    }
+    logInfo("screenshot: " + file);
+    return 0;
+}
+
+// Opens the window and runs the game in it. For a screenshot the window stays hidden. Returns the
+// exit code.
 int runGame(const Options &options) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return startupFailure(std::string("SDL does not start: ") + SDL_GetError());
@@ -301,8 +364,9 @@ int runGame(const Options &options) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, kDepthBits);
-    const WindowPtr window(SDL_CreateWindow(kDisplayName, kWindowWidth, kWindowHeight,
-                                            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE),
+    const SDL_WindowFlags windowFlags =
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (options.screenshot ? SDL_WINDOW_HIDDEN : 0);
+    const WindowPtr window(SDL_CreateWindow(kDisplayName, kWindowWidth, kWindowHeight, windowFlags),
                            SDL_DestroyWindow);
     if (!window) {
         return startupFailure(std::string("the window does not open: ") + SDL_GetError());
@@ -334,6 +398,9 @@ int runGame(const Options &options) {
     Renderer renderer;
     if (const RendererStart start = renderer.init(match.world().map(), assetDir); !start.ok) {
         return startupFailure(start.message);
+    }
+    if (options.screenshot && options.size) {
+        return runScreenshot(options, *options.screenshot, *options.size, match, renderer);
     }
 
     IMGUI_CHECKVERSION();

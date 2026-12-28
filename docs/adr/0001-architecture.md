@@ -96,7 +96,7 @@ Each module is a folder under `src/` and one CMake static library.
 | `bots` | Navigation graph, path follower, perception, team plan, decisions, aiming and gunplay. Output is `UserCmd` | core, map, sim | glm |
 | `render` | Everything OpenGL: world, characters, weapon view, effects, 2D quads and text, screenshots | core, map, sim (read only) | glad, glm, stb_truetype, stb_image_write |
 | `audio` | Load sounds and play them, positional or not | core, map, sim (read only) | miniaudio, glm |
-| `ui` | HUD, scoreboards, kill feed, round banner, menus, draft screen, debug panels | core, map, sim (read only), render (2D drawing only) | Dear ImGui, glm |
+| `ui` | HUD, scoreboards, kill feed, round banner, menus, draft screen, debug panels | core, map, sim (read only), render (2D drawing, the camera projection and the team colours) | Dear ImGui, glm |
 | `app` | Window, input, main loop, app states, settings, command line, run modes, spectating | everything | SDL3, Dear ImGui backends |
 
 "Read only" means the module receives `const` references and has no way to change the world.

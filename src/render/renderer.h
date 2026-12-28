@@ -3,6 +3,7 @@
 #include "map/map.h"
 #include "render/camera.h"
 #include "render/debug_lines.h"
+#include "render/draw2d.h"
 #include "render/effects.h"
 #include "render/material.h"
 #include "render/models.h"
@@ -36,7 +37,8 @@ struct FrameView {
     std::span<const DebugLine> lines;
 };
 
-// Draws the level, the players, the weapon in hand, the effects and the debug lines with OpenGL.
+// Draws the level, the players, the weapon in hand, the effects and the debug lines with OpenGL,
+// then the quads and the texts of a DrawList2d over them.
 // The context must be current from the construction to the destruction, and loadGl must have
 // returned true.
 class Renderer {
@@ -48,8 +50,8 @@ class Renderer {
     Renderer &operator=(Renderer &&) = delete;
     ~Renderer();
 
-    // Builds everything that the level needs. `assetDir` (UTF-8) holds the folder `shaders`. Call
-    // it once.
+    // Builds everything that the level needs. `assetDir` (UTF-8) holds the folders `shaders`
+    // and `fonts`. Call it once.
     RendererStart init(const MapData &map, std::string_view assetDir);
 
     // Turns the events of the tick that made `state` into effects. Call it once after each tick,
@@ -59,6 +61,13 @@ class Renderer {
     // Clears the frame and draws into it. The size is the drawable size of the window in pixels.
     // Needs an init that returned ok.
     void draw(const FrameView &view, int width, int height);
+
+    // The font of draw2d. Needs an init that returned ok.
+    const Font &font() const { return textFont; }
+
+    // Draws over the frame: all quads, then all texts, each in the order of the list. The size is
+    // that of the last draw, above 0.
+    void draw2d(const DrawList2d &list, int width, int height);
 
   private:
     using GlId = unsigned int; // an OpenGL object, 0 = none. No OpenGL header is needed here
@@ -86,6 +95,12 @@ class Renderer {
         float size = 0.0f; // of a point, in units. Not used by lines
     };
 
+    struct FlatVertex {
+        glm::vec2 position{0.0f}; // in pixels
+        glm::vec2 uv{0.0f};       // of the font atlas
+        glm::vec4 color{0.0f};
+    };
+
     void drawBatches(bool translucent) const;
     void drawBox(const BoxPart &part, const glm::mat4 &space) const;
     void drawPlayers(const FrameView &view) const;
@@ -93,22 +108,30 @@ class Renderer {
     void drawParticles(glm::vec3 eye, int viewSlot);
     void drawLines(std::span<const DebugLine> lines) const;
     static void setLineAttributes();
+    void addFlatQuad(const Rect &place, const Rect &uv, glm::vec4 color);
+    void addText(const Text2d &text);
 
     GlId worldProgram = 0;
     GlId lineProgram = 0;
+    GlId flatProgram = 0;
     WorldUniforms worldUniforms;
     LineUniforms lineUniforms;
+    int viewSizeUniform = -1; // of flatProgram
 
     Geometry level;
     Geometry box;       // from (0, 0, 0) to (1, 1, 1)
     Geometry line;      // filled in each frame that has lines
     Geometry particles; // room for the full pool, filled in each frame that has particles
+    Geometry flat;      // filled in each call of draw2d
     std::vector<WorldBatch> batches;
     std::array<GlId, kMaterialCount> materialTextures{};
     GlId whiteTexture = 0;
+    GlId atlasTexture = 0;
+    Font textFont;
 
     Effects effects;
     std::vector<LineVertex> particleVertices; // of one frame, with room for the full pool
+    std::vector<FlatVertex> flatVertices;     // of one call of draw2d. It keeps its memory
 };
 
 } // namespace p341

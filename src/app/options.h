@@ -12,7 +12,14 @@ inline constexpr int kDefaultTeamSize = 5;
 inline constexpr int kDefaultDifficulty = 3;
 inline constexpr int kDefaultRoundsToWin = 7;
 
+inline constexpr int kMaxScreenshotSide = 8192; // pixels
+
 enum class Quality : uint8_t { Low, High };
+
+struct ScreenSize {
+    int width = 0;
+    int height = 0;
+};
 
 // The command line of PLAN 11.
 struct Options {
@@ -25,6 +32,9 @@ struct Options {
     std::optional<uint64_t> seed;   // empty: from the clock when the match starts
     std::optional<int64_t> ticks;   // empty: no limit
     std::optional<Quality> quality; // empty: the setting decides
+    // The PNG file for one frame of this size. Both are set or both are empty.
+    std::optional<std::string> screenshot;
+    std::optional<ScreenSize> size;
 };
 
 struct ParseResult {

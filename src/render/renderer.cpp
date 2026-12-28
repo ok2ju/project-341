@@ -2,6 +2,7 @@
 
 #include "core/log.h"
 #include "render/camera.h"
+#include "render/file.h"
 #include "render/gl.h"
 
 #include <glad/gl.h>
@@ -10,9 +11,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -54,16 +52,6 @@ float pointSize(ParticleKind kind) {
     return 0.0f; // a line
 }
 
-std::optional<std::string> readTextFile(const std::string &path) {
-    // A narrow path would be read in the ANSI code page on Windows, so it goes through char8_t.
-    std::ifstream file(std::filesystem::path(std::u8string(path.begin(), path.end())),
-                       std::ios::binary);
-    if (!file.is_open()) {
-        return std::nullopt;
-    }
-    return std::string(std::istreambuf_iterator<char>(file), {});
-}
-
 std::string shaderLog(GLuint shader) {
     GLint length = 0;
     glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &length);
@@ -86,7 +74,7 @@ std::string programLog(GLuint program) {
 
 // Compiles the file into a new shader of `program`. Returns the error, or an empty text.
 std::string attachShader(GLuint program, GLenum stage, const std::string &path) {
-    const std::optional<std::string> source = readTextFile(path);
+    const std::optional<std::string> source = readFile(path);
     if (!source) {
         return "the shader file does not open: " + path;
     }
@@ -191,20 +179,41 @@ GLuint createTexture(int size, std::span<const uint8_t> pixels) {
     return texture;
 }
 
+// The font atlas, one channel, with all its mipmaps.
+GLuint createAtlasTexture(const Font &font) {
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kFontAtlasSize, kFontAtlasSize, 0, GL_RED,
+                 GL_UNSIGNED_BYTE, font.atlas().data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return texture;
+}
+
 } // namespace
 
 Renderer::~Renderer() {
     glDeleteProgram(worldProgram);
     glDeleteProgram(lineProgram);
-    for (const Geometry &geometry : {level, box, line, particles}) {
+    glDeleteProgram(flatProgram);
+    for (const Geometry &geometry : {level, box, line, particles, flat}) {
         glDeleteVertexArrays(1, &geometry.vertexArray);
         glDeleteBuffers(1, &geometry.buffer);
     }
     glDeleteTextures(kMaterialCount, materialTextures.data());
     glDeleteTextures(1, &whiteTexture);
+    glDeleteTextures(1, &atlasTexture);
 }
 
 RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
+    if (FontStart start = textFont.load(std::string(assetDir) + "/" + std::string(kFontFile));
+        !start.ok) {
+        return {.ok = false, .message = std::move(start.message)};
+    }
     const std::string shaderDir = std::string(assetDir) + "/shaders/";
     worldProgram = glCreateProgram();
     if (std::string error = buildProgram(worldProgram, shaderDir + "world"); !error.empty()) {
@@ -212,6 +221,10 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     }
     lineProgram = glCreateProgram();
     if (std::string error = buildProgram(lineProgram, shaderDir + "line"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
+    flatProgram = glCreateProgram();
+    if (std::string error = buildProgram(flatProgram, shaderDir + "quad"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
     worldUniforms = {
@@ -223,7 +236,10 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
         .viewProjection = glGetUniformLocation(lineProgram, "viewProjection"),
         .pixelsPerUnit = glGetUniformLocation(lineProgram, "pixelsPerUnit"),
     };
+    viewSizeUniform = glGetUniformLocation(flatProgram, "viewSize");
 
+    glUseProgram(flatProgram);
+    glUniform1i(glGetUniformLocation(flatProgram, "atlas"), 0);
     glUseProgram(worldProgram);
     glUniform1i(glGetUniformLocation(worldProgram, "colorTexture"), 0);
     setVec3(worldProgram, "sunDirection", glm::normalize(kSunDirection));
@@ -246,6 +262,10 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
                  static_cast<GLsizeiptr>(kMaxParticleVertices * sizeof(LineVertex)), nullptr,
                  GL_STREAM_DRAW);
     particleVertices.reserve(kMaxParticleVertices);
+    createGeometry(flat.vertexArray, flat.buffer);
+    setAttribute(0, 2, sizeof(FlatVertex), offsetof(FlatVertex, position));
+    setAttribute(1, 2, sizeof(FlatVertex), offsetof(FlatVertex, uv));
+    setAttribute(2, 4, sizeof(FlatVertex), offsetof(FlatVertex, color));
 
     for (int index = 0; index < kMaterialCount; ++index) {
         materialTextures[static_cast<std::size_t>(index)] =
@@ -253,6 +273,7 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     }
     constexpr std::array<uint8_t, 4> kWhite{255, 255, 255, 255};
     whiteTexture = createTexture(1, kWhite);
+    atlasTexture = createAtlasTexture(textFont);
     return {.ok = true, .message = {}};
 }
 
@@ -417,6 +438,65 @@ void Renderer::drawLines(std::span<const DebugLine> lines) const {
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(LineVertex)),
                  vertices.data(), GL_STREAM_DRAW);
     glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(vertices.size()));
+}
+
+void Renderer::draw2d(const DrawList2d &list, int width, int height) {
+    flatVertices.clear();
+    const glm::vec2 solid = Font::solidUv();
+    for (const Quad2d &quad : list.quads) {
+        addFlatQuad(quad.rect, {.x = solid.x, .y = solid.y}, quad.color);
+    }
+    for (const Text2d &text : list.texts) {
+        addText(text);
+    }
+    if (flatVertices.empty()) {
+        return;
+    }
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(flatProgram);
+    glUniform2f(viewSizeUniform, static_cast<float>(width), static_cast<float>(height));
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, atlasTexture);
+    glBindVertexArray(flat.vertexArray);
+    glBindBuffer(GL_ARRAY_BUFFER, flat.buffer);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(flatVertices.size() * sizeof(FlatVertex)),
+                 flatVertices.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(flatVertices.size()));
+    glDisable(GL_BLEND);
+}
+
+// Appends the two triangles of a quad.
+void Renderer::addFlatQuad(const Rect &place, const Rect &uv, glm::vec4 color) {
+    constexpr glm::vec2 kCorners[] = {
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+    };
+    for (const glm::vec2 corner : kCorners) {
+        flatVertices.push_back({
+            .position = glm::vec2(place.x, place.y) + (corner * glm::vec2(place.w, place.h)),
+            .uv = glm::vec2(uv.x, uv.y) + (corner * glm::vec2(uv.w, uv.h)),
+            .color = color,
+        });
+    }
+}
+
+void Renderer::addText(const Text2d &text) {
+    glm::vec2 pen = text.pos;
+    for (const char character : text.text) {
+        const Glyph &glyph = textFont.glyph(character);
+        addFlatQuad(
+            {
+                .x = pen.x + (glyph.place.x * text.size),
+                .y = pen.y + (glyph.place.y * text.size),
+                .w = glyph.place.w * text.size,
+                .h = glyph.place.h * text.size,
+            },
+            glyph.uv, text.color);
+        pen.x += glyph.advance * text.size;
+    }
 }
 
 } // namespace p341

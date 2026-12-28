@@ -49,6 +49,23 @@ bool readNumber(std::string_view text, T min, T max, Target &target) {
     return value.has_value();
 }
 
+// A value that starts with "--" is the next flag: the name was forgotten.
+bool isName(std::string_view value) { return !value.empty() && !value.starts_with("--"); }
+
+// Reads "<width>x<height>".
+std::optional<ScreenSize> parseSize(std::string_view text) {
+    const std::size_t split = text.find('x');
+    if (split == std::string_view::npos) {
+        return std::nullopt;
+    }
+    const std::optional<int> width = parseNumber(text.substr(0, split), 1, kMaxScreenshotSide);
+    const std::optional<int> height = parseNumber(text.substr(split + 1), 1, kMaxScreenshotSide);
+    if (!width || !height) {
+        return std::nullopt;
+    }
+    return ScreenSize{.width = *width, .height = *height};
+}
+
 struct Flag {
     std::string_view name;
     std::string_view expected; // completes the error message "<name> needs ..."
@@ -62,8 +79,7 @@ constexpr Flag kFlags[] = {
         .read =
             [](std::string_view value, Parsed &parsed) {
                 parsed.options.map = value;
-                // A value that starts with "--" is the next flag: the map name was forgotten.
-                return !value.empty() && !value.starts_with("--");
+                return isName(value);
             },
     },
     {
@@ -143,6 +159,24 @@ constexpr Flag kFlags[] = {
                 return value == "low" || value == "high";
             },
     },
+    {
+        .name = "--screenshot",
+        .expected = "a file name",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                parsed.options.screenshot = value;
+                return isName(value);
+            },
+    },
+    {
+        .name = "--size",
+        .expected = "a width and a height from 1 to 8192, as in 1920x1080",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                parsed.options.size = parseSize(value);
+                return parsed.options.size.has_value();
+            },
+    },
 };
 
 ParseResult parseError(std::string message) {
@@ -167,6 +201,11 @@ ParseResult parseArgs(std::span<const std::string_view> args) {
         if (!flag->read(value, parsed)) {
             return parseError(needs + ", not \"" + std::string(value) + "\"");
         }
+    }
+
+    if (parsed.options.screenshot.has_value() != parsed.options.size.has_value()) {
+        return parseError(parsed.options.size ? "--size needs the flag --screenshot"
+                                              : "--screenshot needs the flag --size");
     }
 
     Options options = std::move(parsed.options);

@@ -524,3 +524,27 @@ Decisions 280 to 293 are owner answers: the owner approved 280 to 284 by name, c
 292. **Names of T14** (owner answer; T14). `Particle`, `ParticlePool`, `Effects`, `tickEffects`, `teamColor`, `BoxPart`, `PlayerModels`, `legSwing`, `playerModels`, `WeaponView`, `weaponView` and their constants, in `render/effects.h` and `render/models.h`.
 293. **One function for the view with recoil** (owner answer, 2026-12-28; T14, T13; ADR 10 rule 3). `recoiledView` in `sim/view.h` adds `recoilOffset` to the view angles and limits the pitch. The shot and the camera both call it. `ViewAngles` and `kMaxPitch` moved there from `app/input.h`. The behaviour of the shot does not change. The plan of T14 had said that `src/sim` does not change.
 294. **The own hit flash and death burst** (owner answer, 2026-12-28; T14; PLAN 10). `render` does not draw the hit flash and the death burst of the view slot: they are around the eye and would cover the screen. Every other view shows them. From T24 on the view slot moves to a living teammate, so the burst of the dead human is drawn then.
+
+## 2026-12-28: T15 HUD
+
+Decisions 295 to 309 are owner answers: the owner approved 295 to 299 by name and confirmed the plan that holds 300 to 309. Decisions 310 and 311 are Claude's choices. The owner approved 312 and 313 after the review.
+
+295. **The font** (owner answer; T15; PLAN 10). JetBrains Mono Bold, release v2.304, SIL Open Font License 1.1, from https://github.com/JetBrains/JetBrainsMono. The files are `assets/fonts/JetBrainsMono-Bold.ttf` and its licence `assets/fonts/OFL.txt`. Its digits have one width, so a timer does not shake.
+296. **The HUD items of T15** (owner answer; T15; PLAN 10). Crosshair, hit marker, health, magazine and reserve, round timer, round score, living players per team, zone state with both counters, and kill feed. Shield and cooldown icons wait for T29. Teammate markers, the team health list and the Tab scoreboard wait for T24. The speed meter stays in Dear ImGui.
+297. **The angle of the crosshair gap** (owner answer; T15; PLAN 8). `crosshairGap` uses the horizontal angle that the window shape gives. The projection keeps the vertical angle, so at 3440 x 1440 that angle is wider than 100 degrees. The gap is then the radius of the spread disc on the screen at every size.
+298. **The place of the HUD** (owner answer; T15; PLAN 10). It has a design space of 1920 x 1080, scaled by the smaller of `width / 1920` and `height / 1080` and centred. At 3440 x 1440 the corner items are inside the middle 2560 pixels.
+299. **`--screenshot`** (owner answer; T15; PLAN 11). It runs the ticks of `--ticks` first, by default none, with a human who does nothing. It stages no state. `--screenshot` and `--size` need each other. A side is 1 to 8192 pixels.
+300. **The committed screenshots** (owner answer; T15; decision 28). They show tick 11800 of seed 1, the first round-end banner. They show no kill feed, hit marker or scoreboard, because idle players never die.
+301. **The round timer** (owner answer; T15; PLAN 10). It counts down: the freeze time, then the time to the round limit. With no round limit it counts up. In `solo` the HUD shows no timer, score, living players and zone.
+302. **An infinite reserve** (owner answer; T15; PLAN 10). The HUD shows the magazine alone.
+303. **The zone in the HUD** (owner answer; T15; PLAN 10). It shows `LOCKED m:ss`, `OPEN`, `TEAM A` or `TEAM B`, and each counter as a whole percent of `zoneWinTicks`.
+304. **The names of the teams** (owner answer; T15; PLAN 10). Every text says `TEAM A` and `TEAM B`, in the team colours of T14.
+305. **The match-end scoreboard** (owner answer; T15; decision 144). Its rows are in slot order, team A above team B. In `MatchEnd` the HUD shows the scoreboard only.
+306. **Times of the kill feed and the hit marker** (owner answer; T15; PLAN 10). `kMaxKillFeedRows`, `kKillFeedTicks` and `kHitMarkerTicks` are `[tune]`, and T17 judges them. A head hit has its own marker colour.
+307. **A dead view slot** (owner answer; T15; PLAN 10). It shows health 0, no crosshair and no ammunition. T24 moves the view slot to a living teammate.
+308. **Text is ASCII** (owner answer; T15). One atlas at one size serves every text size.
+309. **Names of T15** (owner answer; T15). `Rect`, `Quad2d`, `Text2d`, `DrawList2d`, `Font`, `FontStart`, `textRect` and `kFontFile` in `render/draw2d.h`. `HudElement`, `HudState`, `HudView`, `HudItems`, `HudLayout` and their functions in `ui/hud.h`. `ScreenSize` and `kMaxScreenshotSide` in `app/options.h`.
+310. **Icons for the health and the living players** (T15; PLAN 10). A cross and a figure of two quads each stand left of the number, so the numbers do not look alike. A kill feed line has the colour of the killer's team.
+311. **The view of a screenshot** (T15; PLAN 11). The idle human holds the angles of its spawn point, as in the window. An empty command would turn it to yaw 0.
+312. **What `ui` uses of `render`** (owner answer, 2026-12-28; T15; ADR 4). The row of `ui` now also allows the camera projection and the team colours. `crosshairGap` calls `projectionMatrix`, because a copy of the formula could differ from the picture (ADR 10 rule 3), and the HUD shows the team colours of T14.
+313. **UTF-8 arguments on Windows** (owner answer, 2026-12-28; T15; ADR 12). `src/app/main.cpp` includes `SDL3/SDL_main.h`, the entry point of SDL (docs/README-main-functions.md of SDL). A plain `main` gets the arguments in the ANSI code page, and a file name of `--screenshot` or `--map` that is not ASCII could stop the program.

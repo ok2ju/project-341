@@ -41,18 +41,23 @@ target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 p341_add_module(render
     render/camera.cpp render/camera.h
     render/debug_lines.cpp render/debug_lines.h
+    render/draw2d.cpp render/draw2d.h
     render/effects.cpp render/effects.h
+    render/file.cpp render/file.h
     render/gl.cpp render/gl.h
     render/material.cpp render/material.h
     render/models.cpp render/models.h
     render/renderer.cpp render/renderer.h
+    render/screenshot.cpp render/screenshot.h
     render/world_mesh.cpp render/world_mesh.h)
 target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)
 
 p341_add_module(audio audio/placeholder.cpp audio/placeholder.h)
 target_link_libraries(p341_audio PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE miniaudio)
 
-p341_add_module(ui ui/debug_overlay.cpp ui/debug_overlay.h)
+p341_add_module(ui
+    ui/debug_overlay.cpp ui/debug_overlay.h
+    ui/hud.cpp ui/hud.h)
 target_link_libraries(p341_ui
     PUBLIC p341_core p341_map p341_sim p341_render glm::glm
     PRIVATE imgui)
@@ -68,7 +73,8 @@ target_link_libraries(p341_app
     PRIVATE SDL3::SDL3-static imgui_backends)
 
 add_executable(${P341_EXECUTABLE_NAME} app/main.cpp)
-target_link_libraries(${P341_EXECUTABLE_NAME} PRIVATE p341_app)
+# main.cpp needs the SDL headers. p341_app links the library.
+target_link_libraries(${P341_EXECUTABLE_NAME} PRIVATE p341_app SDL3::Headers)
 set_target_properties(${P341_EXECUTABLE_NAME}
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 p341_project_target(${P341_EXECUTABLE_NAME})
