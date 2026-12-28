@@ -61,7 +61,7 @@ Not tested: the `[manual]` checks, and the drawing with OpenGL (`drawHud`, `Rend
 
 ## Results
 
-Run on the development Mac on 2026-12-28, before the commit of the code. Windows not verified: the code is not pushed, so the workflow has not run on it.
+Run on the development Mac on 2026-12-28, before the commit of the code. Windows: CI run on pull request #30, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T15-hud` gave `100% tests passed out of 23`: 22 test cases and the build of the program. With only the interface declared, 21 of the 22 cases failed, as the table expects. The other one is a guard.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 303`, `ctest --preset release` gave `100% tests passed out of 308`. No build printed a compiler warning.
@@ -77,4 +77,5 @@ Run on the development Mac on 2026-12-28, before the commit of the code. Windows
 - The kill feed, the hit marker and the scoreboard were seen in those temporary frames only, not in the game. T17 judges them.
 - After review round 1: decisions 312 and 313, and the command of the screenshot check. All checks above ran again after these changes, the `[manual]` ones by the owner. The four screenshots are the same files, byte for byte, as before the change. The UTF-8 arguments did not run on Windows.
 - Open from the review: a font file that is cut off after its header is not refused. The font is part of the build, so only a damaged copy can cause this.
-- Commit: `feat: add the HUD and screenshots (T15)` on branch `T15-hud`, after the tests commit 1ab97e6.
+- Windows CI: the run of pull request #30 on commit 6b5cc2b is green, `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52302624935). It builds the program and runs the tests. It does not start the game, so the drawing and the UTF-8 arguments are not verified on Windows.
+- Commit: 6b5cc2b on branch `T15-hud`, after the tests commit 1ab97e6. Merged to `main` as 24fa04d (#30).
