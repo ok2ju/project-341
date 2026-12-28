@@ -55,7 +55,7 @@ Not tested: the `[manual]` check, and the drawing with OpenGL.
 
 ## Results
 
-Run on the development Mac on 2026-12-28, before the commit of the code. Windows not verified: the code is not pushed, so the workflow has not run on it.
+Run on the development Mac on 2026-12-28, before the commit of the code. Windows: CI run on pull request #28, see below.
 
 - The `[manual]` check: the owner ran `build/debug/project341 --ticks 1250` on the final code of `src/` and `assets/`, because the sandbox of Claude has no display. Exit code 0, no line contains `GL error`, and the log ends with `ticks=1250 frames=2422`.
 - A play run with shots, `build/debug/project341`, because a `--ticks` run fires none and only a debug build logs `GL error`. The owner was asked to shoot a wall and an idle enemy at contact range and to kill the enemy, and reported a pass. The log has no `GL error` line and ends with `ticks=4014 frames=7943`.
@@ -66,4 +66,5 @@ Run on the development Mac on 2026-12-28, before the commit of the code. Windows
 - `format-check` and the `lint` build: exit 0.
 - `git diff 1f7a98a -- tests/acceptance/T14-combat-visuals/` printed nothing. No locked test changed.
 - Tests outside the locked folders, written after the review rounds 1 to 3: `tests/effects_test.cpp` checks the motion of particles, the direction of sparks, the tracer of a short and of a vertical shot, where and how large a point is drawn, a hit at contact range, a hit on the view player, a hit on a running player, and the legs in `MatchEnd`. 13 rules were broken one at a time in a temporary copy, and at least one case failed each time.
+- Windows CI: the owner reported on 2026-12-28 that the Windows run of pull request #28 is green (https://github.com/ok2ju/project-341/pull/28). Its last commit is 1a38d2c. Claude did not read the run, because `gh` failed in its sandbox.
 - Commit: `feat: add combat visuals (T14)` on branch `T14-combat-visuals`, after the tests commit 1f7a98a.
