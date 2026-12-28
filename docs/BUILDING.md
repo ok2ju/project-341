@@ -126,6 +126,17 @@ python3 tools/gen_arena01.py <folder>    # writes them to another folder, to com
 
 The script checks its tables first and ends with an `AssertionError` when a rule does not hold. `assets/maps/boost01.map` and the shared fixture maps in `tests/support/maps/` have no script and are edited as they are. All maps are TrenchBroom maps in the Valve 220 format.
 
+## Sounds
+
+The WAV files in `assets/sounds` are the output of a script and are committed. Do not edit them by hand: change the script, then run it. It needs only the standard library of Python 3 (last run with 3.14.8).
+
+```
+python3 tools/gen_sounds.py             # writes the 14 files to assets/sounds
+python3 tools/gen_sounds.py <folder>    # writes them to another folder, to compare
+```
+
+A run in the window logs `audio: device open`, or `audio: no sound device, sound is off` on a machine with no sound device, where the game runs in silence. The line `audio: the sound device does not open: <cause>` before it gives the cause. A device that stops during the game logs `audio: the sound device stopped, sound is off`. At the end it logs `audio: started <n> sounds`. With an open device, a sound file that is missing or broken stops the start. A screenshot run opens no sound device.
+
 ## Format, lint and timing (macOS only)
 
 ```
