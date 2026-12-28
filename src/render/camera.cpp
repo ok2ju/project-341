@@ -28,7 +28,8 @@ Camera viewCamera(const WorldState &previous, const WorldState &current, float a
     const PlayerState &to = current.players[static_cast<std::size_t>(viewSlot)];
     const glm::vec3 fromEye = from.origin + glm::vec3(0.0f, 0.0f, eyeHeight(from.crouched));
     const glm::vec3 toEye = to.origin + glm::vec3(0.0f, 0.0f, eyeHeight(to.crouched));
-    return {.eye = blendPosition(fromEye, toEye, alpha), .yaw = yaw, .pitch = pitch};
+    const ViewAngles view = recoiledView({.yaw = yaw, .pitch = pitch}, to.recoilOffset);
+    return {.eye = blendPosition(fromEye, toEye, alpha), .yaw = view.yaw, .pitch = view.pitch};
 }
 
 PlayerBoxes playerBoxes(const WorldState &previous, const WorldState &current, float alpha,

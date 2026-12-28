@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sim/user_cmd.h"
+#include "sim/view.h"
 
 #include <cstdint>
 #include <optional>
@@ -34,14 +35,8 @@ enum class MouseButton : uint8_t { Left, Right };
 std::optional<Action> actionForKey(std::string_view scancodeName);
 std::optional<Action> actionForMouseButton(MouseButton button);
 
-struct ViewAngles { // degrees
-    float yaw;
-    float pitch;
-};
-
 inline constexpr float kMouseDegreesPerCount = 0.022f;
 inline constexpr float kDefaultSensitivity = 3.0f;
-inline constexpr float kMaxPitch = 89.0f;
 
 // Turns the view by one relative mouse motion. Positive `xrel` is right and lowers yaw. Positive
 // `yrel` is toward the user and lowers pitch. Yaw is not wrapped.

@@ -262,6 +262,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         match.tick(cmd);
         ++ticks;
         tickMs = toMilliseconds(nowNs() - startNs);
+        renderer.tick(match.world().events(), match.world().state());
     };
 
     while (!input.quit && (!tickLimit || ticks < *tickLimit)) {

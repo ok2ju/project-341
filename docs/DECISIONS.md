@@ -504,3 +504,23 @@ Decisions 266 to 279 are owner answers: the owner approved the choices of the pl
 277. **The smoke test of milestone 3** (owner answer; T13; PLAN 11). It is not in the suite `slow`: it has at most 11,625 ticks.
 278. **Test helpers of T06, T07, T10 and T12 in T13** (owner answer; T13; decision 264). The T13 tests include the locked helper headers of the four folders.
 279. **Unlock of the T12 tests** (owner answer, 2026-12-27; T12, unlocked by T13). The spread of PLAN 8 moves the hit of a shot away from the aimed point, and three test cases allowed 0.1 units. `shots.h`, `fire_test.cpp` and `target_test.cpp` now allow 0.1 units plus `currentSpread` times the distance from the eye, for the point of a hit only. In `memory_test.cpp` the duel now stands 256 units apart: over 1024 units the spread and the recoil decide who wins, so the result depended on the seed. No asserted value changed. Commit bb5f540.
+
+## 2026-12-27: T14 combat visuals
+
+Decisions 280 to 293 are owner answers: the owner approved 280 to 284 by name, confirmed the plan that holds 285 to 292, and approved 293 and 294 after the review.
+
+280. **The death burst** (owner answer; T14; ADR 6.7). It starts from the `Death` event and takes its place from the state: the origin of the victim. `sim` does not change. ADR 6.7 names `render` as a consumer of `Death`.
+281. **No muzzle flash** (owner answer; T14; ADR 6.7). The ticket and PLAN 10 do not name one, so it is in `docs/BACKLOG.md`.
+282. **The hit flash** (owner answer; T14; PLAN 10). It is one bright particle at the hit point of the `Damage` event, so it shows the hit zone. The model of the victim keeps its colour.
+283. **The camera with recoil** (owner answer; T14, T08; PLAN 8, ADR 7). `viewCamera` adds `recoilOffset` of the current state for the view slot and clamps the pitch to ±89, like the shot. The T08 rule "`yaw` and `pitch` are the arguments, unchanged" no longer holds. No T08 test changed.
+284. **Effects run on ticks** (owner answer; T14; ADR 7). `Renderer::tick` gets the events and the state once per tick, and a particle lives a number of ticks. Effects stop when the ticks stop.
+285. **A full pool** (owner answer; T14; PLAN 10). It drops the new particle, like `EventList`.
+286. **The player model** (owner answer; T14; PLAN 10). It has four parts in the team colour: head, torso and two legs. The head part is the head box and does not turn. The torso and the legs turn with the yaw of the current state, with no blending.
+287. **The heights of the model** (owner answer; T14; PLAN 5). The leg split is the border between the legs and the torso, and the head box is the top. So a crouched model has legs 6 units high.
+288. **Leg and torso motion** (owner answer; T14; decision 132). The legs swing in opposite directions on a cycle of `state.tick`, scaled by the horizontal speed, and stand still in the air. The torso twists against the legs. Each slot starts the cycle at its own offset.
+289. **The start of a tracer** (owner answer; T14; PLAN 10). It is up to `kTracerStartOffset` from the eye, toward the weapon, so the shooter sees its own tracer.
+290. **The weapon view** (owner answer; T14; decision 27). It is the same neutral grey boxes for every player and does not move.
+291. **The direction of sparks** (owner answer; T14; ADR 6.7). They fly back toward the shooter, because `Impact` carries no surface normal.
+292. **Names of T14** (owner answer; T14). `Particle`, `ParticlePool`, `Effects`, `tickEffects`, `teamColor`, `BoxPart`, `PlayerModels`, `legSwing`, `playerModels`, `WeaponView`, `weaponView` and their constants, in `render/effects.h` and `render/models.h`.
+293. **One function for the view with recoil** (owner answer, 2026-12-28; T14, T13; ADR 10 rule 3). `recoiledView` in `sim/view.h` adds `recoilOffset` to the view angles and limits the pitch. The shot and the camera both call it. `ViewAngles` and `kMaxPitch` moved there from `app/input.h`. The behaviour of the shot does not change. The plan of T14 had said that `src/sim` does not change.
+294. **The own hit flash and death burst** (owner answer, 2026-12-28; T14; PLAN 10). `render` does not draw the hit flash and the death burst of the view slot: they are around the eye and would cover the screen. Every other view shows them. From T24 on the view slot moves to a living teammate, so the burst of the dead human is drawn then.

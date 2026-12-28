@@ -28,15 +28,31 @@ constexpr glm::vec3 kGroundColor{0.26f, 0.25f, 0.24f};
 
 constexpr glm::vec4 kNoTint{1.0f};
 constexpr glm::vec4 kZoneTint{1.0f, 1.0f, 1.0f, 0.35f};
-constexpr glm::vec4 kPlayerTint{0.80f, 0.32f, 0.72f, 1.0f}; // until T14 draws the team colours
 
 constexpr GLsizei kVerticesPerBox = 36;
 constexpr GLsizei kVerticesPerLine = 2;
 
-struct LineVertex {
-    glm::vec3 position;
-    glm::vec3 color;
-};
+// A tracer takes two vertices and every other particle one.
+constexpr std::size_t kMaxParticleVertices = std::size_t{kMaxParticles} * kVerticesPerLine;
+
+// The widths of the particles that are drawn as points, in units [tune].
+constexpr float kSparkSize = 1.0f;
+constexpr float kHitFlashSize = 9.0f;
+constexpr float kDeathBurstSize = 3.0f;
+
+float pointSize(ParticleKind kind) {
+    switch (kind) {
+    case ParticleKind::Spark:
+        return kSparkSize;
+    case ParticleKind::HitFlash:
+        return kHitFlashSize;
+    case ParticleKind::DeathBurst:
+        return kDeathBurstSize;
+    case ParticleKind::Tracer:
+        break;
+    }
+    return 0.0f; // a line
+}
 
 std::optional<std::string> readTextFile(const std::string &path) {
     // A narrow path would be read in the ANSI code page on Windows, so it goes through char8_t.
@@ -180,7 +196,7 @@ GLuint createTexture(int size, std::span<const uint8_t> pixels) {
 Renderer::~Renderer() {
     glDeleteProgram(worldProgram);
     glDeleteProgram(lineProgram);
-    for (const Geometry &geometry : {level, playerBox, line}) {
+    for (const Geometry &geometry : {level, box, line, particles}) {
         glDeleteVertexArrays(1, &geometry.vertexArray);
         glDeleteBuffers(1, &geometry.buffer);
     }
@@ -200,11 +216,13 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     }
     worldUniforms = {
         .viewProjection = glGetUniformLocation(worldProgram, "viewProjection"),
-        .offset = glGetUniformLocation(worldProgram, "offset"),
-        .scale = glGetUniformLocation(worldProgram, "scale"),
+        .model = glGetUniformLocation(worldProgram, "model"),
         .tint = glGetUniformLocation(worldProgram, "tint"),
     };
-    lineViewProjection = glGetUniformLocation(lineProgram, "viewProjection");
+    lineUniforms = {
+        .viewProjection = glGetUniformLocation(lineProgram, "viewProjection"),
+        .pixelsPerUnit = glGetUniformLocation(lineProgram, "pixelsPerUnit"),
+    };
 
     glUseProgram(worldProgram);
     glUniform1i(glGetUniformLocation(worldProgram, "colorTexture"), 0);
@@ -218,11 +236,16 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     batches = std::move(mesh.batches);
     logInfo("world mesh: batches=" + std::to_string(batches.size()) +
             " triangles=" + std::to_string(mesh.vertices.size() / 3));
-    fillWorldGeometry(playerBox.vertexArray, playerBox.buffer, unitBox());
+    fillWorldGeometry(box.vertexArray, box.buffer, unitBox());
 
     createGeometry(line.vertexArray, line.buffer);
-    setAttribute(0, 3, sizeof(LineVertex), offsetof(LineVertex, position));
-    setAttribute(1, 3, sizeof(LineVertex), offsetof(LineVertex, color));
+    setLineAttributes();
+    createGeometry(particles.vertexArray, particles.buffer);
+    setLineAttributes();
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(kMaxParticleVertices * sizeof(LineVertex)), nullptr,
+                 GL_STREAM_DRAW);
+    particleVertices.reserve(kMaxParticleVertices);
 
     for (int index = 0; index < kMaterialCount; ++index) {
         materialTextures[static_cast<std::size_t>(index)] =
@@ -233,6 +256,17 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     return {.ok = true, .message = {}};
 }
 
+// Of the bound vertex array and buffer.
+void Renderer::setLineAttributes() {
+    setAttribute(0, 3, sizeof(LineVertex), offsetof(LineVertex, position));
+    setAttribute(1, 3, sizeof(LineVertex), offsetof(LineVertex, color));
+    setAttribute(2, 1, sizeof(LineVertex), offsetof(LineVertex, size));
+}
+
+void Renderer::tick(std::span<const GameEvent> events, const WorldState &state) {
+    tickEffects(effects, events, state);
+}
+
 void Renderer::draw(const FrameView &view, int width, int height) {
     clearFrame(width, height);
     if (width <= 0 || height <= 0) {
@@ -240,8 +274,8 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     }
     const Camera camera =
         viewCamera(view.previous, view.current, view.alpha, view.viewSlot, view.yaw, view.pitch);
-    const glm::mat4 viewProjection =
-        projectionMatrix(kDefaultHorizontalFov, width, height) * viewMatrix(camera);
+    const glm::mat4 projection = projectionMatrix(kDefaultHorizontalFov, width, height);
+    const glm::mat4 viewProjection = projection * viewMatrix(camera);
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -251,6 +285,14 @@ void Renderer::draw(const FrameView &view, int width, int height) {
 
     drawBatches(false);
     drawPlayers(view);
+
+    // Before the zone, which tints what is behind it.
+    glUseProgram(lineProgram);
+    glUniformMatrix4fv(lineUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
+    const float halfHeight = static_cast<float>(height) * 0.5f;
+    glUniform1f(lineUniforms.pixelsPerUnit, projection[1][1] * halfHeight);
+    drawParticles(camera.eye, view.viewSlot);
+    glUseProgram(worldProgram);
 
     // The zone hides nothing: the cover inside it stays visible, and so do its far sides.
     glDisable(GL_CULL_FACE);
@@ -266,16 +308,21 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 
+    // The weapon is in front of everything: a near wall must not cut into it.
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_CULL_FACE);
+    drawWeapon(view, camera);
+
     // The lines show through walls.
     glDisable(GL_DEPTH_TEST);
-    drawLines(view.lines, viewProjection);
+    glUseProgram(lineProgram);
+    drawLines(view.lines);
 }
 
 // Draws the batches of the level that are translucent, or those that are not.
 void Renderer::drawBatches(bool translucent) const {
     glBindVertexArray(level.vertexArray);
-    glUniform3fv(worldUniforms.offset, 1, glm::value_ptr(glm::vec3(0.0f)));
-    glUniform3fv(worldUniforms.scale, 1, glm::value_ptr(glm::vec3(1.0f)));
+    glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(glm::mat4(1.0f)));
     glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(translucent ? kZoneTint : kNoTint));
     for (const WorldBatch &batch : batches) {
         if ((batch.material == Material::Zone) == translucent) {
@@ -286,20 +333,76 @@ void Renderer::drawBatches(bool translucent) const {
     }
 }
 
+// Draws a part whose transform leads into `space`. The unit box and the white texture are bound.
+void Renderer::drawBox(const BoxPart &part, const glm::mat4 &space) const {
+    glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(space * part.transform));
+    glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(glm::vec4(part.color, 1.0f)));
+    glDrawArrays(GL_TRIANGLES, 0, kVerticesPerBox);
+}
+
 void Renderer::drawPlayers(const FrameView &view) const {
-    const PlayerBoxes players = playerBoxes(view.previous, view.current, view.alpha, view.viewSlot);
-    glBindVertexArray(playerBox.vertexArray);
+    const PlayerModels players =
+        playerModels(view.previous, view.current, view.alpha, view.viewSlot);
+    glBindVertexArray(box.vertexArray);
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
-    glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(kPlayerTint));
     for (int index = 0; index < players.count; ++index) {
-        const PlayerBox &box = players.boxes[static_cast<std::size_t>(index)];
-        glUniform3fv(worldUniforms.offset, 1, glm::value_ptr(box.mins));
-        glUniform3fv(worldUniforms.scale, 1, glm::value_ptr(box.maxs - box.mins));
-        glDrawArrays(GL_TRIANGLES, 0, kVerticesPerBox);
+        for (const BoxPart &part : players.models[static_cast<std::size_t>(index)].parts) {
+            drawBox(part, glm::mat4(1.0f));
+        }
     }
 }
 
-void Renderer::drawLines(std::span<const DebugLine> lines, const glm::mat4 &viewProjection) const {
+void Renderer::drawWeapon(const FrameView &view, const Camera &camera) const {
+    const WeaponView weapon = weaponView(view.current, view.viewSlot);
+    const glm::mat4 cameraToWorld = glm::inverse(viewMatrix(camera)); // the light is in the world
+    glBindVertexArray(box.vertexArray);
+    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    for (int index = 0; index < weapon.count; ++index) {
+        drawBox(weapon.parts[static_cast<std::size_t>(index)], cameraToWorld);
+    }
+}
+
+// The tracers as lines, then the other particles as points. The line program is in use.
+void Renderer::drawParticles(glm::vec3 eye, int viewSlot) {
+    const std::span<const Particle> living = effects.pool.particles();
+    if (living.empty()) {
+        return;
+    }
+    particleVertices.clear();
+    for (const Particle &particle : living) {
+        if (particle.kind == ParticleKind::Tracer) {
+            particleVertices.push_back({.position = particle.pos, .color = particle.color});
+            particleVertices.push_back({.position = particle.pos2, .color = particle.color});
+        }
+    }
+    const auto lineVertices = static_cast<GLsizei>(particleVertices.size());
+    for (const Particle &particle : living) {
+        if (particle.kind == ParticleKind::Tracer) {
+            continue;
+        }
+        if (const std::optional<DrawnPoint> point = drawnPoint(particle, eye, viewSlot)) {
+            particleVertices.push_back({
+                .position = point->pos,
+                .color = particle.color,
+                .size = pointSize(particle.kind) * point->scale,
+            });
+        }
+    }
+    const auto pointVertices = static_cast<GLsizei>(particleVertices.size()) - lineVertices;
+
+    glBindVertexArray(particles.vertexArray);
+    glBindBuffer(GL_ARRAY_BUFFER, particles.buffer);
+    glBufferSubData(GL_ARRAY_BUFFER, 0,
+                    static_cast<GLsizeiptr>(particleVertices.size() * sizeof(LineVertex)),
+                    particleVertices.data());
+    glDrawArrays(GL_LINES, 0, lineVertices);
+    glEnable(GL_PROGRAM_POINT_SIZE);
+    glDrawArrays(GL_POINTS, lineVertices, pointVertices);
+    glDisable(GL_PROGRAM_POINT_SIZE);
+}
+
+// The line program is in use.
+void Renderer::drawLines(std::span<const DebugLine> lines) const {
     if (lines.empty()) {
         return;
     }
@@ -309,8 +412,6 @@ void Renderer::drawLines(std::span<const DebugLine> lines, const glm::mat4 &view
         vertices.push_back({.position = debugLine.from, .color = debugLine.color});
         vertices.push_back({.position = debugLine.to, .color = debugLine.color});
     }
-    glUseProgram(lineProgram);
-    glUniformMatrix4fv(lineViewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
     glBindVertexArray(line.vertexArray);
     glBindBuffer(GL_ARRAY_BUFFER, line.buffer);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(LineVertex)),

@@ -1,0 +1,96 @@
+#pragma once
+
+#include "core/pcg32.h"
+#include "sim/game_event.h"
+#include "sim/limits.h"
+#include "sim/world_state.h"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+
+namespace p341 {
+
+// The effects of a fight (PLAN 10): tracers, sparks, the hit flash and the death burst. Each one
+// starts from a GameEvent and lives a number of ticks. No function here needs a window or OpenGL.
+
+inline constexpr int kMaxParticles = 4096; // PLAN 10
+
+enum class ParticleKind : uint8_t { Tracer, Spark, HitFlash, DeathBurst };
+
+struct Particle {
+    glm::vec3 pos{0.0f};      // Tracer: the start of the line
+    glm::vec3 pos2{0.0f};     // Tracer: the end of the line. Not used by the other kinds
+    glm::vec3 velocity{0.0f}; // units per second. A tracer does not move
+    glm::vec3 color{1.0f};
+    int32_t ticksLeft = 0; // the particle leaves the pool when this reaches 0
+    ParticleKind kind = ParticleKind::Spark;
+    uint8_t player = kNone; // HitFlash and DeathBurst: the slot of the victim
+};
+
+// The living particles, in a fixed array, so no call allocates memory.
+class ParticlePool {
+  public:
+    // Drops the particle and returns false when the pool already holds kMaxParticles.
+    bool add(const Particle &particle);
+
+    // One tick: every particle moves, and those whose time is over leave the pool.
+    void advance();
+
+    // In no fixed order. Valid until the next call of `add` or `advance`.
+    std::span<const Particle> particles() const { return {list.data(), count}; }
+
+  private:
+    std::array<Particle, kMaxParticles> list{};
+    std::size_t count = 0;
+};
+
+// How long each kind lives, in ticks [tune].
+inline constexpr int32_t kTracerTicks = 6;
+inline constexpr int32_t kSparkTicks = 40;
+inline constexpr int32_t kHitFlashTicks = 12;
+inline constexpr int32_t kDeathBurstTicks = 75;
+
+inline constexpr int kSparksPerImpact = 6;      // [tune]
+inline constexpr int kDeathBurstParticles = 40; // [tune]
+
+// A tracer starts at the muzzle and not at the eye, or the shooter would see its own tracer as a
+// dot. The muzzle is at most this far from the eye, in units [tune].
+inline constexpr float kTracerStartOffset = 21.0f;
+
+inline constexpr uint64_t kEffectsSeed = 341; // any fixed number will do
+
+struct Effects {
+    ParticlePool pool;
+    Pcg32 rng = pcg32Seed(kEffectsSeed, 0); // the places and directions of the particles
+};
+
+// One tick of the effects: the particles age, then each event adds its own. `events` are those of
+// the tick that made `state`. From the state it reads only where the victim of a Death stands.
+void tickEffects(Effects &effects, std::span<const GameEvent> events, const WorldState &state);
+
+// A particle nearer to the eye than this is not drawn, in units [tune]. A spark that flies into the
+// eye would cover the screen.
+inline constexpr float kNearestPoint = 8.0f;
+// How far a particle that is drawn as a point moves toward the eye, in units [tune].
+inline constexpr float kPointPull = 6.0f;
+// What a hit flash adds to that on each tick of its life [tune]: the way of a player at full speed.
+inline constexpr float kHitFlashPullPerTick = 2.6f;
+
+struct DrawnPoint {
+    glm::vec3 pos{0.0f};
+    float scale = 1.0f; // of the size of the particle
+};
+
+// How to draw a particle that is a point. A point has one depth, and a hit flash lies on the face
+// of the head box, so the head would hide a part of it, and all of it when the victim runs at the
+// eye. So the point moves toward the eye and shrinks, which keeps its place and its size on the
+// screen. Empty when it is nearer than kNearestPoint, and for the hit flash and the death burst of
+// `viewSlot`: they are around the eye.
+std::optional<DrawnPoint> drawnPoint(const Particle &particle, glm::vec3 eye, int viewSlot);
+
+} // namespace p341

@@ -1,0 +1,69 @@
+#pragma once
+
+#include "sim/limits.h"
+#include "sim/world_state.h"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+
+namespace p341 {
+
+// The players and the weapon in hand, built from boxes (PLAN 10). No function here needs a window
+// or OpenGL. Angles are degrees.
+
+inline constexpr glm::vec3 kTeamColorA{0.25f, 0.55f, 1.0f}; // PLAN 10
+inline constexpr glm::vec3 kTeamColorB{1.0f, 0.45f, 0.15f};
+
+// `team` is a result of teamOf. The colour stays with the team when the sides swap.
+constexpr glm::vec3 teamColor(int team) { return team == 0 ? kTeamColorA : kTeamColorB; }
+
+struct BoxPart {
+    glm::mat4 transform{1.0f}; // of the box from (0, 0, 0) to (1, 1, 1)
+    glm::vec3 color{1.0f};
+};
+
+inline constexpr int kPartHead = 0;
+inline constexpr int kPartTorso = 1;
+inline constexpr int kPartLeftLeg = 2;
+inline constexpr int kPartRightLeg = 3;
+inline constexpr int kPlayerPartCount = 4;
+
+struct PlayerModel {
+    uint8_t slot = kNone;
+    std::array<BoxPart, kPlayerPartCount> parts{};
+};
+
+struct PlayerModels {
+    std::array<PlayerModel, kMaxPlayers> models{}; // the first `count` are used, in slot order
+    int count = 0;
+};
+
+inline constexpr float kLegSwingMax = 35.0f;      // [tune]
+inline constexpr float kStrideFullSpeed = 320.0f; // units per second [tune]: full swing from here
+// The ticks of two steps [tune]. At full speed a step is as long as kFootstepDistance.
+inline constexpr int32_t kStrideTicks = 75;
+
+// The angle of the left leg on this tick. The right leg has the negative. 0 at rest and in the air.
+float legSwing(const WorldState &state, int slot);
+
+// The model of every living player but `viewSlot`, in world coordinates. The place is blended as
+// in playerBoxes. The stance, the yaw and the legs are those of `current`. The legs rest in
+// MatchEnd, where the players stand still but keep their velocity. The head part is the head box of
+// hitVolumes and does not turn (ADR 10, rule 3).
+PlayerModels playerModels(const WorldState &previous, const WorldState &current, float alpha,
+                          int viewSlot);
+
+inline constexpr int kMaxWeaponViewParts = 4;
+
+struct WeaponView {
+    std::array<BoxPart, kMaxWeaponViewParts> parts{}; // the first `count` are used
+    int count = 0;
+};
+
+// The weapon in the hand of `viewSlot`, in the space that viewMatrix gives: +X right, +Y up, -Z
+// forward. Empty when the player is dead.
+WeaponView weaponView(const WorldState &current, int viewSlot);
+
+} // namespace p341
