@@ -41,7 +41,8 @@ struct PlayerBoxes {
 glm::vec3 blendPosition(glm::vec3 previous, glm::vec3 current, float alpha);
 
 // The camera at the eyes of `viewSlot`. The position is blended. `yaw` and `pitch` are the newest
-// mouse input and are not: a blend would delay the mouse (ADR 7).
+// mouse input and are not: a blend would delay the mouse (ADR 7). `recoiledView` adds the
+// `recoilOffset` of `current` to them, as for a shot, so a shot goes where the camera looks.
 Camera viewCamera(const WorldState &previous, const WorldState &current, float alpha, int viewSlot,
                   float yaw, float pitch);
 

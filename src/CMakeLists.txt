@@ -41,8 +41,10 @@ target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 p341_add_module(render
     render/camera.cpp render/camera.h
     render/debug_lines.cpp render/debug_lines.h
+    render/effects.cpp render/effects.h
     render/gl.cpp render/gl.h
     render/material.cpp render/material.h
+    render/models.cpp render/models.h
     render/renderer.cpp render/renderer.h
     render/world_mesh.cpp render/world_mesh.h)
 target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)

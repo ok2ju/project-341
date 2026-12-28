@@ -307,7 +307,7 @@ struct GameEvent {
 | `WeaponFire` | a shot is fired | `player`, `param` = weapon, `pos` = eye | audio, bot hearing, render (muzzle flash) |
 | `Impact` | one trace of a shot ends, or a projectile ends | `player` = shooter, `param` = weapon, `pos` = start of the trace, `pos2` = end point, `other` = the player hit there. For a projectile `pos` equals `pos2` | render (tracer, sparks at `pos2` when no player was hit, explosion when the weapon has splash), audio (explosion) |
 | `Damage` | a player loses health or shield | `player` = victim, `other` = attacker, `zone`, `amount`, `pos` | render (hit flash), ui (hit marker), audio (hit sound for the attacker), bots ("in a fight") |
-| `Death` | a player dies | `player` = victim, `other` = killer (same slot = own splash), `param` = weapon, `zone` | ui (kill feed), audio |
+| `Death` | a player dies | `player` = victim, `other` = killer (same slot = own splash), `param` = weapon, `zone` | ui (kill feed), audio, render (death burst at the victim's origin) |
 | `SkillUse` | a skill is used | `player`, `param` = skill, `pos` = the user's origin, `pos2` = the target point | audio, bot hearing, render (burst and beam effects) |
 | `ZoneUnlock` | the zone unlocks | none | ui, audio |
 | `MatchPhase` | the match phase changes, and on the first tick of every round | `param` = the phase | ui, audio, bots (round start) |

@@ -16,8 +16,6 @@ namespace p341 {
 
 namespace {
 
-constexpr float kMaxPitch = 89.0f; // degrees, PLAN 5
-
 // The index of the base weapon in `magazine` and `reserve`: weapon slot 1 of PLAN 8.
 constexpr std::size_t kBaseSlot = 0;
 
@@ -145,10 +143,9 @@ void fireShot(const MapData &map, const UserCmd &cmd, int slot, WorldState &stat
 
     const auto player = static_cast<uint8_t>(slot);
     const glm::vec3 eye = shooter.origin + glm::vec3(0.0f, 0.0f, eyeHeight(shooter.crouched));
-    const float yaw = cmd.yaw + shooter.recoilOffset.yaw;
-    const float pitch = std::clamp(cmd.pitch + shooter.recoilOffset.pitch, -kMaxPitch, kMaxPitch);
-    const glm::vec3 forward = viewForward(yaw, pitch);
-    const glm::vec3 right = viewRight(yaw);
+    const ViewAngles aim = recoiledView({.yaw = cmd.yaw, .pitch = cmd.pitch}, shooter.recoilOffset);
+    const glm::vec3 forward = viewForward(aim.yaw, aim.pitch);
+    const glm::vec3 right = viewRight(aim.yaw);
     const glm::vec3 up = glm::cross(right, forward);
     const glm::vec2 offset = spreadOffset(state.rng, currentSpread(state, slot) * kShotRange);
     const glm::vec3 end = eye + (forward * kShotRange) + (right * offset.x) + (up * offset.y);
