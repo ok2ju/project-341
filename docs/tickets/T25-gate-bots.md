@@ -14,6 +14,7 @@ Read: PLAN sections 8, 9
 - teammates that block the way
 - spectating after death
 - sound direction is clear
+- the lines of the navigation graph: F1, then the switch "navigation graph" (decision 346)
 - the Windows result of the T22 match test, as the number of matches that team A won
 
 ### Values to try

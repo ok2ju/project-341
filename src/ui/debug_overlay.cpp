@@ -47,12 +47,13 @@ constexpr ImU32 kMeterBackground = IM_COL32(0, 0, 0, 160);
 
 } // namespace
 
-void drawDebugOverlay(double frameMs, double tickMs, bool &speedMeterOn) {
+void drawDebugOverlay(double frameMs, double tickMs, bool &speedMeterOn, bool &navLinesOn) {
     ImGui::SetNextWindowPos(kOverlayPosition, ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("frame %.2f ms", frameMs);
         ImGui::Text("tick  %.3f ms", tickMs);
         ImGui::Checkbox("speed meter", &speedMeterOn);
+        ImGui::Checkbox("navigation graph", &navLinesOn);
     }
     ImGui::End();
 }

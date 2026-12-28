@@ -35,7 +35,7 @@ p341_add_module(sim
     sim/world_state.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
-p341_add_module(bots bots/placeholder.cpp bots/placeholder.h)
+p341_add_module(bots bots/nav_graph.cpp bots/nav_graph.h bots/nav_search.cpp)
 target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 
 p341_add_module(render
@@ -69,6 +69,7 @@ p341_add_module(app
     app/input.cpp app/input.h
     app/loop.cpp app/loop.h
     app/match.cpp app/match.h
+    app/nav_lines.cpp app/nav_lines.h
     app/options.cpp app/options.h)
 target_link_libraries(p341_app
     PUBLIC p341_core p341_map p341_sim p341_bots p341_render p341_audio p341_ui

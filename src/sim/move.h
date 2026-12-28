@@ -9,6 +9,8 @@
 namespace p341 {
 
 // The movement of one player (PLAN 6). Internal to `sim`: tests and other modules go through World.
+// The one other caller is `bots/nav_graph.cpp`, which simulates the jump pads on a state of its
+// own.
 
 // The ground check for a player that was just placed, against the map only. Sets `grounded`. On the
 // ground it also moves the player down to the floor and clips a velocity that points into it.
