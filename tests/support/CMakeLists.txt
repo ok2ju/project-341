@@ -5,6 +5,8 @@
 add_library(p341_test_support INTERFACE)
 target_link_libraries(p341_test_support INTERFACE
     p341_core p341_map p341_sim p341_bots p341_render p341_audio p341_ui p341_app)
+# The T18 test reads assets/maps/arena01.rules.toml with toml++ (PLAN 7, decision 193).
+target_link_libraries(p341_test_support INTERFACE tomlplusplus::tomlplusplus)
 target_include_directories(p341_test_support INTERFACE "${PROJECT_SOURCE_DIR}/tests")
 
 # Tests get the asset folder (ADR 12) and the folder of the shared fixture maps through these

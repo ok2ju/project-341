@@ -3,6 +3,7 @@
 #include "app/input.h"
 #include "app/loop.h"
 #include "app/match.h"
+#include "app/nav_lines.h"
 #include "app/options.h"
 #include "audio/audio.h"
 #include "core/log.h"
@@ -58,6 +59,7 @@ struct PlayerInput {
     ViewAngles view{};
     bool overlayOpen = false;
     bool speedMeterOn = false;  // the overlay switches it, until T37 adds the setting
+    bool navLinesOn = false;    // the overlay switches it and shows the lines while it is open
     bool captured = false;      // the mouse is in relative mode
     bool captureFailed = false; // the last change of `captured` failed and is logged
     bool quit = false;
@@ -208,7 +210,7 @@ std::vector<DebugLine> playerLines(const WorldState &state) {
 
 void drawUi(PlayerInput &input, Match &match, double frameMs, double tickMs) {
     if (input.overlayOpen) {
-        drawDebugOverlay(frameMs, tickMs, input.speedMeterOn);
+        drawDebugOverlay(frameMs, tickMs, input.speedMeterOn, input.navLinesOn);
         MoveTuning tuning = match.world().config().move;
         if (drawMoveTuningPanel(tuning)) {
             match.setMoveTuning(tuning);
@@ -269,8 +271,14 @@ void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &r
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
-    const std::vector<DebugLine> lines =
-        input.overlayOpen ? playerLines(match.world().state()) : std::vector<DebugLine>{};
+    std::vector<DebugLine> lines;
+    if (input.overlayOpen) {
+        lines = playerLines(match.world().state());
+        if (input.navLinesOn) {
+            const std::vector<DebugLine> graphLines = navLines(match.navGraph());
+            lines.insert(lines.end(), graphLines.begin(), graphLines.end());
+        }
+    }
     drawView(renderer, match, hud, input.view, alpha, lines, width, height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);

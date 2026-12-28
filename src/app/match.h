@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/options.h"
+#include "bots/nav_graph.h"
 #include "map/map.h"
 #include "sim/match_config.h"
 #include "sim/user_cmd.h"
@@ -18,8 +19,8 @@ struct MatchStart {
     std::string message; // empty when ok
 };
 
-// The map and the world of one match, and the state before the last tick. The human is slot 0. It
-// needs no window, so a test can drive it.
+// The map, the world and the navigation graph of one match, and the state before the last tick. The
+// human is slot 0. It needs no window, so a test can drive it.
 class Match {
   public:
     Match() = default;
@@ -30,8 +31,8 @@ class Match {
     Match &operator=(Match &&) = delete;
     ~Match() = default;
 
-    // Loads the map of `options` from the folder `assetDir` (UTF-8) and places the players. Call it
-    // once. Every other function needs a start that returned ok.
+    // Loads the map of `options` from the folder `assetDir` (UTF-8), places the players and builds
+    // the navigation graph. Call it once. Every other function needs a start that returned ok.
     MatchStart start(const Options &options, std::string_view assetDir, uint64_t seed);
 
     // One tick (ADR 7, step 3). Every slot but the human sends an empty command until T22.
@@ -41,10 +42,12 @@ class Match {
 
     const World &world() const { return matchWorld; }
     const WorldState &previous() const { return previousState; }
+    const NavGraph &navGraph() const { return nav; }
 
   private:
     MapData map;
     World matchWorld;
+    NavGraph nav; // of `map`
     WorldState previousState;
 };
 

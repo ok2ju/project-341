@@ -74,7 +74,7 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 
 | Key       | Does                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
-| F1        | Opens and closes the debug overlay: the frame time, the tick time, the switch of the speed meter and the panel with the movement values. It also draws the box of each other player at its current position as lines. The open overlay releases the mouse |
+| F1        | Opens and closes the debug overlay: the frame time, the tick time, the switch of the speed meter, the switch of the navigation graph and the panel with the movement values. It also draws the box of each other player at its current position as lines, and, when its switch is on, each link of the navigation graph: a walk in green, a jump in blue, a drop in orange and a jump pad in pink. The open overlay releases the mouse |
 | Alt+Enter | Switches between the window and fullscreen                                                 |
 
 On macOS the mouse movement has the pointer acceleration of the system, so a fast movement turns the view further than a slow one over the same distance. Before a play session, switch it off: System Settings > Mouse > Advanced > Pointer acceleration.

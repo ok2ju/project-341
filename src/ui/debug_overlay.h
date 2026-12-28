@@ -9,9 +9,9 @@ namespace p341 {
 // The debug overlay (F1) and its panels, with Dear ImGui. Call each draw function between
 // ImGui::NewFrame and ImGui::Render. They are part of every build (PLAN 6).
 
-// The time of the last frame and of the last tick in milliseconds, and the switch of the speed
-// meter.
-void drawDebugOverlay(double frameMs, double tickMs, bool &speedMeterOn);
+// The time of the last frame and of the last tick in milliseconds, and the switches of the speed
+// meter and of the navigation graph.
+void drawDebugOverlay(double frameMs, double tickMs, bool &speedMeterOn, bool &navLinesOn);
 
 // One control for each movement constant. Returns true when the player changed a value of `tuning`.
 bool drawMoveTuningPanel(MoveTuning &tuning);
