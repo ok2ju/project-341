@@ -63,7 +63,7 @@ Not tested: R8, the start of the game, is a run by hand. R9, every other test, i
 
 ## Results
 
-Run on the development Mac on 2026-12-28, before the commit of the code. Windows not verified: the branch has no CI run yet.
+Run on the development Mac on 2026-12-28, before the commit of the code. Windows: CI run on pull request #35, see below.
 
 - Tests of the ticket: `ctest --preset debug -L T18-navigation` gave `100% tests passed out of 26`: 25 test cases and the build of the program.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 344`, `ctest --preset release` gave `100% tests passed out of 349`. No build printed a compiler warning.
@@ -73,4 +73,5 @@ Run on the development Mac on 2026-12-28, before the commit of the code. Windows
 - The start of the game (R8), run by the owner on the development Mac, because the sandbox of Claude has no display: `exit=0`, `0` lines with `GL error`, `[info] nav: 6423 nodes, 47039 links`. This run does not open the overlay, so it does not show the lines of the graph. The owner ran it again after review round 1, with the same result.
 - After review round 1: `tests/nav_test.cpp` tests the jump pad on which a player never comes to rest, and `Match::start` refuses a map that is too large for the graph (decision 345). The numbers above are from the runs after these changes. The new jump pad test fails when the code links such a pad.
 - After review round 2: the owner confirmed decision 345, `tests/nav_test.cpp` passes its folder as UTF-8, and the checklist of T25 names the look at the drawn graph (decision 346). No file under `src/` changed. The debug and release tests and `format-check` ran again, with the same results.
-- Commit: on branch `T18-navigation`, after the tests commit a428596 and the change of `tests/support/` in 0cd69d4.
+- Windows CI: the run of pull request #35 on commit 2e6f3bf is green, `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52333480487). It builds the program and runs the tests. It does not start the game, so the start (R8) and the drawn lines are not verified on Windows.
+- Commit: 2e6f3bf on branch `T18-navigation`, after the tests commit a428596 and the change of `tests/support/` in 0cd69d4. Merged to `main` as c7ed97e (#35).
