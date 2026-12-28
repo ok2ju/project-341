@@ -32,7 +32,7 @@ bool contains(const std::string &message, const std::string &part) {
 // Fail test passes only because the events give no cue". The first row is an `Audio` before
 // `init`, which has no open device either.
 TEST_CASE("device: with no open device the audio takes events and starts no sound (table: "
-          "before init, Fail)") {
+          "before init and Fail)") {
     const WorldState state = placedState();
     const std::vector<GameEvent> events = oneEventPerType();
     // The events are not silent by themselves: every one but the Impact gives a cue.
@@ -98,7 +98,7 @@ TEST_CASE("device: with the null device the audio starts one sound per cue") {
 // Criterion R5 (choice 8 of plan.md), and the worries "a missing sound file passes with an open
 // device" and "a missing file fails the start with no device". The folder is new and empty. Each
 // `Audio` gets one `init`.
-TEST_CASE("device: a sound file that does not load fails the start, but only with an open "
+TEST_CASE("device: a sound file that does not load fails the start but only with an open "
           "device") {
     REQUIRE_FALSE(soundTable().empty());
     const std::string firstFile(soundTable().front().file);

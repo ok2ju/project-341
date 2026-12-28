@@ -10,7 +10,7 @@ using namespace p341;
 // Criterion R4 (PLAN 10 "Settings": master volume 0 to 100, default 80; choice 9 of plan.md), and
 // the worry "the gain of 80 is not 0.8 or a value outside 0 to 100 is not limited". The numbers
 // are the requirement. A gain is `percent / 100` as a float, so the comparison is exact.
-TEST_CASE("volume: the gain is the percent over 100, limited to 0 to 100 (table: 7 values)") {
+TEST_CASE("volume: the gain is the percent over 100 limited to 0 to 100 (table: 7 values)") {
     CHECK(kDefaultMasterVolume == 80);
 
     struct Row {
@@ -28,8 +28,8 @@ TEST_CASE("volume: the gain is the percent over 100, limited to 0 to 100 (table:
 
 // Criterion R4: the control of `Audio`, with the null device and with the device that does not
 // open. Each step differs from the value before it, so a `setMasterVolume` that does nothing shows.
-TEST_CASE("volume: the master volume of the audio keeps a value from 0 to 100, with and "
-          "without a device (table: 2 devices, 5 steps)") {
+TEST_CASE("volume: the master volume of the audio keeps a value from 0 to 100 with and "
+          "without a device (table: 2 devices and 5 steps)") {
     struct Device {
         std::string name;
         AudioDevice device;

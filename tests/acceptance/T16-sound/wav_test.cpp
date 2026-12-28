@@ -13,7 +13,7 @@ using namespace p341;
 using namespace cues;
 
 // Criterion R3, the rules of `soundTable` in plan.md, and the worry "two rows share a file".
-TEST_CASE("wav: the sound table has one row per sound, in the order of the enum, and no file "
+TEST_CASE("wav: the sound table has one row per sound in the order of the enum and no file "
           "twice") {
     // RoundEnd is the last value of the enum.
     REQUIRE(kSoundCount == static_cast<int>(SoundId::RoundEnd) + 1);

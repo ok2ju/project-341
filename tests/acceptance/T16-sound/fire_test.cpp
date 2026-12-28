@@ -40,7 +40,7 @@ TEST_CASE("fire: each weapon kind has a fire sound of its own (table: the 5 kind
 
 // Criterion R2, and the worry "a weapon param outside the table reads past the table". The debug
 // build runs with ASan, which reports a read past the table.
-TEST_CASE("fire: a WeaponFire plays the sound of the kind of its weapon row, and a param "
+TEST_CASE("fire: a WeaponFire plays the sound of the kind of its weapon row and a param "
           "outside the table plays nothing") {
     const WorldState state = placedState();
     const std::span<const WeaponRow> table = weaponTable();
