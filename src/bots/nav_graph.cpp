@@ -278,14 +278,19 @@ std::span<const NavLink> navLinks(const NavGraph &graph, int node) {
 }
 
 int nearestNavNode(const NavGraph &graph, glm::vec3 position) {
+    return nearestNavNode(graph, position, {});
+}
+
+int nearestNavNode(const NavGraph &graph, glm::vec3 position, std::span<const int> avoid) {
     int nearest = -1;
     float smallest = std::numeric_limits<float>::infinity();
     for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
         const glm::vec3 offset = graph.nodes[i].origin - position;
         const float squared = glm::dot(offset, offset);
-        if (squared < smallest) {
+        const int node = static_cast<int>(i);
+        if (squared < smallest && std::ranges::find(avoid, node) == avoid.end()) {
             smallest = squared;
-            nearest = static_cast<int>(i);
+            nearest = node;
         }
     }
     return nearest;

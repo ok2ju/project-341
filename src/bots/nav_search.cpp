@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <queue>
+#include <span>
 #include <tuple>
 #include <vector>
 
@@ -40,13 +41,19 @@ struct SearchResult {
     std::vector<int> previous;  // per node, the node before it on that path, or -1
 };
 
-// Visits the nodes from `from` in the order of their estimate, and stops at `goal`. `from` is a
-// node of the graph.
-SearchResult search(const NavGraph &graph, int from, int goal) {
+// Visits the nodes from `from` in the order of their estimate, and stops at `goal`. It follows no
+// link to a node of `avoid`, except to the goal. `from` is a node of the graph.
+SearchResult search(const NavGraph &graph, int from, int goal, std::span<const int> avoid) {
     SearchResult result{
         .seconds = std::vector<float>(graph.nodes.size(), kNavUnreachable),
         .previous = std::vector<int>(graph.nodes.size(), -1),
     };
+    // No link improves a time below zero, so the search never enters these nodes.
+    for (const int node : avoid) {
+        if (isNode(graph, node) && node != goal) {
+            result.seconds[static_cast<std::size_t>(node)] = -1.0f;
+        }
+    }
     // The time to the goal in a straight line at the speed of the fastest link. It is never more
     // than the real time, so the first visit of the goal has the smallest cost.
     const auto secondsLeft = [&](int node) {
@@ -89,11 +96,15 @@ SearchResult search(const NavGraph &graph, int from, int goal) {
 
 } // namespace
 
-NavPath findNavPath(const NavGraph &graph, int from, int to) {
+NavPath findNavPath(const NavGraph &graph, int from, int to, int avoid) {
+    return findNavPath(graph, from, to, std::span<const int>(&avoid, 1));
+}
+
+NavPath findNavPath(const NavGraph &graph, int from, int to, std::span<const int> avoid) {
     if (!isNode(graph, from) || !isNode(graph, to)) {
         return {};
     }
-    const SearchResult result = search(graph, from, to);
+    const SearchResult result = search(graph, from, to, avoid);
     const float seconds = result.seconds[static_cast<std::size_t>(to)];
     if (seconds == kNavUnreachable) {
         return {};
@@ -111,7 +122,7 @@ NavPath findNavPath(const NavGraph &graph, int from, int to) {
 
 std::vector<float> navTravelTimes(const NavGraph &graph, int from) {
     if (isNode(graph, from)) {
-        return search(graph, from, kNoGoal).seconds;
+        return search(graph, from, kNoGoal, {}).seconds;
     }
     std::vector<float> unreachable(graph.nodes.size(), kNavUnreachable);
     return unreachable;

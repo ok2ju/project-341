@@ -61,14 +61,22 @@ std::span<const NavLink> navLinks(const NavGraph &graph, int node);
 // graph is empty. It tests every node.
 int nearestNavNode(const NavGraph &graph, glm::vec3 position);
 
+// The same, but never a node of `avoid`. -1 when no other node is left.
+int nearestNavNode(const NavGraph &graph, glm::vec3 position, std::span<const int> avoid);
+
 struct NavPath {
     std::vector<int> nodes; // from the start to the goal. Empty: no path
     float seconds = 0.0f;   // the sum of the link costs
     float length = 0.0f;    // the sum of the distances between the node origins
 };
 
-// The path with the smallest cost, by A*. An index outside the graph gives no path.
-NavPath findNavPath(const NavGraph &graph, int from, int to);
+// The path with the smallest cost, by A*. An index outside the graph gives no path. The path does
+// not pass the node `avoid`. An `avoid` of -1, `from`, `to` or an index outside the graph avoids
+// nothing.
+NavPath findNavPath(const NavGraph &graph, int from, int to, int avoid = -1);
+
+// The same for a path that passes no node of `avoid`.
+NavPath findNavPath(const NavGraph &graph, int from, int to, std::span<const int> avoid);
 
 // The smallest cost from `from` to every node, by one search. A node with no path has
 // `kNavUnreachable`, and so has every node when `from` is outside the graph.

@@ -67,3 +67,31 @@ TEST_CASE("nav graph: a match refuses a map with more grid columns than the limi
     CHECK(start.message.find("too large for the navigation graph") != std::string::npos);
     CHECK(match.navGraph().nodes.empty());
 }
+
+// Decision 362. The nearest node and the path pass no node of the list. The start and the goal of a
+// path stay allowed.
+TEST_CASE("nav graph: a search goes around every node of a list") {
+    const MapData map = nav::squareRoom(128.0f);
+    const NavGraph graph = buildNavGraph(map);
+    const int from = nav::nodeAt(graph, -32.0f, 0.0f, 0.0f);
+    const int to = nav::nodeAt(graph, 32.0f, 0.0f, 0.0f);
+    REQUIRE(from >= 0);
+    REQUIRE(to >= 0);
+    std::vector<int> avoid;
+    for (const float y : {-32.0f, 0.0f, 32.0f}) {
+        avoid.push_back(nav::nodeAt(graph, 0.0f, y, 0.0f));
+    }
+    const NavPath path = findNavPath(graph, from, to, avoid);
+    REQUIRE_FALSE(path.nodes.empty());
+    for (const int node : avoid) {
+        CHECK_FALSE(nav::contains(path.nodes, node));
+    }
+    CHECK(path.seconds > findNavPath(graph, from, to).seconds);
+
+    const std::vector<int> ends = {from, to};
+    CHECK(findNavPath(graph, from, to, ends).nodes == findNavPath(graph, from, to).nodes);
+
+    const int nearest = nearestNavNode(graph, nav::originOf(graph, from), ends);
+    CHECK(nearest >= 0);
+    CHECK_FALSE(nav::contains(ends, nearest));
+}
