@@ -40,6 +40,9 @@ constexpr std::array kWeapons{
         .recoilYaw = 0.3f,
         .recoilMax = 5.0f,
         .recoilRecover = 5.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
     },
     WeaponRow{
         // The scatter gun of Bolt.
@@ -61,6 +64,9 @@ constexpr std::array kWeapons{
         .recoilYaw = 0.5f,
         .recoilMax = 6.0f,
         .recoilRecover = 8.0f,
+        .pelletCount = 8,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
     },
     WeaponRow{
         // The long rifle of Mast.
@@ -82,6 +88,9 @@ constexpr std::array kWeapons{
         .recoilYaw = 1.0f,
         .recoilMax = 8.0f,
         .recoilRecover = 10.0f,
+        .pelletCount = 1,
+        .zoomFov = 30.0f,
+        .spreadZoomed = 0.0f,
     },
 };
 
@@ -124,6 +133,12 @@ float zoneMultiplier(const WeaponRow &row, HitZone zone) {
     return 1.0f;
 }
 
+// Ends the zoom, and a zoom-in loses its progress.
+void stopZoom(PlayerState &player) {
+    player.zoomTimer = 0;
+    player.zoomed = false;
+}
+
 // Damage steps 5 and 6 of PLAN 8: the shield absorbs first and health takes the rest. At health 0
 // the victim dies and both counts gain 1. Damage steps 2 to 4 come with the first weapon or effect
 // that uses them.
@@ -146,6 +161,7 @@ void damagePlayer(int attacker, uint8_t weapon, const ShotTrace &shot, int32_t d
         return;
     }
     victim.alive = false;
+    stopZoom(victim); // the camera can stay on a dead player
     ++victim.deaths;
     ++state.players[other].kills;
     events.push({
@@ -204,8 +220,22 @@ void requestSwitch(int slot, uint8_t wanted, PlayerState &player, EventList &eve
     });
 }
 
-// One shot of the kind `Hitscan`, the only kind in the table: one trace that hits the first enemy
-// or the map. Draws three numbers: two for the spread, then one for the recoil.
+// The zoom step of a player with no switch running. The zoom-in starts on the first tick on which
+// every condition holds, and `advanceWeaponTimers` ends it.
+void updateZoom(const UserCmd &cmd, PlayerState &player) {
+    const bool canZoom = rowInHand(player).zoomFov > 0.0f && (cmd.buttons & kButtonZoom) != 0 &&
+                         player.reloadTimer == 0 && player.refireTimer == 0;
+    if (!canZoom) {
+        stopZoom(player);
+    } else if (!player.zoomed && player.zoomTimer == 0) {
+        player.zoomTimer = kZoomInTicks;
+    }
+}
+
+// One shot of the kind `Hitscan`, the only kind in the table: `pelletCount` traces, and each hits
+// the first enemy or the map. The pellets apply in order, so one after a death passes through the
+// dead player. Draws two numbers for the spread of each pellet, then one for the recoil. The shot
+// uses the zoom and ends it.
 void fireShot(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
               EventList &events) {
     PlayerState &shooter = state.players[static_cast<std::size_t>(slot)];
@@ -220,24 +250,27 @@ void fireShot(const MapData &map, const UserCmd &cmd, int slot, WorldState &stat
     const glm::vec3 forward = viewForward(aim.yaw, aim.pitch);
     const glm::vec3 right = viewRight(aim.yaw);
     const glm::vec3 up = glm::cross(right, forward);
-    const glm::vec2 offset = spreadOffset(state.rng, currentSpread(state, slot) * kShotRange);
-    const glm::vec3 end = eye + (forward * kShotRange) + (right * offset.x) + (up * offset.y);
-    addRecoil(row, state.rng, shooter.recoilOffset);
-
-    const ShotTrace shot = traceShot(map, state, slot, eye, end);
+    const float radius = currentSpread(state, slot) * kShotRange;
     events.push({.type = EventType::WeaponFire, .player = player, .param = weapon, .pos = eye});
-    events.push({
-        .type = EventType::Impact,
-        .player = player,
-        .other = shot.player,
-        .param = weapon,
-        .pos = eye,
-        .pos2 = shot.trace.end,
-    });
-    if (shot.player != kNone) {
-        const float distance = glm::distance(eye, shot.trace.end);
-        damagePlayer(slot, weapon, shot, traceDamage(row, distance, shot.zone), state, events);
+    for (int32_t pellet = 0; pellet < row.pelletCount; ++pellet) {
+        const glm::vec2 offset = spreadOffset(state.rng, radius);
+        const glm::vec3 end = eye + (forward * kShotRange) + (right * offset.x) + (up * offset.y);
+        const ShotTrace shot = traceShot(map, state, slot, eye, end);
+        events.push({
+            .type = EventType::Impact,
+            .player = player,
+            .other = shot.player,
+            .param = weapon,
+            .pos = eye,
+            .pos2 = shot.trace.end,
+        });
+        if (shot.player != kNone) {
+            const float distance = glm::distance(eye, shot.trace.end);
+            damagePlayer(slot, weapon, shot, traceDamage(row, distance, shot.zone), state, events);
+        }
     }
+    addRecoil(row, state.rng, shooter.recoilOffset);
+    stopZoom(shooter);
 }
 
 } // namespace
@@ -268,7 +301,8 @@ float currentSpread(const WorldState &state, int slot) {
     const float speed = glm::length(glm::vec2(player.velocity));
     const float penalty =
         std::clamp((speed - kSpreadSpeedMin) / (kSpreadSpeedMax - kSpreadSpeedMin), 0.0f, 1.0f);
-    const float spread = row.spreadStill + (row.spreadMove * penalty);
+    const float still = player.zoomed ? row.spreadZoomed : row.spreadStill;
+    const float spread = still + (row.spreadMove * penalty);
     if (!player.grounded) {
         return spread + row.spreadAir;
     }
@@ -308,6 +342,10 @@ void advanceWeaponTimers(PlayerState &player) {
             finishReload(player);
         }
     }
+    if (player.zoomTimer > 0) {
+        --player.zoomTimer;
+        player.zoomed = player.zoomTimer == 0;
+    }
 }
 
 bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
@@ -315,6 +353,7 @@ bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &
     PlayerState &player = state.players[static_cast<std::size_t>(slot)];
     requestSwitch(slot, cmd.weapon, player, events);
     if (player.switchTimer > 0) {
+        stopZoom(player);
         return false;
     }
     const WeaponRow &row = rowInHand(player);
@@ -325,6 +364,7 @@ bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &
         player.reserve[indexInHand(player)] != 0) {
         player.reloadTimer = row.reloadTicks;
     }
+    updateZoom(cmd, player);
     if (!isFiring || player.reloadTimer > 0 || player.refireTimer > 0 || shots == 0) {
         return false;
     }

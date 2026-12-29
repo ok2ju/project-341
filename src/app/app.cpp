@@ -7,6 +7,7 @@
 #include "app/nav_lines.h"
 #include "app/options.h"
 #include "app/spectator.h"
+#include "app/zoom.h"
 #include "audio/audio.h"
 #include "core/log.h"
 #include "core/names.h"
@@ -60,6 +61,7 @@ using ContextPtr = std::unique_ptr<SDL_GLContextState, decltype(&SDL_GL_DestroyC
 struct PlayerInput {
     InputState actions;
     ViewAngles view{};
+    float sensitivity = kDefaultSensitivity; // of the mouse, lower while the human is zoomed
     bool overlayOpen = false;
     bool speedMeterOn = false;  // the overlay switches it, until T37 adds the setting
     bool scoreboardOn = false;  // Tab is held
@@ -147,7 +149,7 @@ void handleMouseEvent(const SDL_Event &event, PlayerInput &input) {
     }
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
         input.view =
-            applyMouse(input.view, event.motion.xrel, event.motion.yrel, kDefaultSensitivity);
+            applyMouse(input.view, event.motion.xrel, event.motion.yrel, input.sensitivity);
     } else if (const auto action = actionForSdlButton(event.button.button)) {
         if (event.button.down) {
             input.actions.press(*action);
@@ -215,6 +217,7 @@ struct FrameEye {
     int viewSlot = kHumanSlot;
     float alpha = 1.0f; // between the last two states, 0 to 1
     Camera camera;
+    float horizontalFov = kDefaultHorizontalFov;
 };
 
 // Through the eyes of the human, who turns the camera with `view`, or of the player that the human
@@ -228,6 +231,7 @@ FrameEye frameEye(const Match &match, int viewSlot, ViewAngles view, float alpha
         .camera = viewSlot == kHumanSlot
                       ? viewCamera(previous, current, alpha, viewSlot, view.yaw, view.pitch)
                       : spectatorCamera(previous, current, alpha, viewSlot),
+        .horizontalFov = zoomedFov(current, viewSlot, kDefaultHorizontalFov),
     };
 }
 
@@ -281,6 +285,7 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, const
             .alpha = eye.alpha,
             .viewSlot = eye.viewSlot,
             .camera = eye.camera,
+            .horizontalFov = eye.horizontalFov,
             .lines = lines,
         },
         width, height);
@@ -294,7 +299,7 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, const
             .viewSlot = eye.viewSlot,
             .width = width,
             .height = height,
-            .horizontalFov = kDefaultHorizontalFov,
+            .horizontalFov = eye.horizontalFov,
             .scoreboardOn = scoreboardOn,
             .team =
                 HudTeamView{
@@ -370,6 +375,8 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         const int64_t previousStartNs = frameStartNs;
         frameStartNs = nowNs();
 
+        input.sensitivity = zoomedSensitivity(match.world().state(), kHumanSlot,
+                                              kDefaultSensitivity, kDefaultHorizontalFov);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL3_ProcessEvent(&event);

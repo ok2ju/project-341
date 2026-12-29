@@ -46,8 +46,9 @@ class Audio {
 
     bool deviceOpen() const;
 
-    // Starts the sounds of the events of one tick. A sound is dropped
-    // when no voice is free or while the device is stopped.
+    // Starts the sounds of the events of one tick, but at most one `SoundId::Hit`: the pellets of a
+    // shot would add up to one loud sound. A sound is dropped when no voice is free or while the
+    // device is stopped.
     void tick(std::span<const GameEvent> events, const WorldState &state, int viewSlot);
 
     // The ears of the player, once per frame. `forward` has the length 1.

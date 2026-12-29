@@ -805,3 +805,33 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 6.5, `load`: "It also returns an error when an active slot has a character ID with no row."
 - ADR 6.7, row `WeaponSwitch`, "Fields": "`player`, `param` = new weapon, `pos`".
 - ADR 8, row `RoundEnd`: "Players can switch and reload."
+
+## 2026-12-29: T27 pellets and zoom
+
+Decisions 476 to 487 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+476. **The start of the zoom-in time** (night choice, owner review pending; T27; PLAN 8). It starts when the refire timer is 0. PLAN 8 says this for a held button only. Without the rule, a quick release and press would bring the zoom back before the fire interval is over.
+477. **The zoom step comes before the shot of its tick** (night choice, owner review pending; T27; ADR 8). A shot uses the zoom state of its tick and then ends the zoom.
+478. **A stopped zoom-in loses its progress** (night choice, owner review pending; T27; PLAN 8), like a reload.
+479. **Zoom outside `Playing`** (night choice, owner review pending; T27; ADR 7, 8; as 275 and 466). Zoom works in `RoundEnd`, like a reload and a switch. `Freeze` ignores the button. At `MatchEnd` the players no longer tick, so a held zoom would never end: `zoomedFov` and `zoomedSensitivity` ignore it there.
+480. **A death ends the zoom** (night choice, owner review pending; T27; PLAN 8). The camera can stay on a dead player when no teammate lives, and the view must not stay narrow.
+481. **The pellets of one shot apply in order** (night choice, owner review pending; T27; PLAN 8; ADR 8). A pellet after a death passes through the dead player, because a trace ignores dead players and damage applies at once.
+482. **One hit sound per tick** (night choice, owner review pending; T27; T16; PLAN 10; ADR 10). Eight equal sounds would take 8 of the 32 voices and be much louder. The hit marker of the HUD shows the zone of the last pellet that hit.
+483. **The weapon view keeps the default field of view** (night choice, owner review pending; T27; PLAN 10). With the zoomed field of view the weapon would leave the screen.
+484. **The view changes in one frame** (night choice, owner review pending; T27; PLAN 10) when the zoom starts or ends. PLAN names no transition.
+485. **A watched player that is zoomed** (night choice, owner review pending; T27; ADR 7). It gives its field of view to the human. The mouse uses the zoom of the human only.
+486. **`spreadZoomed` in a row with no zoom** (night choice, owner review pending; T27; PLAN 8, 14). It is 0. PLAN has a dash there, and no code reads it.
+487. **Names of T27** (night choice, owner review pending; T27; ADR 6). `pelletCount`, `zoomFov`, `spreadZoomed` and `kZoomInTicks` in `sim/weapon.h`, `PlayerState::zoomTimer` and `zoomed` in `sim/world_state.h`, `zoomedFov` and `zoomedSensitivity` in `app/zoom.h`, and `FrameView::horizontalFov` in `render/renderer.h`.
+
+No locked test of an older ticket changed for T27.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 8, "Zoom": "The zoom-in time starts when the refire timer is 0. A stopped zoom-in loses its progress. A death ends the zoom. `MatchEnd` shows no zoom."
+- PLAN 8, "Kinds": "The pellets of one shot apply in order. A pellet after a death passes through the dead player."
+- PLAN 10, "Sound": "At most one hit sound per tick."
+- PLAN 10, "Zoom": "The view changes in one frame."
+- PLAN 10, "Weapon view": "Its size does not change with the field of view."
+- ADR 7, the field of view: "At `MatchEnd` the zoom is ignored."
+- ADR 8, row `RoundEnd`: "Players can switch, reload and zoom."
+- ADR 10, row `audio`: "Plays one sound per event at its position, but at most one hit sound per tick."

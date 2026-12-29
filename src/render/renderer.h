@@ -32,7 +32,8 @@ struct FrameView {
     const WorldState &current;
     float alpha;
     int viewSlot;
-    Camera camera; // at the eyes of `viewSlot`
+    Camera camera;       // at the eyes of `viewSlot`
+    float horizontalFov; // of the world. The weapon in hand keeps `kDefaultHorizontalFov`
     std::span<const DebugLine> lines;
 };
 
