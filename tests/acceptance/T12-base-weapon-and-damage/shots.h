@@ -86,6 +86,8 @@ inline const char *name(p341::EventType type) {
         return "Damage";
     case p341::EventType::Death:
         return "Death";
+    case p341::EventType::SkillUse:
+        return "SkillUse";
     case p341::EventType::ZoneUnlock:
         return "ZoneUnlock";
     case p341::EventType::MatchPhase:

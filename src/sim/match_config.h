@@ -37,6 +37,7 @@ struct MatchConfig {
     int roundLimitTicks = 11250; // [tune]. 0: no limit
     int roundEndTicks = 375;     // [tune]
     bool solo = false;           // true: only slot 0 is active, and there are no rounds
+    bool skillsOn = true;        // false: every skill button is ignored
     MoveTuning move;
     // The character ID of each slot, kNone = no character. The value of an inactive slot is
     // ignored.

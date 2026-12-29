@@ -12,6 +12,7 @@ inline MatchConfig neutralMatchConfig() {
     config.freezeTicks = 0;
     config.zoneWinTicks = 0;
     config.roundLimitTicks = 0;
+    config.skillsOn = false;
     return config;
 }
 

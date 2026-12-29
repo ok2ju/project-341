@@ -835,3 +835,41 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 7, the field of view: "At `MatchEnd` the zoom is ignored."
 - ADR 8, row `RoundEnd`: "Players can switch, reload and zoom."
 - ADR 10, row `audio`: "Plays one sound per event at its position, but at most one hit sound per tick."
+
+## 2026-12-29: T28 skill system
+
+Decisions 488 to 507 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+488. **Columns of `SkillRow`** (night choice, owner review pending; T28; T29, T30; PLAN 14; as 254 and 463). It has only the columns that T28 reads or tests. `botTrigger`, `t1` and `t2` come with T30, `effectKind` and `colour` with T29. `input` comes with the first `held` skill, because every skill is `pressed` until then.
+489. **Values of the skill enums** (night choice, owner review pending; T28; T32, T34; PLAN 14). `SkillDelivery` and `SkillEffect` name only what is built. A later ticket adds the others.
+490. **`SkillUse` has no sound yet** (night choice, owner review pending; T28; T16, T29; PLAN 10). `kEventSoundTable` gives the reason "T29 adds the sounds of the skills".
+491. **A skill button held through the freeze** (night choice, owner review pending; T28; PLAN 14; ADR 8). It uses the skill on the first `Playing` tick. A locked test of T10 wants `lastButtons` 0 in `Freeze`, and a jump works the same way.
+492. **Several skills on one tick** (night choice, owner review pending; T28; PLAN 14). They apply in the order Movement, Control, Protect.
+493. **The target of `aim_ally`** (night choice, owner review pending; T28; PLAN 14). The range and the angle are measured from the eye, as for `cone`. The line of sight runs from the eye of the user to the origin of the teammate, also as for `cone`. "Nearest to the view direction" is the smallest angle. At equal angles the lower slot counts. A teammate at full health is a target too.
+494. **`pos2` of `SkillUse`** (night choice, owner review pending; T28; T29; ADR 6.7). `self` and `view`: the origin of the user. `aim_point`: the point. `aim_ally`: the origin of the teammate. `cone`: the eye plus the view direction times `range`.
+495. **A jump pad with a gravity factor** (night choice, owner review pending; T28; PLAN 7, 14; as 210). The formula uses the gravity of the player, so the target stays the top of the arc while the effect runs.
+496. **Slow and footsteps** (night choice, owner review pending; T28; PLAN 6, 14). The slow scales the wish speed only. The speed from which a player makes footsteps stays the walk speed.
+497. **The points of a heal** (night choice, owner review pending; T28; PLAN 14). A heal gives them by time. A point at full health is lost and does not come later.
+498. **Skills and a death** (night choice, owner review pending; T28; PLAN 14). A death ends the timed effects of the victim. The areas of a dead owner stay until their time ends.
+499. **Effects in `RoundEnd`** (night choice, owner review pending; T28; ADR 8). The heal ends. The cooldowns, the shield time, the gravity and the areas go on.
+500. **`Area` has no field `active`** (night choice, owner review pending; T28; ADR 6.6). `ticksLeft` above 0 says it.
+501. **A crouched player in Slow field** (night choice, owner review pending; T28; T31; PLAN 6, 14). Open point for the owner, no change made. The player moves at about 3 units per second, because the friction takes more than its small acceleration gives. That is close to a root, which PLAN 14 forbids. Standing up ends it. T31 can judge it. A possible rule: "Slow does not multiply the wish speed of a crouched player."
+502. **An area and the slot order** (night choice, owner review pending; T28; ADR 8). An area affects a player that moves after its use on the same tick. A player of a lower slot moved before, so the area slows it for one tick less.
+503. **Unlock of the tests of T12 and T16** (night choice, owner review pending; T28; T12 and T16, unlocked by T28). Under the mode "no stops". `EventType` has the new value `SkillUse`, which has no sound until T29. It goes into `tests/acceptance/T12-base-weapon-and-damage/shots.h`, commit d3fd4ab, and into `cues.h`, `table_test.cpp` and `device_test.cpp` of `tests/acceptance/T16-sound/`, commit ced67fc. Three assertions of T16 have a new expected value for the second event type with no sound. They are still exact comparisons.
+504. **Names of T28** (night choice, owner review pending; T28; ADR 6). `sim/skill.h` with `SkillCategory`, `SkillDelivery`, `SkillEffect`, `SkillRow`, `kShieldCap`, `skillTable` and `skillOf`. `kSkillsPerCharacter`, `TimedEffect`, `Area`, `PlayerState::cooldowns`, `gravityEffect`, `shieldEffect`, `healEffect` and `WorldState::areas` in `sim/world_state.h`. `movementSkill`, `controlSkill` and `protectSkill` in `CharacterRow`, `MatchConfig::skillsOn` and `EventType::SkillUse`.
+505. **A knockback with no direction** (night choice, owner review pending; T28; PLAN 14). When the raised origin of the enemy is the origin of the user, the direction has no length. The push then goes straight up.
+506. **A dash in a skill row** (night choice, owner review pending; T28; PLAN 14; as 486). A column that PLAN shows as a dash is 0 in the code, and nothing reads it.
+507. **A push into the ground** (night choice, owner review pending; T28; T31; PLAN 6, 14). Open point for the owner, no change made. Dash and Shove add their full velocity, also when it points into the ground of a player that stands on it. PLAN 6, step 4, then keeps the speed, so the downward part becomes horizontal speed. A Dash from rest at any pitch down to -87 degrees moves at about 476 units per second, as a level Dash does. Very close to the vertical the overclip lifts the player off the ground. A Dash from rest at -89 degrees rises 0.7 units, emits a `Land` and travels about 102 units in place of 68. A Shove from 100 units above a standing enemy lifts it by 39 units at a horizontal offset of 0.05 units, by 4 at 0.5 and by 1 at 1. From an offset of 8 on, the enemy stays on the ground. No test covers this. T31 can judge it. A possible rule: "When a skill pushes a grounded player into the ground, the velocity gets the clip of a landing."
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 14, "Skill mechanism": "A button that is held through the freeze uses its skill on the first `Playing` tick. Several skills on one tick apply in the order Movement, Control, Protect."
+- PLAN 14, `aim_ally`: "The range and the angle are measured from the eye. The line of sight runs from the eye to the teammate's origin. At equal angles the lower slot counts. A teammate at full health is a target too."
+- PLAN 14, Slow area: "The speed from which a player makes footsteps (section 6) does not change."
+- PLAN 14, Heal over time: "A point at full health is lost."
+- PLAN 14, Knockback: "With no direction it goes straight up."
+- PLAN 14, "Storage": "A death ends the timed effects of a player. Its areas stay."
+- PLAN 7, "Jump pad": "With a gravity factor, 800 and 400 are multiplied by it."
+- ADR 8, the costs of the slot order: "An area slows a player of a lower slot for one tick less."
+- ADR 6.6, `areas`: "owner, skill, origin, ticks left (0 = free)".
+- ADR 6.7, row `SkillUse`: the values of `pos2` in decision 494.

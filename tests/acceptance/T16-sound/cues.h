@@ -51,12 +51,12 @@ inline constexpr glm::vec3 kPos2{-1024.0f, 37.0f, 80.0f};
 inline constexpr glm::vec3 kSlot0Origin{-96.0f, 64.0f, 24.0f};
 inline constexpr glm::vec3 kSlot5Origin{96.0f, -64.0f, 24.0f};
 
-// The 11 values of `EventType` in the order of the enum (ADR 6.7).
-inline constexpr std::array<p341::EventType, 11> kEventTypes{
-    p341::EventType::Jump,       p341::EventType::Land,         p341::EventType::Footstep,
-    p341::EventType::JumpPad,    p341::EventType::WeaponSwitch, p341::EventType::WeaponFire,
-    p341::EventType::Impact,     p341::EventType::Damage,       p341::EventType::Death,
-    p341::EventType::ZoneUnlock, p341::EventType::MatchPhase,
+// The 12 values of `EventType` in the order of the enum (ADR 6.7).
+inline constexpr std::array<p341::EventType, 12> kEventTypes{
+    p341::EventType::Jump,     p341::EventType::Land,         p341::EventType::Footstep,
+    p341::EventType::JumpPad,  p341::EventType::WeaponSwitch, p341::EventType::WeaponFire,
+    p341::EventType::Impact,   p341::EventType::Damage,       p341::EventType::Death,
+    p341::EventType::SkillUse, p341::EventType::ZoneUnlock,   p341::EventType::MatchPhase,
 };
 
 inline const char *name(p341::SoundId sound) {
@@ -193,8 +193,8 @@ inline p341::WorldState placedState() {
     return state;
 }
 
-// The sample events of `type` for the view slot 0. For `Impact` the table of plan.md gives no cue
-// to any of them. For every other type it gives a cue to each of them. In a Damage and a Death,
+// The sample events of `type` for the view slot 0. For `Impact` and `SkillUse` the table gives no
+// cue to any of them. For every other type it gives a cue to each of them. In a Damage and a Death,
 // `player` is the victim and `other` is the attacker.
 inline std::vector<p341::GameEvent> sampleEvents(p341::EventType type) {
     switch (type) {
@@ -214,6 +214,8 @@ inline std::vector<p341::GameEvent> sampleEvents(p341::EventType type) {
         return {eventOf(type, kSlot5, kSlot0)};
     case p341::EventType::Death:
         return {eventOf(type, kSlot5, kSlot0), eventOf(type, kSlot0, kSlot5)};
+    case p341::EventType::SkillUse:
+        return {eventOf(type, kSlot5), eventOf(type, kSlot0)};
     case p341::EventType::ZoneUnlock:
         return {eventOf(type, p341::kNone)};
     case p341::EventType::MatchPhase:
@@ -222,7 +224,8 @@ inline std::vector<p341::GameEvent> sampleEvents(p341::EventType type) {
     return {};
 }
 
-// The first sample event of every event type: 11 events. Every one but the Impact gives a cue.
+// The first sample event of every event type: 12 events. Every one but the Impact and the SkillUse
+// gives a cue.
 inline std::vector<p341::GameEvent> oneEventPerType() {
     std::vector<p341::GameEvent> events;
     for (const p341::EventType type : kEventTypes) {

@@ -34,7 +34,8 @@ class World {
     // only, on every tick that holds fire with a refire timer of 0, a shot in the magazine of the
     // weapon in hand, no reload and no switch (PLAN 8). A switch starts by request in `Playing` and
     // `RoundEnd`. A reload starts by key in the same two phases, and by itself in `Playing` when
-    // fire is held with an empty magazine. In `Freeze` a command turns the view only, and in
+    // fire is held with an empty magazine. A skill is used in `Playing` only, on the tick on which
+    // its button goes down (PLAN 14). In `Freeze` a command turns the view only, and in
     // `MatchEnd` it does nothing. Needs a `load` that returned ok. Allocates no memory.
     void tick(std::span<const UserCmd> cmds);
 
