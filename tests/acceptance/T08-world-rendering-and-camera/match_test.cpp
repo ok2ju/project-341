@@ -15,6 +15,7 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -138,12 +139,13 @@ TEST_CASE("match: start loads the map and the players of the options or returns 
         CHECK(scene::activeSlots(match.world().state()) == row.active);
         CHECK(scene::sameBytes(match.previous(), match.world().state()));
 
-        // The same map, players and seed, loaded by hand, give the same state.
+        // The same map, players, characters and seed, loaded by hand, give the same state.
         const MapData map =
             movement::loaded(std::string(P341_ASSET_DIR) + "/maps/" + row.options.map + ".map");
         MatchConfig config = neutralMatchConfig();
         config.teamSize = row.options.teamSize;
         config.solo = row.options.solo;
+        std::ranges::copy(match.world().config().characters, config.characters);
         World reference;
         scene::loadWorld(reference, map, config, kSeed);
         CHECK(match.world().hash() == reference.hash());
