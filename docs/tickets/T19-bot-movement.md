@@ -52,7 +52,7 @@ Not tested: R9, every other test, is the two full runs of `ctest`. `w33`: ctest 
 
 ## Results
 
-Run on the development Mac on 2026-12-28, before the commit of the code.
+Run on the development Mac on 2026-12-28, before the commit of the code. Windows: CI run on pull request #37, see below.
 
 - All tests: `ctest --preset debug` gave `100% tests passed out of 387`, `ctest --preset release` gave `100% tests passed out of 393`. Both include every case of T19, and the release run includes the `slow` case. No build printed a compiler warning.
 - The stuck check (`slow`): 0, 0 and 1 stuck events on the seeds 1, 2 and 3. The limit is under 10.
@@ -67,5 +67,5 @@ Run on the development Mac on 2026-12-28, before the commit of the code.
 - The search of T18 changed, so its timing checks ran again: `nav_generation_s` 0.013, `nav_search_ms` 0.2678, 0.2812 and 0.2732 in three runs. The limits are 2 and 0.4.
 - The numbers above are from the runs after these changes.
 - Changes from the plan of T19: decisions 354 to 358 and 360 to 363.
-- Windows not verified.
-- Commit: not committed yet.
+- Windows CI: the run of pull request #37 on commit dad4e4f is green, `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52372150024). It builds the program and runs the tests.
+- Commit: dad4e4f on branch `T19-bot-movement`, after the tests commits 9db7f39 and 3c1c6c7. Merged to `main` as 1faed08 (#37).
