@@ -76,6 +76,8 @@ inline const char *name(p341::EventType type) {
         return "Footstep";
     case p341::EventType::JumpPad:
         return "JumpPad";
+    case p341::EventType::WeaponSwitch:
+        return "WeaponSwitch";
     case p341::EventType::WeaponFire:
         return "WeaponFire";
     case p341::EventType::Impact:
