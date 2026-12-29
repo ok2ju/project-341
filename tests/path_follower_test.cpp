@@ -28,6 +28,10 @@ namespace {
 const int kSlot = 0;
 const float kSpeedTolerance = 0.1f; // units per second
 
+const glm::vec2 kEast(1.0f, 0.0f);
+const glm::vec2 kNorth(0.0f, 1.0f);
+const glm::vec2 kSouth(0.0f, -1.0f);
+
 // The ring of T19 with a block 40 high in the short corridor. Side 1 starts in the long corridor.
 MapData blockRingMap() {
     return nav::roomMap({-16.0f, -16.0f, 0.0f}, {304.0f, 144.0f, 128.0f},
@@ -57,6 +61,17 @@ MapData cornerMap() {
                             movement::spawn({0.0f, -96.0f, 24.0f}, 0.0f, 0) +
                             movement::spawn({96.0f, -96.0f, 24.0f}, 180.0f, 1) +
                             movement::spawn({96.0f, 96.0f, 24.0f}, 180.0f, 1));
+}
+
+// The yard of T19 with a wall 1 thick between the rows Y 0 and Y 32. Its only gap is at the east
+// end.
+MapData thinWallMap() {
+    return nav::roomMap({-240.0f, -176.0f, 0.0f}, {240.0f, 176.0f, 128.0f},
+                        movement::box({-240.0f, 15.5f, 0.0f}, {112.0f, 16.5f, 128.0f}, "wall"),
+                        movement::spawn({-224.0f, -160.0f, 24.0f}, 0.0f, 0) +
+                            movement::spawn({-224.0f, 160.0f, 24.0f}, 0.0f, 0) +
+                            movement::spawn({224.0f, -160.0f, 24.0f}, 180.0f, 1) +
+                            movement::spawn({224.0f, 160.0f, 24.0f}, 180.0f, 1));
 }
 
 MatchConfig twoOnEachTeam() {
@@ -641,6 +656,125 @@ TEST_CASE("path follower: a sidestep keeps the waypoint at a corner") {
     CHECK(follower.path().front() == corner);
 }
 
+// Decision 431. Both rows have the teammate at one place, 32 units from box to box. It stands
+// behind the near goal and in front of the far one.
+TEST_CASE("path follower: a teammate behind the goal gives no sidestep") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 nearGoal = nodeOrigin(graph, {0.0f, 0.0f}, 0.0f);
+    const glm::vec3 farGoal = nodeOrigin(graph, {192.0f, 0.0f}, 0.0f);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, kSlot, {-22.0f, 0.0f, nearGoal.z});
+    players::placeOnGround(world, players::kTeammate, {40.0f, 0.0f, nearGoal.z});
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    CHECK(isSameDirection(wishDirection(follower.step(world, graph, nearGoal, 0.0f)), kEast));
+    follower.reset(kSlot, -1);
+    CHECK(isSameDirection(wishDirection(follower.step(world, graph, farGoal, 0.0f)), kSouth));
+}
+
+// Decision 431. The goal is 32 units away behind a wall, and the way to it leads east around the
+// wall. The teammate on that way is 40 units from box to box.
+TEST_CASE("path follower: a near goal behind a wall does not hide a teammate on the way") {
+    const MapData map = thinWallMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 start = nodeOrigin(graph, {0.0f, 0.0f}, 0.0f);
+    const glm::vec3 goal = nodeOrigin(graph, {0.0f, 32.0f}, 0.0f);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, kSlot, start);
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    REQUIRE(isSameDirection(wishDirection(follower.step(world, graph, goal, 0.0f)), kEast));
+    REQUIRE(follower.path().size() > 1);
+    players::placeOnGround(world, players::kTeammate, start + glm::vec3(70.0f, 0.0f, 0.0f));
+    CHECK(isSameDirection(wishDirection(follower.step(world, graph, goal, 0.0f)), kSouth));
+}
+
+// Decision 431. The teammate is on the line, 4 units from box to box, and moves north.
+TEST_CASE("path follower: a moving teammate with a higher slot makes way (table: 4 rows)") {
+    struct Row {
+        int slot;
+        int teammate;
+        float speed;
+        glm::vec2 wish;
+    };
+    const std::vector<Row> rows = {
+        {kSlot, players::kTeammate, kRightOfWaySpeed + 1.0f, kEast},
+        {kSlot, players::kTeammate, kRightOfWaySpeed - 1.0f, kSouth},
+        {players::kTeammate, kSlot, kRightOfWaySpeed + 1.0f, kSouth},
+        {players::kTeammate, kSlot, 0.0f, kSouth},
+    };
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {160.0f, 0.0f}, 0.0f);
+    for (const Row &row : rows) {
+        CAPTURE(row.slot);
+        CAPTURE(row.speed);
+        World world;
+        startWorld(world, map, twoOnEachTeam());
+        players::placeOnGround(world, row.slot, {-110.0f, 0.0f, goal.z});
+        put(world, row.teammate, {-76.0f, 0.0f, goal.z}, {0.0f, row.speed, 0.0f});
+        PathFollower follower;
+        follower.reset(row.slot, -1);
+        const UserCmd cmd = follower.step(world, graph, goal, 0.0f);
+        CHECK(isSameDirection(wishDirection(cmd), row.wish));
+    }
+}
+
+// Decision 431. The world never ticks, so the test alone moves the teammate from one side of the
+// line to the other.
+TEST_CASE("path follower: a follower keeps the side of its sidestep for a while") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {160.0f, 0.0f}, 0.0f);
+    const glm::vec3 southOfLine(-76.0f, -10.0f, goal.z);
+    const glm::vec3 northOfLine(-76.0f, 10.0f, goal.z);
+    const glm::vec3 away(-224.0f, 160.0f, goal.z);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, kSlot, {-110.0f, 0.0f, goal.z});
+    PathFollower follower;
+    const auto wishBeside = [&](glm::vec3 teammate) {
+        players::placeOnGround(world, players::kTeammate, teammate);
+        return wishDirection(follower.step(world, graph, goal, 0.0f));
+    };
+    for (const int callsWithout : {0, kSideHoldTicks - 1, kSideHoldTicks}) {
+        CAPTURE(callsWithout);
+        follower.reset(kSlot, -1);
+        REQUIRE(isSameDirection(wishBeside(southOfLine), kNorth));
+        for (int call = 0; call < callsWithout; ++call) {
+            REQUIRE(isSameDirection(wishBeside(away), kEast));
+        }
+        const bool isFree = callsWithout == kSideHoldTicks;
+        CHECK(isSameDirection(wishBeside(northOfLine), isFree ? kSouth : kNorth));
+    }
+}
+
+// Decision 431. A player that sidesteps and does not move stands at a wall. The world never ticks,
+// so the player keeps the speed of its row.
+TEST_CASE("path follower: a sidestep that gets nowhere changes its side") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {160.0f, 0.0f}, 0.0f);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, players::kTeammate, {-76.0f, -10.0f, goal.z});
+    for (const float speed : {0.0f, kSideWallSpeed}) {
+        CAPTURE(speed);
+        put(world, kSlot, {-110.0f, 0.0f, goal.z}, {0.0f, speed, 0.0f});
+        PathFollower follower;
+        follower.reset(kSlot, -1);
+        for (int call = 0; call < 3 * kSideWallTicks; ++call) {
+            CAPTURE(call);
+            const bool isTurned = speed == 0.0f && (call / kSideWallTicks) % 2 == 1;
+            const UserCmd cmd = follower.step(world, graph, goal, 0.0f);
+            CHECK(isSameDirection(wishDirection(cmd), isTurned ? kSouth : kNorth));
+        }
+    }
+}
+
 // Decision 356. The way over a low block is free, but the player must jump onto it, and only the
 // waypoint at the end of the jump link makes it jump.
 TEST_CASE("path follower: a sidestep keeps a waypoint on another height") {
@@ -839,4 +973,60 @@ TEST_CASE("path follower: a blocked node gets free while the player stands (tabl
         static_cast<void>(follower.step(world, graph, goal, 0.0f));
         CHECK(holds(pathOf(follower), blockedNode) == standsLong);
     }
+}
+
+// Decision 431. Only sidesteps in a row count for the change of the side. The player stands still
+// in every call, as at a wall.
+TEST_CASE("path follower: a call without a sidestep starts the count at a wall again") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {160.0f, 0.0f}, 0.0f);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, kSlot, {-110.0f, 0.0f, goal.z});
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    const auto wishBeside = [&](glm::vec3 teammate) {
+        players::placeOnGround(world, players::kTeammate, teammate);
+        return wishDirection(follower.step(world, graph, goal, 0.0f));
+    };
+    const glm::vec3 southOfLine(-76.0f, -10.0f, goal.z);
+    for (int call = 0; call < kSideWallTicks; ++call) {
+        REQUIRE(isSameDirection(wishBeside(southOfLine), kNorth));
+    }
+    REQUIRE(isSameDirection(wishBeside({-224.0f, 160.0f, goal.z}), kEast));
+    CHECK(isSameDirection(wishBeside(southOfLine), kNorth));
+}
+
+// Decision 431. The player never moves, but its speed is too high for the change at a wall. The
+// teammate is away in the call of the stuck event, so the next sidestep shows whether the side is
+// free.
+TEST_CASE("path follower: a stuck event frees the side of the sidestep") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {160.0f, 0.0f}, 0.0f);
+    const glm::vec3 start(-110.0f, 0.0f, goal.z);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    put(world, kSlot, start, {0.0f, kSideWallSpeed, 0.0f});
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    const auto wishBeside = [&](glm::vec3 teammate) {
+        players::placeOnGround(world, players::kTeammate, teammate);
+        return wishDirection(follower.step(world, graph, goal, 0.0f));
+    };
+    for (int call = 0; call < kStuckWindowTicks - 1; ++call) {
+        REQUIRE(isSameDirection(wishBeside({-76.0f, -10.0f, goal.z}), kNorth));
+    }
+    int callsWithout = 0;
+    while (follower.stuckEvents() == 0 && callsWithout < kSideHoldTicks - 1) {
+        wishBeside({-224.0f, 160.0f, goal.z});
+        ++callsWithout;
+    }
+    REQUIRE(follower.stuckEvents() == 1);
+    // The teammate stands north of the new way. The follower skips the waypoint beside it, so the
+    // way turns a little in this call.
+    const glm::vec2 wish = wishBeside({-72.0f, 10.0f, goal.z});
+    const glm::vec2 way = unit(glm::vec2(follower.path().front() - start));
+    CHECK(isSameDirection(wish, glm::vec2(way.y, -way.x)));
 }

@@ -79,7 +79,7 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 
 On macOS the mouse movement has the pointer acceleration of the system, so a fast movement turns the view further than a slow one over the same distance. Before a play session, switch it off: System Settings > Mouse > Advanced > Pointer acceleration.
 
-The flags. A flag and its value are two arguments, as in `--team-size 3`.
+The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `--headless` has no value.
 
 | Flag                       | Value                                                              |
 | -------------------------- | ------------------------------------------------------------------ |
@@ -91,13 +91,14 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`.
 | `--rounds N`               | the rounds a team needs to win, 1 or more. Default 7               |
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s |
+| `--headless`               | no value. Runs matches with bots only, with no window and no sound, prints a report and exits. Needs `--ticks`. Not allowed with `--bots 0`, `--screenshot` or `--size` |
 | `--quality LEVEL`          | `low` or `high`                                                    |
 | `--screenshot FILE`        | draws one frame off-screen, saves it as a PNG file and exits. Needs `--size` |
 | `--size WxH`               | the size of the screenshot in pixels, 1 to 8192 each, as in `1920x1080`. Needs `--screenshot` |
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--rounds`, `--seed`, `--ticks`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
+`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
 
 A screenshot run shows no window. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
@@ -105,7 +106,35 @@ A screenshot run shows no window. It runs the ticks of `--ticks` first, by defau
 ./build/debug/project341 --screenshot hud.png --size 1920x1080 --seed 1 --ticks 6300
 ```
 
-A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1 or a map that does not load, also shows a message box.
+A headless run plays N ticks as fast as it can. When a match ends before that, the next one starts at once with the seed raised by 1. The report goes to stdout and the log goes to stderr:
+
+```
+./build/release/project341 --headless --ticks 75000 --seed 1
+```
+
+```
+ticks=75000
+hash=e662484adc96ab52
+matches=1
+winners=b
+rounds_a=3
+rounds_b=9
+draws=0
+kills_a=38
+kills_b=51
+stuck=5
+invalid=0
+tick_ms_p50=0.01
+tick_ms_p99=0.37
+tick_ms_max=0.85
+```
+
+- `hash` is the hash of the world after the last tick. The same build gives the same hash for the same flags. Another compiler can give another one.
+- `matches` counts finished matches, and `winners` has one letter for each of them. The rounds, the draws, the kills and `stuck` also count the last match, which can still be running. `stuck` counts how often a bot got nowhere for 1 s.
+- The three times are milliseconds for one tick: the bots think, then the world ticks.
+- The exit code is 0 for a valid run. It is 1 for an invalid state: the run stops at that tick and still prints the report, with `invalid=1`. It is also 1 for a match that does not start: the run then writes one `[error]` line and no report. A report that cannot be written, for example on a full disk, also gives an `[error]` line and exit code 1. A headless run never shows a message box.
+
+A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1 or a map that does not load, also shows a message box, except in a headless run.
 
 A debug build logs each OpenGL error as a line that contains `GL error`. These runs check the drawing. Each one ends with exit code 0 and logs no such line.
 

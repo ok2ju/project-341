@@ -1,5 +1,6 @@
 #include "app/app.h"
 
+#include "app/headless.h"
 #include "app/input.h"
 #include "app/loop.h"
 #include "app/match.h"
@@ -27,6 +28,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <span>
@@ -90,6 +92,18 @@ int startupFailure(const std::string &message) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kDisplayName, message.c_str(), nullptr);
     return 1;
 }
+
+// The folder `assets` next to the executable (UTF-8). Empty when SDL does not know the executable.
+std::optional<std::string> findAssetDir() {
+    const char *basePath = SDL_GetBasePath(); // ends with a separator
+    if (basePath == nullptr) {
+        return std::nullopt;
+    }
+    return std::string(basePath) + "assets";
+}
+
+// The message of a findAssetDir that just failed.
+std::string noAssetDir() { return std::string("no folder of the executable: ") + SDL_GetError(); }
 
 void toggleFullscreen(SDL_Window *window) {
     const bool isFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -182,12 +196,6 @@ void updateCapture(SDL_Window *window, PlayerInput &input) {
     if (!captured) {
         input.actions.releaseMouseButtons();
     }
-}
-
-// The number of active players.
-int playerCount(const WorldState &state) {
-    return static_cast<int>(std::ranges::count_if(
-        state.players, [](const PlayerState &player) { return player.active; }));
 }
 
 // The match seed: from the command line, or from the system clock.
@@ -403,18 +411,16 @@ int runGame(const Options &options) {
         return startupFailure("the OpenGL functions do not load");
     }
 
-    const char *basePath = SDL_GetBasePath(); // ends with a separator
-    if (basePath == nullptr) {
-        return startupFailure(std::string("no folder of the executable: ") + SDL_GetError());
+    const std::optional<std::string> assetFolder = findAssetDir();
+    if (!assetFolder) {
+        return startupFailure(noAssetDir());
     }
-    const std::string assetDir = std::string(basePath) + "assets";
+    const std::string &assetDir = *assetFolder;
     const uint64_t seed = matchSeed(options);
     Match match;
     if (const MatchStart start = match.start(options, assetDir, seed); !start.ok) {
         return startupFailure(start.message);
     }
-    logInfo("match: map=" + options.map + " players=" +
-            std::to_string(playerCount(match.world().state())) + " seed=" + std::to_string(seed));
     Renderer renderer;
     if (const RendererStart start = renderer.init(match.world().map(), assetDir); !start.ok) {
         return startupFailure(start.message);
@@ -450,6 +456,17 @@ int runGame(const Options &options) {
     return 0;
 }
 
+// Runs bots only and prints the report to stdout. It opens no window, no sound device and no
+// message box, which would block a run in a script. Returns the exit code.
+int runWithoutWindow(const Options &options) {
+    const std::optional<std::string> assetDir = findAssetDir();
+    if (!assetDir) {
+        logError(noAssetDir());
+        return 1;
+    }
+    return headlessMain(options, *assetDir, matchSeed(options), std::cout);
+}
+
 } // namespace
 
 int runApp(int argc, char **argv) {
@@ -467,7 +484,8 @@ int runApp(int argc, char **argv) {
         return 1;
     }
 
-    const int exitCode = runGame(parsed.options);
+    const int exitCode =
+        parsed.options.headless ? runWithoutWindow(parsed.options) : runGame(parsed.options);
     SDL_Quit();
     return exitCode;
 }

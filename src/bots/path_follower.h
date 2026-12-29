@@ -20,6 +20,16 @@ inline constexpr float kYieldStripWidth = 30.0f;     // PLAN 9
 inline constexpr float kYieldStripLength = 96.0f;    // PLAN 9, ahead of the human
 inline constexpr float kStuckDistance = 32.0f;       // PLAN 9
 inline constexpr int kStuckWindowTicks = kTickRate;  // PLAN 9: 1 s
+// A follower does not sidestep a teammate with a higher slot that is faster than this: that one
+// makes way.
+inline constexpr float kRightOfWaySpeed = 80.0f; // units per second
+// A follower keeps the side of its sidestep until this many calls pass without one: 0.25 s. Calls
+// in a jump pad flight do not count.
+inline constexpr int kSideHoldTicks = 31;
+// After this many sidesteps in a row under this speed, something blocks the side. The follower then
+// takes the other one.
+inline constexpr int kSideWallTicks = 16;
+inline constexpr float kSideWallSpeed = 20.0f; // units per second
 // A stuck follower goes around the blocked nodes for this time after its last stuck event: 10 s.
 inline constexpr int kBlockedNodesTicks = 10 * kTickRate;
 // A player this near to a node, horizontally, has reached it. Half the width of the player box, so
@@ -63,7 +73,8 @@ class PathFollower {
 
   private:
     void followPath(const NavGraph &graph, const PlayerState &player, glm::vec3 destination);
-    void ageBlocked();
+    void countCall();
+    glm::vec2 sidestep(const PlayerState &player, glm::vec3 teammate, glm::vec2 direction);
     void searchAround(const NavGraph &graph, glm::vec3 origin, glm::vec3 destination);
     void searchPath(const NavGraph &graph, glm::vec3 origin, glm::vec3 destination);
     void removeReached(const NavGraph &graph, glm::vec3 origin);
@@ -97,6 +108,10 @@ class PathFollower {
     // ends with an arrival, a new destination or kBlockedNodesTicks calls without a stuck event.
     std::vector<int> blocked;
     int callsSinceStuck = 0; // the age of `blocked`
+
+    int side = 0;               // of the last sidestep: 1 right, -1 left, 0 free to choose
+    int callsSinceSidestep = 0; // the age of `side`
+    int slowSidesteps = 0;      // in a row, under kSideWallSpeed
 };
 
 } // namespace p341
