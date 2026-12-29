@@ -85,7 +85,7 @@ The owner reads these with the tests. Each is a reading of the Interface, not a 
 
 ## Results
 
-Run on the development Mac on 2026-12-29, before the commit of the code.
+Run on the development Mac on 2026-12-29, before the commit of the code. Windows: CI run on pull request #39, see below.
 
 - The tests of T20: `ctest --preset debug -L T20-perception` and `ctest --preset release -L T20-perception` gave `100% tests passed out of 25` each: the 24 cases and the build of the program.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 412`, `ctest --preset release` gave `100% tests passed out of 418`. Both include `check_includes`. No build printed a compiler warning.
@@ -94,4 +94,5 @@ Run on the development Mac on 2026-12-29, before the commit of the code.
 - The code: `src/bots/perception.h` and `.cpp`, `src/bots/bot.h` and `.cpp`, `src/bots/bot_team.h` and `.cpp`, and their entries in `src/CMakeLists.txt`. The decisions 364 to 375 are in `docs/DECISIONS.md`.
 - Changes from the plan of T20: the five radius constants behind `hearingRadius` and the function `isRoundStartTick` are new public names (decision 374). Plan step 1 ran together with step 2, because the compiler refuses an unused private field in an empty body.
 - No check covers these: the command of `Bot::think`, which T21 and T22 define; the stream of the bot generator and the offset formula (decision 373); the exact inclusive limits of the view angle and the hearing radius (decision 370); "only perception reads enemies", which the review of T21 checks.
-- Windows not verified.
+- Windows CI: the run of pull request #39 on commit c22f40b is green, `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52476009612). It builds the program and runs the tests.
+- Commit: c22f40b on branch `T20-perception`, after the tests commit 08c96a9. Merged to `main` as c786efc (#39).
