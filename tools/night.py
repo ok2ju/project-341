@@ -37,7 +37,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOGS = None  # the folder of this night, set by main
 NO_STOPS = False  # the flag --no-stops, set by main
-RETRY_SECONDS = 300  # before a failed session runs a second time
+SESSION_ATTEMPTS = 3
+RETRY_SECONDS = 300  # before a failed session runs again
 UNLOCKS = {}  # ticket: the tickets whose locked tests it may change, set by main
 
 # A session can wait for the usage limit to reset, so this is long. It only ends a session that hangs.
@@ -56,6 +57,9 @@ NO_STOPS_PROMPT = ' The owner chose the mode "no stops": follow the rules for it
 
 # Only the owner changes these. A trailing slash means the whole folder.
 PROTECTED = ("CLAUDE.md", "docs/PLAN.md", "docs/adr/", "tools/lock_tests.py", "tools/night.py", ".claude/")
+
+# A review counts for as long as nothing here changes.
+CODE_PATHS = ("src", "tests", "assets", "third_party", ".github", "CMakeLists.txt", "CMakePresets.json")
 
 # One row per build folder. The rows run at the same time, the commands of a row in order.
 CHECKS = {
@@ -86,8 +90,8 @@ class NightFailed(Exception):
 # --- git and files ---
 
 
-def git(*args):
-    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+def git(*args, env=None):
+    result = subprocess.run(["git", *args], cwd=ROOT, env=env, capture_output=True, text=True)
     if result.returncode != 0:
         raise TicketFailed(f"git {' '.join(args)} failed: {(result.stderr or result.stdout).strip()}")
     return result.stdout.strip()
@@ -164,11 +168,20 @@ def claude(prompt, cwd, *extra):
     except subprocess.TimeoutExpired:
         raise TicketFailed(f"a session ran longer than {SESSION_SECONDS // 3600} h")
     result = parse_result(run.stdout)
+    record = {"command": command[2:3] + list(extra), "exit": run.returncode, "stderr": run.stderr[-2000:], "result": result}
+    with open(LOGS / "sessions.jsonl", "a") as file:
+        file.write(json.dumps(record) + "\n")
     if result is None:
-        raise TicketFailed(f"claude gave no result: {(run.stderr or run.stdout).strip()[-500:]}")
-    if run.returncode != 0 or result.get("is_error"):
-        raise TicketFailed(f"claude failed: {str(result.get('result'))[-500:]}")
+        raise TicketFailed(f"claude gave no result, exit code {run.returncode}: {(run.stderr or run.stdout).strip()[-500:]}")
+    if not is_finished(run.returncode, result):
+        raise TicketFailed(f"claude failed with exit code {run.returncode}, is_error {result.get('is_error')}, "
+                           f"terminal_reason {result.get('terminal_reason')}. See {LOGS / 'sessions.jsonl'}")
     return result
+
+
+def is_finished(code, result):
+    """A session can end well and still give an exit code other than 0, so the result decides."""
+    return not result.get("is_error") and (code == 0 or result.get("terminal_reason") == "completed")
 
 
 def session(ticket, step, prompt, retries=3):
@@ -177,12 +190,19 @@ def session(ticket, step, prompt, retries=3):
     head = git("rev-parse", "HEAD")
     try:
         name = ("--name", f"night {ticket} {step}")
-        try:
-            result = claude(prompt, ROOT, *name)
-        except TicketFailed as error:  # a lost network, for example. Every step can run again
-            report(f"- {step}: {error}. It runs a second time")
-            time.sleep(RETRY_SECONDS)
-            result = claude(prompt, ROOT, *name)
+        for attempt in range(1, SESSION_ATTEMPTS + 1):
+            try:
+                result = claude(prompt, ROOT, *name)
+                break
+            except TicketFailed as error:  # a lost network, for example. Every step can run again
+                if has_passed(ticket, step):  # ask_verdict removed the old file, so this session wrote it
+                    report(f"- {step}: {error}. Its verdict is pass, so the step counts")
+                    result = {}
+                    break
+                if attempt == SESSION_ATTEMPTS:
+                    raise
+                report(f"- {step}: {error}. It runs again")
+                time.sleep(RETRY_SECONDS)
         (LOGS / f"{ticket}-{step}.json").write_text(json.dumps(result, indent=2))
         cost = result.get("total_cost_usd") or 0
         report(f"- {step}: finished, about ${cost:.2f} at list price, session `{result.get('session_id')}`")
@@ -248,11 +268,33 @@ def judged(ticket, step, prompt, run=session):
     for _ in range(2):
         run(ticket, step, prompt + ask_verdict(ticket, step))
         if has_passed(ticket, step):
+            keep_passed(ticket, step)
             return
     if NO_STOPS:
         report(f"- **open finding**: {step} gave no pass, read {verdict_file(ticket, step).relative_to(ROOT)} first")
         return
     raise TicketFailed(f"{step} gave no pass, see {verdict_file(ticket, step).relative_to(ROOT)}")
+
+
+def code_snapshot():
+    """The git tree of the files as they are now, new files included. It leaves the index alone."""
+    with tempfile.TemporaryDirectory() as temp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(pathlib.Path(temp) / "index")}
+        git("read-tree", "HEAD", env=env)
+        git("add", "-A", env=env)
+        return git("write-tree", env=env)
+
+
+def keep_passed(ticket, step):
+    path = scratch(ticket, "passed.json")
+    path.write_text(json.dumps({**json.loads(read(path) or "{}"), step: code_snapshot()}, indent=2) + "\n")
+
+
+def has_kept(ticket, *steps):
+    """True when one of the steps passed in an earlier run and no code or test changed since."""
+    kept = json.loads(read(scratch(ticket, "passed.json")) or "{}")
+    now = code_snapshot()
+    return any(step in kept and not git("diff", "--name-only", kept[step], now, "--", *CODE_PATHS) for step in steps)
 
 
 # --- checks ---
@@ -448,13 +490,21 @@ def work(ticket):
         plan_step(ticket)
         if "[test]" in text:
             commits = tests_step(ticket)
-        build(ticket, commits, "ship", f"/core:ship {ticket}")
-        git("add", "--intent-to-add", ".")  # review-diff does not see untracked files
-        judged(ticket, "code-review", f"Run the skill core:review-diff for {ticket}. The scope is everything that differs "
-               "from main, committed or not. Fix the findings "
-               "that hold, run core:ship again for the criteria that a fix voids, and review again, up to three "
-               "rounds. The verdict is fail when an important finding is still open.",
-               run=lambda ticket, step, prompt: build(ticket, commits, step, prompt))
+        check_tests(ticket, commits)
+        if status(ticket) == "done" and has_kept(ticket, "ship", "code-review"):
+            report("- ship: done in an earlier run, no code changed since")
+        else:
+            build(ticket, commits, "ship", f"/core:ship {ticket}")
+            keep_passed(ticket, "ship")
+        if has_kept(ticket, "code-review"):
+            report("- code-review: passed in an earlier run, no code changed since")
+        else:
+            git("add", "--intent-to-add", ".")  # review-diff does not see untracked files
+            judged(ticket, "code-review", f"Run the skill core:review-diff for {ticket}. The scope is everything that "
+                   "differs from main, committed or not. Fix the findings that hold, run core:ship again for the "
+                   "criteria that a fix voids, and review again, up to three rounds. Before a probe runs for longer "
+                   "than two minutes, look for a shorter one. The verdict is fail when an important finding is still "
+                   "open.", run=lambda ticket, step, prompt: build(ticket, commits, step, prompt))
 
     wanted = "needs-owner-check" if gate else "done"
     fixes = 2 * MAX_FIXES if NO_STOPS else MAX_FIXES
@@ -477,7 +527,7 @@ def finish(ticket, commits):
                if line.startswith("+") and "night choice" in line]
     title = ticket_text(ticket).splitlines()[0].lstrip("# ")
     git("add", "-A")
-    git("commit", "-m", f"{title}\n\nBuilt in a night run. Owner review pending.")
+    git("commit", "--allow-empty", "-m", f"{title}\n\nBuilt in a night run. Owner review pending.")
     for name in commits:
         lock_script("unlock", name)
     git("switch", "main")
@@ -576,6 +626,8 @@ def self_test():
     source = ROOT
     assert parse_result('{"result": "a"}') == {"result": "a"}
     assert parse_result('[{"type": "system"}, {"type": "result", "result": "b"}]')["result"] == "b"
+    assert is_finished(0, {}) and is_finished(1, {"terminal_reason": "completed", "is_error": False})
+    assert not is_finished(1, {}) and not is_finished(0, {"is_error": True, "terminal_reason": "completed"})
     assert parse_result("no JSON") is None and parse_result("[]") is None
     with tempfile.TemporaryDirectory() as temp:
         ROOT = pathlib.Path(temp).resolve() / "repo"
@@ -590,7 +642,8 @@ def self_test():
                                      ("T4-d", "T1", "[owner]"), ("T5-e", "T1", "[test]"), ("T6-f", "T1", "[test]"),
                                      ("T7-g", "T1", "[test]"), ("T8-h", "T1", "[test]"),
                                      ("T9-i", "T1", "[test]"), ("T10-j", "T1", "[test]"), ("T11-k", "T1", "[test]"),
-                                     ("T12-l", "T1", "[test]"), ("T13-m", "T1", "[test]")):
+                                     ("T12-l", "T1", "[test]"), ("T13-m", "T1", "[test]"),
+                                     ("T14-n", "T1", "[test]")):
             (ROOT / "docs" / "tickets" / f"{name}.md").write_text(
                 f"# {name}\n\nStatus: todo\nDepends on: {depends}\n\n- [ ] {check} x\n")
         git("init", "-q", "-b", "main")
@@ -638,6 +691,9 @@ def self_test():
                     scratch(ticket, "stopped.md").write_text("which option?")
                 if ticket in ("T6-f", "T13-m"):
                     scratch(ticket, "stopped.md").write_text("PLAN is not clear")
+            elif step == "code-review" and ticket == "T1-a":  # a failed session with a pass
+                scratch(ticket, f"night-{step}.md").write_text("Verdict: pass\n")
+                raise TicketFailed("a bad exit code")
             elif step in ("test-review", "code-review"):
                 scratch(ticket, f"night-{step}.md").write_text("fine\n**Verdict: pass**\n\n")
             elif step == "unlock-request":
@@ -666,11 +722,20 @@ def self_test():
         assert text.count("gets the order to take its recommended option") == 1 + 3  # T12, and T13 until it gives up
         assert "PLAN is not clear" in text
         assert "only the owner may change tests/acceptance/T1-a/a.cpp" in text
-        assert "no network. It runs a second time" in text
+        assert "no network. It runs again" in text and "a bad exit code. Its verdict is pass" in text
         assert read(ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp") == "T9-i"  # the request of T11 was refused
         assert read(ROOT / "tests" / "acceptance" / "T9-i" / "a.cpp") == "right"
         assert read(ROOT / "tests" / "acceptance" / "T11-k" / "a.cpp") == "test"
         assert text.count("**read it first**") == 1
+
+        # A red check, then a second run: the ship and the review of the first run count.
+        ticket = "T14-n"
+        run_checks = lambda name: "red"
+        assert not run_ticket(ticket)
+        run_checks = lambda name: None
+        assert run_ticket(ticket)
+        text = (LOGS / "report.md").read_text()
+        assert "ship: done in an earlier run" in text and "code-review: passed in an earlier run" in text
         assert json.loads(read(ROOT / ".claude" / "settings.local.json"))["permissions"]["deny"] == []
         assert "T1-a: change of locked tests for T7-g" in git("log", "--format=%s")
         assert git("branch", "--show-current") == "main" and not git("status", "--porcelain")
