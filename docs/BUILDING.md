@@ -70,7 +70,7 @@ The log file is `%APPDATA%\project-341\project-341\project341.log`.
 
 On both systems the build copies `assets/` next to the executable, into `build/<preset>/assets`.
 
-The program opens a window of 1280 x 720 and starts a match on the map. The human is slot 0, and the other players stand still until T22 adds the bots. PLAN 4 lists the keys. Close the window to end it.
+The program opens a window of 1280 x 720 and starts a match on the map. The human is slot 0, and bots play every other slot at the difficulty of their team. PLAN 4 lists the keys. Close the window to end it.
 
 | Key       | Does                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
@@ -97,12 +97,12 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`.
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-`--map`, `--team-size`, `--bots 0`, `--seed`, `--ticks`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
+`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--rounds`, `--seed`, `--ticks`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
 
 A screenshot run shows no window. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
 ```
-./build/debug/project341 --screenshot hud.png --size 1920x1080 --seed 1 --ticks 11800
+./build/debug/project341 --screenshot hud.png --size 1920x1080 --seed 1 --ticks 6300
 ```
 
 A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1 or a map that does not load, also shows a message box.

@@ -6,9 +6,9 @@
 // helpers and the belief helpers come from the folders of T06, T07, T10, T19 and T20 (plan.md,
 // Interface, "Helpers"). `nav::` comes with the header of T19.
 //
-// A bot keeps the view of its player, and a test turns a player only through `restoreState`. Every
-// player that is not a bot gets `senses::holdStill`, because an empty command has yaw 0 and turns
-// the player.
+// The command of a bot turns its player (T22). `loopStill` drops the commands of the bots, so there
+// a test turns a player only through `restoreState`. Every player that is not a bot gets
+// `senses::holdStill`, because an empty command has yaw 0 and turns the player.
 
 #include <doctest/doctest.h>
 

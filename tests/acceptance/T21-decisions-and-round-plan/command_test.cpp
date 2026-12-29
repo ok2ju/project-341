@@ -40,9 +40,11 @@ bool keepsView(const World &world, const UserCmd &cmd, int slot) {
 
 } // namespace
 
-// Criterion R9 (owner answer 2). Each loop puts the command of the think into the next tick.
+// Criterion R9 (owner answer 2). Each loop puts the command of the think into the next tick. Since
+// T22 a bot turns its view while it walks and fights. It keeps its view only with nothing to look
+// at, as in the subcase Hold. The tests of T22 check where a bot looks.
 TEST_CASE(
-    "command: a bot walks to its claimed node and keeps its view and stands for Fight and Hold") {
+    "command: a bot walks to its claimed node and turns its view and stands for Fight and Hold") {
     SUBCASE("LanePost: the bot reaches its claimed node inside 30 s") {
         constexpr int kMostLoops = 30 * kTickRate; // plan.md
         Stage stage(kLaneField, zoneConfig(1, kNeverTicks));
@@ -50,11 +52,9 @@ TEST_CASE(
         const glm::vec3 start = playerOf(stage.world, kBot).origin;
 
         players::Commands cmds = senses::holdStill(stage.world);
-        int viewFaults = 0;
         bool hasReached = false;
         for (int call = 0; call < kMostLoops && !hasReached; ++call) {
             cmds = loop(stage, cmds);
-            viewFaults += keepsView(stage.world, senses::cmdOf(cmds, kBot), kBot) ? 0 : 1;
             const int claim = stage.squad.team.claim(kBot);
             hasReached = stage.squad.bot(kBot).goal().kind == GoalKind::LanePost &&
                          nav::isNode(stage.graph, claim) &&
@@ -73,9 +73,8 @@ TEST_CASE(
         const int nearest = nearestNavNode(stage.graph, *post);
         CHECK(glm::distance(nav::originOf(stage.graph, claim), *post) ==
               glm::distance(nav::originOf(stage.graph, nearest), *post));
-        CHECK(viewFaults == 0);
-        CHECK(playerOf(stage.world, kBot).yaw == kYaw);
-        CHECK(playerOf(stage.world, kBot).pitch == kPitch);
+        CHECK(playerOf(stage.world, kBot).yaw != kYaw);
+        CHECK(playerOf(stage.world, kBot).pitch != kPitch);
         CHECK(stage.squad.bot(kBot).stuckEvents() == 0);
     }
 
@@ -89,11 +88,9 @@ TEST_CASE(
 
         players::Commands cmds = senses::holdStill(stage.world);
         int movingCalls = 0;
-        int viewFaults = 0;
         while (stage.world.state().tick < showTick) {
             cmds = loop(stage, cmds);
             movingCalls += follow::moves(senses::cmdOf(cmds, kBot)) ? 1 : 0;
-            viewFaults += keepsView(stage.world, senses::cmdOf(cmds, kBot), kBot) ? 0 : 1;
         }
         // The bot walks to its post.
         REQUIRE(stage.squad.bot(kBot).goal().kind == GoalKind::LanePost);
@@ -104,7 +101,6 @@ TEST_CASE(
                                    glm::vec3(kEnemyAhead, 0.0f, 0.0f));
         do {
             cmds = loop(stage, cmds);
-            viewFaults += keepsView(stage.world, senses::cmdOf(cmds, kBot), kBot) ? 0 : 1;
         } while (!isDecisionCall(stage.world, kBot));
         REQUIRE(senses::seesNow(stage.world, stage.squad.bot(kBot), kEnemy));
         checkGoal(stage.squad.bot(kBot).goal(),
@@ -114,15 +110,16 @@ TEST_CASE(
         int brokenCalls = isStill(senses::cmdOf(cmds, kBot)) ? 0 : 1;
         int fightCalls = 0;
         for (int call = 0; call < 2 * kDecisionTicks; ++call) {
+            // The bot shoots (T22). Its enemy must live, or the goal Fight ends.
+            shots::editPlayer(stage.world, kEnemy,
+                              [](PlayerState &player) { player.health = kFullHealth; });
             cmds = loop(stage, cmds);
             brokenCalls += isStill(senses::cmdOf(cmds, kBot)) ? 0 : 1;
-            viewFaults += keepsView(stage.world, senses::cmdOf(cmds, kBot), kBot) ? 0 : 1;
             fightCalls += stage.squad.bot(kBot).goal().kind == GoalKind::Fight ? 1 : 0;
         }
         REQUIRE(senses::seesNow(stage.world, stage.squad.bot(kBot), kEnemy));
         CHECK(fightCalls == 2 * kDecisionTicks);
         CHECK(brokenCalls == 0);
-        CHECK(viewFaults == 0);
     }
 
     SUBCASE("Hold: no movement") {

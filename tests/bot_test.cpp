@@ -255,8 +255,8 @@ TEST_CASE("bot: an enemy that the bot only hears gives Chase and not Fight") {
         {GoalKind::Chase, senses::beliefAbout(stage.squad.bot(kBot), kEnemy)->position, kEnemy});
 }
 
-// Decision 380. The unlocked zone, the lane post and Follow have one score. The zone has the
-// earliest row of the three in PLAN 9.
+// Decision 380. The unlocked zone and Follow have one score, and the zone has the earlier row in
+// PLAN 9. A bot with a lane takes the zone too: its post does not count after the unlock.
 TEST_CASE("bot: on equal scores the earlier row of the table wins (table: 2 rows)") {
     REQUIRE(kZoneScoreUnlocked == kLanePostScore);
     for (const bool isEscort : {false, true}) {
@@ -272,6 +272,38 @@ TEST_CASE("bot: on equal scores the earlier row of the table wins (table: 2 rows
         REQUIRE(stage.world.state().zoneUnlocked);
         checkGoal(stage.squad.bot(slot).goal(), {GoalKind::Zone, kZoneCentre, -1});
     }
+}
+
+// Decision 424. The bot walks to its post and waits there. It has the goal LanePost, and the factor
+// for the current goal must not hold it there when the zone unlocks.
+TEST_CASE("bot: the zone unlock ends the lane post with no contact") {
+    constexpr int kUnlockTicks = 10 * kTickRate;
+    Stage stage({.spawns = 1, .hasZone = true, .hasLanes = true}, zoneConfig(1, kUnlockTicks));
+    const std::optional<glm::vec3> post = stage.squad.team.post(kBot);
+    REQUIRE(post.has_value());
+    loopToFirstDecision(stage, kBot);
+    players::Commands cmds = senses::holdStill(stage.world);
+    glm::vec3 lastSpot{0.0f}; // of the bot, before the unlock
+    int otherGoals = 0;
+    while (true) {
+        cmds = loop(stage, cmds);
+        if (stage.world.state().zoneUnlocked) {
+            break;
+        }
+        lastSpot = playerOf(stage.world, kBot).origin;
+        otherGoals += stage.squad.bot(kBot).goal().kind == GoalKind::LanePost ? 0 : 1;
+    }
+    CHECK(otherGoals == 0);
+    const int claim = stage.squad.team.claim(kBot);
+    REQUIRE(nav::isNode(stage.graph, claim));
+    const glm::vec3 node = stage.graph.nodes[static_cast<std::size_t>(claim)].origin;
+    CHECK(glm::distance(lastSpot, node) <= kNavCellSize);
+
+    while (!isDecisionCall(stage.world, kBot)) {
+        cmds = loop(stage, cmds);
+    }
+    REQUIRE(stage.squad.bot(kBot).beliefs().empty());
+    checkGoal(stage.squad.bot(kBot).goal(), {GoalKind::Zone, kZoneCentre, -1});
 }
 
 // Decision 386. The bot saw the enemy on the block. The node nearest to that belief is on the block

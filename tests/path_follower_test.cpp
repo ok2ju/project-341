@@ -103,6 +103,32 @@ TEST_CASE("path follower: a player that lands away from its path searches again"
     CHECK(follower.stuckEvents() == 0);
 }
 
+// Decision 427. A bot strafes and slides between two calls of `step`. The test moves the player
+// around the corner instead. The old first waypoint is then behind the wall.
+TEST_CASE("path follower: a player that moved while it stood searches again") {
+    const MapData map = cornerMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {96.0f, 64.0f}, 0.0f);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, kSlot, nodeOrigin(graph, {-96.0f, -32.0f}, 0.0f));
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    static_cast<void>(follower.step(world, graph, goal, 0.0f));
+    REQUIRE_FALSE(follower.path().empty());
+    REQUIRE(follower.path().front().x < 0.0f);
+
+    const glm::vec3 behindCorner = nodeOrigin(graph, {32.0f, 64.0f}, 0.0f);
+    players::placeOnGround(world, kSlot, behindCorner);
+    static_cast<void>(follower.stand(world, graph, 0.0f));
+    static_cast<void>(follower.step(world, graph, goal, 0.0f));
+    REQUIRE_FALSE(follower.path().empty());
+    CHECK(follower.path().front().x > behindCorner.x);
+    for (const glm::vec3 waypoint : follower.path()) {
+        CHECK(waypoint.y > 0.0f); // the way leads straight to the goal and not around the corner
+    }
+}
+
 // Decision 361. The ledge starts at X 16, and the drop is 200 deep.
 TEST_CASE("path follower: a follower slows down before it drops from a ledge") {
     const float ledge = 200.0f;

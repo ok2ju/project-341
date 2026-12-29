@@ -1,11 +1,13 @@
 #pragma once
 
 #include "bots/bot_team.h"
+#include "bots/gunner.h"
 #include "bots/nav_graph.h"
 #include "bots/path_follower.h"
 #include "bots/perception.h"
 #include "core/pcg32.h"
 #include "sim/user_cmd.h"
+#include "sim/view.h"
 #include "sim/world.h"
 
 #include <glm/glm.hpp>
@@ -36,7 +38,7 @@ enum class GoalKind : uint8_t {
     Fight,    // a visible enemy
     Zone,     // go to the zone
     Help,     // a teammate in a fight
-    LanePost, // take the post of the lane, until the first contact of the round
+    LanePost, // take the post of the lane, until the first contact or the zone unlock
     Follow,   // the human. Only the escort has it, in the place of LanePost
     Chase,    // a remembered enemy
     Hold,     // stay
@@ -49,7 +51,7 @@ struct BotGoal {
     int slot; // the enemy, the teammate or the human. Else -1
 };
 
-// One bot (ADR 6.8, ADR 9): perception, then the decision, then the command. T22 adds the aim.
+// One bot (ADR 6.8, ADR 9): perception, then the decision, then the aim and the command.
 class Bot {
   public:
     // Forgets everything and seeds the generator of the bot from `seed` and `newSlot`. A slot
@@ -60,7 +62,9 @@ class Bot {
     // and after the update of `team`, in rising slot order. `team` is the team of the bot.
     //
     // The bot decides in the call where (tick + slot) % kDecisionTicks is 0. The command moves the
-    // player to its goal, or out of the way of the human, and keeps its view.
+    // player to its goal, out of the way of the human or as its fight needs. It turns the view and
+    // holds fire and reload by the rules of `Gunner`, at the difficulty of `team`. It never holds
+    // walk, crouch, zoom or a skill button, and it requests no weapon.
     UserCmd think(const World &world, const NavGraph &graph, BotTeam &team);
 
     // The enemies that the bot saw or heard. Valid until the next `think` or `reset`. Empty before
@@ -71,22 +75,28 @@ class Bot {
     // decision, and for a dead or inactive player.
     BotGoal goal() const { return currentGoal; }
 
+    // The aim of the last `think`. It has no target for a dead or inactive player.
+    const Gunner &gunner() const { return gunnerStage; }
+
     // Since the last `reset`, over all rounds.
     int stuckEvents() const { return stuckBefore + follower.stuckEvents(); }
 
   private:
     void startRound(int humanSlot);
     void decide(const World &world, const NavGraph &graph, BotTeam &team);
-    UserCmd move(const World &world, const NavGraph &graph);
+    UserCmd move(const World &world, const NavGraph &graph, Footwork footwork);
+    ViewAngles idleView(const World &world, const BotTeam &team, const UserCmd &movement) const;
 
     Perception perception;
     PathFollower follower;
+    Gunner gunnerStage;
     Pcg32 rng;
     BotGoal currentGoal{.kind = GoalKind::Hold, .target = glm::vec3(0.0f), .slot = -1};
     glm::vec3 destination{0.0f}; // where a moving goal leads. The last decision set it
     int slot = -1;               // -1: no `reset` yet
     int stuckBefore = 0;         // the stuck events of the rounds before this one
     bool hasStarted = false;     // the follower knows its slot and the human
+    bool isTravelling = false;   // in the last call, along a path of the follower
     bool hadContact = false;     // the first contact of this round has come (PLAN 9)
 };
 

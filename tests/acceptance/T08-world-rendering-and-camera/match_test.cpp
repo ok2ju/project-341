@@ -171,11 +171,6 @@ TEST_CASE("match: tick keeps the state before it and sends the command to slot 0
     CHECK(after.tick == static_cast<std::uint64_t>(ticks));
     CHECK(match.previous().tick == static_cast<std::uint64_t>(ticks - 1));
     CHECK(scene::horizontal(after.players[0].origin - before.players[0].origin) > 50.0f);
-    for (int slot = 1; slot < kMaxPlayers; ++slot) {
-        CAPTURE(slot);
-        CHECK(scene::playerOf(after, slot).origin.x == scene::playerOf(before, slot).origin.x);
-        CHECK(scene::playerOf(after, slot).origin.y == scene::playerOf(before, slot).origin.y);
-    }
 
     // Equal seed and commands give equal states. The seed reaches the world.
     CHECK(hashAfterTicks(kSeed, ticks) == match.world().hash());

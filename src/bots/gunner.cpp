@@ -1,0 +1,340 @@
+#include "bots/gunner.h"
+
+#include "bots/path_follower.h"
+#include "map/map.h"
+#include "sim/game_event.h"
+#include "sim/match_config.h"
+#include "sim/trace.h"
+#include "sim/world_state.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <numbers>
+
+namespace p341 {
+
+namespace {
+
+// NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
+
+// The difficulty table of PLAN 9. Every value is [tune].
+constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
+    {
+        {
+            .reactionTicks = 75, // 600 ms
+            .turnSpeed = 180.0f,
+            .aimError = 8.0f,
+            .headAim = 0.05f,
+            .recoilCompensation = 0.0f,
+            .burstShots = 12,
+        },
+        {
+            .reactionTicks = 57, // 450 ms
+            .turnSpeed = 270.0f,
+            .aimError = 5.0f,
+            .headAim = 0.15f,
+            .recoilCompensation = 0.25f,
+            .burstShots = 9,
+        },
+        {
+            .reactionTicks = 40, // 320 ms
+            .turnSpeed = 400.0f,
+            .aimError = 3.0f,
+            .headAim = 0.3f,
+            .recoilCompensation = 0.5f,
+            .burstShots = 7,
+        },
+        {
+            .reactionTicks = 29, // 230 ms
+            .turnSpeed = 600.0f,
+            .aimError = 1.8f,
+            .headAim = 0.45f,
+            .recoilCompensation = 0.75f,
+            .burstShots = 5,
+        },
+        {
+            .reactionTicks = 20, // 160 ms
+            .turnSpeed = 900.0f,
+            .aimError = 1.0f,
+            .headAim = 0.6f,
+            .recoilCompensation = 0.9f,
+            .burstShots = 4,
+        },
+    },
+};
+
+// NOLINTEND(readability-magic-numbers): the end of the table
+
+constexpr float kFullTurn = 360.0f;
+constexpr float kMinViewDistance = 1.0f; // units, a nearer point gives no direction
+constexpr int kDropSamples = 4;          // of the drop test, up to kStrafeLookAhead
+constexpr float kDropSampleStep = kStrafeLookAhead / kDropSamples; // units
+
+ViewAngles viewOf(const PlayerState &player) { return {.yaw = player.yaw, .pitch = player.pitch}; }
+
+float speedOf(const PlayerState &player) { return glm::length(glm::vec2(player.velocity)); }
+
+bool isVisible(const Belief &belief) {
+    return belief.source == BeliefSource::Seen && belief.age == 0;
+}
+
+std::size_t indexOf(int slot) { return static_cast<std::size_t>(slot % kMaxTeamSize); }
+
+// The turn from one view to another: x yaw, the short way, and y pitch, in degrees.
+glm::vec2 turnBetween(ViewAngles from, ViewAngles to) {
+    return {std::remainder(to.yaw - from.yaw, kFullTurn), to.pitch - from.pitch};
+}
+
+// The view after a turn from `from` toward `to` by at most `limit` degrees.
+ViewAngles turnToward(ViewAngles from, ViewAngles to, float limit) {
+    glm::vec2 turn = turnBetween(from, to);
+    const float size = glm::length(turn);
+    if (size == 0.0f) {
+        return from;
+    }
+    turn *= std::min(limit / size, 1.0f);
+    return {
+        .yaw = std::remainder(from.yaw + turn.x, kFullTurn),
+        .pitch = std::clamp(from.pitch + turn.y, -kMaxPitch, kMaxPitch),
+    };
+}
+
+// The centre of the head box or of the body box of the believed enemy.
+glm::vec3 aimPoint(const Belief &belief, bool isHead) {
+    const HitVolumes volumes = hitVolumes(belief.crouched);
+    const glm::vec3 centre = isHead ? (volumes.headMins + volumes.headMaxs) * 0.5f
+                                    : (volumes.bodyMins + volumes.bodyMaxs) * 0.5f;
+    return belief.position + centre;
+}
+
+// True when the floor falls by more than a step within kStrafeLookAhead units along the horizontal
+// direction `direction`. The player box walks there in samples and climbs steps. A wall ends it.
+bool hasDrop(const World &world, const PlayerState &player, glm::vec3 direction) {
+    const MapData &map = world.map();
+    const float step = world.config().move.stepHeight;
+    const glm::vec3 maxs = playerMaxs(player.crouched);
+    glm::vec3 origin = player.origin;
+    for (int sample = 0; sample < kDropSamples; ++sample) {
+        const glm::vec3 raised =
+            traceBox(map, origin, origin + glm::vec3(0.0f, 0.0f, step), kPlayerMins, maxs).end;
+        const Trace move =
+            traceBox(map, raised, raised + (direction * kDropSampleStep), kPlayerMins, maxs);
+        // A floor that is exactly one step lower is no drop.
+        const float lowest = origin.z - step - (2.0f * kTraceStopDistance);
+        const Trace fall =
+            traceBox(map, move.end, {move.end.x, move.end.y, lowest}, kPlayerMins, maxs);
+        if (fall.fraction == 1.0f) {
+            return true;
+        }
+        if (move.fraction < 1.0f) {
+            return false;
+        }
+        origin = fall.end;
+    }
+    return false;
+}
+
+} // namespace
+
+const DifficultyRow &difficultyRow(int difficulty) {
+    return kDifficultyRows[static_cast<std::size_t>(
+        std::clamp(difficulty, kMinDifficulty, kMaxDifficulty) - kMinDifficulty)];
+}
+
+// The Box-Muller transform: a random direction with a length of the right distribution.
+glm::vec2 drawAimError(Pcg32 &rng, float deviation) {
+    const float length = deviation * std::sqrt(-2.0f * std::log(1.0f - pcg32Unit(rng)));
+    const float angle = 2.0f * std::numbers::pi_v<float> * pcg32Unit(rng);
+    return {length * std::cos(angle), length * std::sin(angle)};
+}
+
+bool drawHeadAim(Pcg32 &rng, float share) { return pcg32Unit(rng) < share; }
+
+ViewAngles viewToPoint(const PlayerState &player, glm::vec3 point) {
+    const glm::vec3 eye = player.origin + glm::vec3(0.0f, 0.0f, eyeHeight(player.crouched));
+    const glm::vec3 way = point - eye;
+    const float distance = glm::length(glm::vec2(way));
+    if (distance < kMinViewDistance) {
+        return viewOf(player);
+    }
+    return {
+        .yaw = glm::degrees(std::atan2(way.y, way.x)),
+        .pitch = glm::degrees(std::atan2(way.z, distance)),
+    };
+}
+
+void Gunner::reset(int newSlot) {
+    *this = Gunner{};
+    slot = newSlot;
+}
+
+Footwork Gunner::plan(const World &world, const WeaponRow &row, const DifficultyRow &difficulty,
+                      std::span<const Belief> beliefs, int fightSlot, Pcg32 &rng) {
+    const PlayerState &player = world.state().players[static_cast<std::size_t>(slot)];
+    updateSights(beliefs);
+    countShots(world);
+    const Belief *target = chooseTarget(player, difficulty, beliefs, fightSlot);
+    targetSlot = target == nullptr ? -1 : target->slot;
+    turnLimit = difficulty.turnSpeed * kTickSeconds;
+
+    const int32_t shots = player.magazine[0];
+    const bool isReloading = player.reloadTimer > 0;
+    const bool seesEnemy = std::ranges::any_of(beliefs, isVisible);
+    wantsReload = !isReloading && (shots == 0 || (!seesEnemy && 2 * shots < row.magazine));
+    mustStop = row.spreadMove > kStopSpreadMove;
+    canFire = false;
+    strafe = 0.0f;
+    if (target == nullptr) {
+        return Footwork::Goal;
+    }
+
+    if (!hasBurst) {
+        hasBurst = true;
+        shotsOfBurst = 0;
+        isHeadBurst = drawHeadAim(rng, difficulty.headAim);
+    }
+    moveError(difficulty.aimError, rng);
+    const ViewAngles aim = viewToPoint(player, aimPoint(*target, isHeadBurst));
+    const RecoilOffset recoil = player.recoilOffset;
+    wanted = {
+        .yaw = aim.yaw + error.x - (difficulty.recoilCompensation * recoil.yaw),
+        .pitch = std::clamp(aim.pitch + error.y - (difficulty.recoilCompensation * recoil.pitch),
+                            -kMaxPitch, kMaxPitch),
+    };
+    const bool hasReload = isReloading || wantsReload;
+    canFire = world.state().phase == MatchPhase::Playing && !hasReload &&
+              shotsOfBurst < difficulty.burstShots;
+
+    if (fightSlot != -1 && player.grounded && (hasReload || !mustStop)) {
+        planStrafe(world, player, rng);
+        return Footwork::Strafe;
+    }
+    return mustStop && !hasReload ? Footwork::Stand : Footwork::Goal;
+}
+
+UserCmd Gunner::act(const World &world, const UserCmd &movement, ViewAngles idleView) {
+    const PlayerState &player = world.state().players[static_cast<std::size_t>(slot)];
+    if (targetSlot == -1) {
+        wanted = idleView;
+    }
+    const ViewAngles view = turnToward(viewOf(player), wanted, turnLimit);
+
+    const glm::vec2 direction = (glm::vec2(viewForward(player.yaw, 0.0f)) * movement.forward) +
+                                (glm::vec2(viewRight(player.yaw)) * movement.right);
+    UserCmd cmd = moveCommand(direction, view.yaw);
+    cmd.pitch = view.pitch;
+    cmd.buttons = movement.buttons;
+    if (movement.forward == 0.0f && movement.right == 0.0f) {
+        cmd.right = strafe;
+    }
+
+    if (wantsReload) {
+        cmd.buttons |= kButtonReload;
+    }
+    // A player moves before it shoots in one tick, so a movement would speed the shot up.
+    const bool isStill =
+        cmd.forward == 0.0f && cmd.right == 0.0f && speedOf(player) <= kSpreadSpeedMin;
+    if (canFire && (isStill || !mustStop) && glm::length(turnBetween(view, wanted)) <= kFireAngle) {
+        cmd.buttons |= kButtonFire;
+    }
+    return cmd;
+}
+
+// Counts this call for the reaction to each enemy.
+void Gunner::updateSights(std::span<const Belief> beliefs) {
+    std::array<bool, kMaxTeamSize> isSeen{};
+    for (const Belief &belief : beliefs) {
+        isSeen[indexOf(belief.slot)] = isVisible(belief);
+    }
+    for (std::size_t i = 0; i < sights.size(); ++i) {
+        Sight &sight = sights[i];
+        const bool isNew = sight.reactionAge == -1 || sight.hiddenCalls >= kSightGapTicks;
+        if (isSeen[i]) {
+            sight.reactionAge = isNew ? 0 : sight.reactionAge + 1;
+            sight.hiddenCalls = 0;
+        } else if (!isNew) {
+            ++sight.reactionAge;
+            ++sight.hiddenCalls;
+        }
+    }
+}
+
+const Belief *Gunner::chooseTarget(const PlayerState &player, const DifficultyRow &difficulty,
+                                   std::span<const Belief> beliefs, int fightSlot) const {
+    const Belief *nearest = nullptr;
+    float smallest = std::numeric_limits<float>::infinity();
+    for (const Belief &belief : beliefs) { // in slot order, so the lowest slot wins on a tie
+        if (!isVisible(belief) ||
+            sights[indexOf(belief.slot)].reactionAge < difficulty.reactionTicks) {
+            continue;
+        }
+        if (int{belief.slot} == fightSlot) {
+            return &belief;
+        }
+        const float distance = glm::distance(player.origin, belief.position);
+        if (distance < smallest) {
+            smallest = distance;
+            nearest = &belief;
+        }
+    }
+    return nearest;
+}
+
+void Gunner::moveError(float deviation, Pcg32 &rng) {
+    if (errorCalls == -1) {
+        errorTo = drawAimError(rng, deviation);
+        errorCalls = kAimErrorTicks - 1; // the line to the second draw starts below
+    }
+    ++errorCalls;
+    if (errorCalls == kAimErrorTicks) {
+        errorFrom = errorTo;
+        errorTo = drawAimError(rng, deviation);
+        errorCalls = 0;
+    }
+    const float share = static_cast<float>(errorCalls) / static_cast<float>(kAimErrorTicks);
+    error = errorFrom + ((errorTo - errorFrom) * share);
+}
+
+// Counts the shots of the bot. A burst ends when the next tick is kBurstPauseTicks after its last
+// shot, also when it has shots left. Until then a burst with all its shots is the pause.
+void Gunner::countShots(const World &world) {
+    const uint64_t tick = world.state().tick;
+    for (const GameEvent &event : world.events()) {
+        if (event.type == EventType::WeaponFire && int{event.player} == slot) {
+            ++shotsOfBurst;
+            lastShotTick = tick;
+        }
+    }
+    if (shotsOfBurst > 0 && tick + 1 >= lastShotTick + uint64_t{kBurstPauseTicks}) {
+        hasBurst = false;
+    }
+}
+
+// Takes the side of the strafe for the view of this command. A drop turns it at once.
+void Gunner::planStrafe(const World &world, const PlayerState &player, Pcg32 &rng) {
+    const auto startSide = [&](float side) {
+        constexpr int kCounts = kStrafeMaxTicks - kStrafeMinTicks + 1;
+        strafeSide = side;
+        strafeCalls =
+            kStrafeMinTicks + static_cast<int>(pcg32Unit(rng) * static_cast<float>(kCounts));
+    };
+    if (strafeSide == 0.0f) {
+        constexpr float kHalf = 0.5f;
+        startSide(pcg32Unit(rng) < kHalf ? 1.0f : -1.0f);
+    } else if (strafeCalls == 0) {
+        startSide(-strafeSide);
+    }
+    const glm::vec3 right = viewRight(turnToward(viewOf(player), wanted, turnLimit).yaw);
+    if (hasDrop(world, player, right * strafeSide)) {
+        if (hasDrop(world, player, right * -strafeSide)) {
+            return;
+        }
+        startSide(-strafeSide);
+    }
+    --strafeCalls;
+    strafe = strafeSide;
+}
+
+} // namespace p341

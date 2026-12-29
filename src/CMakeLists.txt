@@ -38,6 +38,7 @@ target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 p341_add_module(bots
     bots/bot.cpp bots/bot.h
     bots/bot_team.cpp bots/bot_team.h
+    bots/gunner.cpp bots/gunner.h
     bots/nav_graph.cpp bots/nav_graph.h
     bots/nav_search.cpp
     bots/path_follower.cpp bots/path_follower.h

@@ -61,21 +61,6 @@ glm::vec2 unit(glm::vec2 v) {
     return length > 0.0f ? v / length : glm::vec2(0.0f);
 }
 
-// The command that moves along the horizontal direction `wish` at full size, for a player that
-// looks along `yaw`.
-UserCmd moveCommand(glm::vec2 wish, float yaw) {
-    UserCmd cmd{};
-    cmd.yaw = yaw;
-    const float forward = glm::dot(wish, glm::vec2(viewForward(yaw, 0.0f)));
-    const float right = glm::dot(wish, glm::vec2(viewRight(yaw)));
-    const float size = std::max(std::abs(forward), std::abs(right));
-    if (size > 0.0f) {
-        cmd.forward = forward / size;
-        cmd.right = right / size;
-    }
-    return cmd;
-}
-
 // --- Avoidance (PLAN 9) --------------------------------------------------------------------------
 
 bool isLivingTeammate(const WorldState &state, int slot, int other) {
@@ -168,6 +153,19 @@ glm::vec2 yieldDirection(const WorldState &state, int slot, int humanSlot) {
 
 } // namespace
 
+UserCmd moveCommand(glm::vec2 direction, float yaw) {
+    UserCmd cmd{};
+    cmd.yaw = yaw;
+    const float forward = glm::dot(direction, glm::vec2(viewForward(yaw, 0.0f)));
+    const float right = glm::dot(direction, glm::vec2(viewRight(yaw)));
+    const float size = std::max(std::abs(forward), std::abs(right));
+    if (size > 0.0f) {
+        cmd.forward = forward / size;
+        cmd.right = right / size;
+    }
+    return cmd;
+}
+
 void PathFollower::reset(int newSlot, int newHumanSlot) {
     *this = PathFollower{};
     ownSlot = newSlot;
@@ -248,9 +246,10 @@ UserCmd PathFollower::stand(const World &world, const NavGraph &graph, float yaw
 
 std::span<const glm::vec3> PathFollower::path() const { return std::span(waypoints).subspan(next); }
 
-// Searches when the destination is new, when the player was moved away from its goal and when it
-// lands. Then removes the waypoints behind the player. A search that found nothing is not repeated
-// before the next landing.
+// Searches when the destination is new, when the player was moved away from its goal, when it lands
+// and when it was moved since the last call: a bot strafes and slides between two calls. Then
+// removes the waypoints behind the player. A search that found nothing is not repeated before the
+// next landing or move.
 //
 // A player can land far from its path: it slid from a ramp, dropped at full speed or touched a jump
 // pad on its way. The straight line back to the old waypoint can then end under it or cross the pad
@@ -267,7 +266,10 @@ void PathFollower::followPath(const NavGraph &graph, const PlayerState &player,
     const bool isNew = !hasSearched || destination != lastDestination;
     const bool hasLeftGoal =
         hasFoundPath && path().empty() && !hasReached(origin, waypoints.back());
-    if (isNew || hasLeftGoal || hasLanded) {
+    const bool wasMoved =
+        player.grounded && horizontalDistance(origin, lastOrigin) > kPathArriveDistance;
+    lastOrigin = origin;
+    if (isNew || hasLeftGoal || hasLanded || wasMoved) {
         if (isNew) {
             blocked.clear();
         }
