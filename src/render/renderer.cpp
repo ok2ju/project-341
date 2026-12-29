@@ -293,7 +293,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     if (width <= 0 || height <= 0) {
         return; // a minimized window
     }
-    const glm::mat4 projection = projectionMatrix(kDefaultHorizontalFov, width, height);
+    const glm::mat4 projection = projectionMatrix(view.horizontalFov, width, height);
     const glm::mat4 viewProjection = projection * viewMatrix(view.camera);
 
     glEnable(GL_DEPTH_TEST);
@@ -330,6 +330,11 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     // The weapon is in front of everything: a near wall must not cut into it.
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_CULL_FACE);
+    // A zoom does not move or enlarge it.
+    const glm::mat4 weaponViewProjection =
+        projectionMatrix(kDefaultHorizontalFov, width, height) * viewMatrix(view.camera);
+    glUniformMatrix4fv(worldUniforms.viewProjection, 1, GL_FALSE,
+                       glm::value_ptr(weaponViewProjection));
     drawWeapon(view);
 
     // The lines show through walls.

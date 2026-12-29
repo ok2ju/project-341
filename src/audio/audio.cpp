@@ -192,10 +192,15 @@ void Audio::tick(std::span<const GameEvent> events, const WorldState &state, int
         }
         return;
     }
+    bool hitStarted = false;
     for (const GameEvent &event : events) {
         const std::optional<SoundCue> cue = soundCue(event, state, viewSlot);
-        if (cue && engine->play(*cue)) {
+        if (!cue || (cue->sound == SoundId::Hit && hitStarted)) {
+            continue;
+        }
+        if (engine->play(*cue)) {
             ++startedCount;
+            hitStarted = hitStarted || cue->sound == SoundId::Hit;
         }
     }
 }

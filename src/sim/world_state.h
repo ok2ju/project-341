@@ -62,10 +62,11 @@ struct PlayerState {
     float pitch = 0.0f;            // degrees, from the last command
     float footstepDistance = 0.0f; // ground travel since the last Footstep event
     int32_t health = 0;
-    int32_t shield = 0;                           // absorbs damage before health
-    int32_t refireTimer = 0;                      // ticks until the next shot is allowed
-    int32_t reloadTimer = 0;                      // ticks until the reload ends, 0 = no reload runs
-    int32_t switchTimer = 0;                      // ticks until the switch ends, 0 = no switch runs
+    int32_t shield = 0;      // absorbs damage before health
+    int32_t refireTimer = 0; // ticks until the next shot is allowed
+    int32_t reloadTimer = 0; // ticks until the reload ends, 0 = no reload runs
+    int32_t switchTimer = 0; // ticks until the switch ends, 0 = no switch runs
+    int32_t zoomTimer = 0;   // ticks until the zoom is active, 0 = no zoom-in runs
     std::array<int32_t, kWeaponSlots> magazine{}; // shots in it. Index 0 is weapon slot 1
     std::array<int32_t, kWeaponSlots> reserve{};  // spare shots, kInfiniteReserve = infinite
     RecoilOffset recoilOffset;
@@ -80,7 +81,8 @@ struct PlayerState {
     uint8_t character = kNone;         // the ID, kNone = no character
     uint8_t weaponSlot = kBaseSlot;    // in hand. It changes when a switch ends
     uint8_t pendingSlot = 0;           // the slot that the running switch brings, 0 = none runs
-    std::array<uint8_t, 2> reserved{}; // always zero. Fills the struct up to 4-byte alignment
+    bool zoomed = false;               // the zoom is active
+    std::array<uint8_t, 1> reserved{}; // always zero. Fills the struct up to 4-byte alignment
 };
 
 struct WorldState {
