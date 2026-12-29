@@ -91,6 +91,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--bots 0`                 | solo: no bots and no rounds. No other value is allowed             |
 | `--skill K`                | the difficulty of both teams, 1 to 5. Default 3                    |
 | `--skill-a K`, `--skill-b K` | the difficulty of one team. Each wins over `--skill`, in any order |
+| `--chars-a LIST`, `--chars-b LIST` | the characters of one team in slot order: code names separated by commas, as in `Bolt,Mast`, one for each player of the team. A name must have the same upper and lower case letters as in the roster: `Bolt`, not `bolt`. Duplicates are allowed. With `--bots 0`, `--chars-a` takes one name and `--chars-b` is not allowed. Default: a random draft from the match seed |
 | `--rounds N`               | the rounds a team needs to win, 1 or more. Default 7               |
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s |
@@ -101,7 +102,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
+`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
 
 A screenshot run shows no window. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
@@ -117,7 +118,7 @@ A headless run plays N ticks as fast as it can. When a match ends before that, t
 
 ```
 ticks=75000
-hash=e662484adc96ab52
+hash=f156691b3ae7da02
 matches=1
 winners=b
 rounds_a=3
@@ -163,7 +164,7 @@ The script checks its tables first and ends with an `AssertionError` when a rule
 The WAV files in `assets/sounds` are the output of a script and are committed. Do not edit them by hand: change the script, then run it. It needs only the standard library of Python 3 (last run with 3.14.8).
 
 ```
-python3 tools/gen_sounds.py             # writes the 14 files to assets/sounds
+python3 tools/gen_sounds.py             # writes the 15 files to assets/sounds
 python3 tools/gen_sounds.py <folder>    # writes them to another folder, to compare
 ```
 

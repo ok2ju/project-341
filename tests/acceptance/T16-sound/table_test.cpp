@@ -14,9 +14,9 @@ using namespace cues;
 
 // Criterion A1, and the worries "an event type has no row and the test still passes on a short
 // table", "a row has both a sound and a reason or neither", "the table says sound and soundCue
-// gives none" and "a cue names a sound with no file". The loop runs over the 10 types of the test,
+// gives none" and "a cue names a sound with no file". The loop runs over the 11 types of the test,
 // not over the rows of the table.
-TEST_CASE("table: every event type has a sound or a listed reason for none (table: the 10 "
+TEST_CASE("table: every event type has a sound or a listed reason for none (table: the 11 "
           "event types)") {
     // MatchPhase is the last value of the enum, so `kEventTypes` holds every type.
     REQUIRE(kEventTypes.size() == static_cast<std::size_t>(EventType::MatchPhase) + 1U);

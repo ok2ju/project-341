@@ -27,6 +27,8 @@ p341_add_module(map map/map.cpp map/map.h)
 target_link_libraries(p341_map PUBLIC p341_core glm::glm)
 
 p341_add_module(sim
+    sim/character.cpp sim/character.h
+    sim/draft.cpp sim/draft.h
     sim/move.cpp sim/move.h
     sim/trace.cpp sim/trace.h
     sim/weapon.cpp sim/weapon.h

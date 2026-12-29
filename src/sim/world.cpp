@@ -1,6 +1,7 @@
 #include "sim/world.h"
 
 #include "core/log.h"
+#include "sim/character.h"
 #include "sim/move.h"
 #include "sim/trace.h"
 #include "sim/weapon.h"
@@ -38,6 +39,10 @@ int activePlayers(const MatchConfig &config, int team) {
 
 bool isZoneOn(const MatchConfig &config) { return config.zoneWinTicks > 0 && !config.solo; }
 
+bool isActiveSlot(const MatchConfig &config, int slot) {
+    return slot % kMaxTeamSize < activePlayers(config, teamOf(slot));
+}
+
 // Returns why the match cannot start on this map, or an empty text.
 std::string loadError(const MapData &map, const MatchConfig &config) {
     if (!config.solo && (config.teamSize < 1 || config.teamSize > kMaxTeamSize)) {
@@ -53,6 +58,14 @@ std::string loadError(const MapData &map, const MatchConfig &config) {
     }
     if (isZoneOn(config) && !map.zone) {
         return "the map has no zone, but zoneWinTicks is " + std::to_string(config.zoneWinTicks);
+    }
+    for (int slot = 0; slot < kMaxPlayers; ++slot) {
+        const uint8_t character = config.characters[slot];
+        if (isActiveSlot(config, slot) && character != kNone &&
+            character >= characterTable().size()) {
+            return "slot " + std::to_string(slot) + " has the character " +
+                   std::to_string(character) + ", which is not in the roster";
+        }
     }
     return {};
 }
@@ -106,6 +119,7 @@ void startRound(const MapData &map, const MatchConfig &config, WorldState &state
         player.health = kFullHealth;
         player.origin = spawn->origin;
         player.yaw = spawn->angle;
+        player.character = config.characters[slot];
         refillWeapons(player);
         updateGrounded(map, config.move, player); // so the first tick emits no Land
     }
@@ -259,8 +273,7 @@ LoadResult World::load(const MapData &newMap, const MatchConfig &newConfig, uint
     worldState.rng = pcg32Seed(seed, 0);
     eventList.clear();
     for (int slot = 0; slot < kMaxPlayers; ++slot) {
-        worldState.players[static_cast<std::size_t>(slot)].active =
-            slot % kMaxTeamSize < activePlayers(matchConfig, teamOf(slot));
+        worldState.players[static_cast<std::size_t>(slot)].active = isActiveSlot(matchConfig, slot);
     }
     startRound(newMap, matchConfig, worldState);
     return {.ok = true, .message = {}};

@@ -18,6 +18,7 @@ enum class EventType : uint8_t {
     Land,
     Footstep,
     JumpPad,
+    WeaponSwitch, // it starts. `param` is the new weapon
     WeaponFire,
     Impact,
     Damage,

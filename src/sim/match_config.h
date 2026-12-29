@@ -1,5 +1,9 @@
 #pragma once
 
+#include "sim/limits.h"
+
+#include <cstdint>
+
 namespace p341 {
 
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the field that it initializes
@@ -34,6 +38,11 @@ struct MatchConfig {
     int roundEndTicks = 375;     // [tune]
     bool solo = false;           // true: only slot 0 is active, and there are no rounds
     MoveTuning move;
+    // The character ID of each slot, kNone = no character. The value of an inactive slot is
+    // ignored.
+    uint8_t characters[kMaxPlayers] = {
+        kNone, kNone, kNone, kNone, kNone, kNone, kNone, kNone, kNone, kNone,
+    };
 };
 
 // NOLINTEND(readability-magic-numbers): the end of the default values
