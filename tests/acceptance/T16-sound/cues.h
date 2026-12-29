@@ -81,6 +81,14 @@ inline const char *name(p341::SoundId sound) {
         return "FireBeam";
     case p341::SoundId::FireCharge:
         return "FireCharge";
+    case p341::SoundId::EffectArea:
+        return "EffectArea";
+    case p341::SoundId::EffectBurst:
+        return "EffectBurst";
+    case p341::SoundId::EffectBeam:
+        return "EffectBeam";
+    case p341::SoundId::EffectTint:
+        return "EffectTint";
     case p341::SoundId::Hit:
         return "Hit";
     case p341::SoundId::Death:
@@ -193,9 +201,9 @@ inline p341::WorldState placedState() {
     return state;
 }
 
-// The sample events of `type` for the view slot 0. For `Impact` and `SkillUse` the table gives no
-// cue to any of them. For every other type it gives a cue to each of them. In a Damage and a Death,
-// `player` is the victim and `other` is the attacker.
+// The sample events of `type` for the view slot 0. For `Impact` the table gives no cue to any of
+// them. For every other type it gives a cue to each of them. In a Damage and a Death, `player` is
+// the victim and `other` is the attacker. The `param` 0 of a SkillUse is a valid skill.
 inline std::vector<p341::GameEvent> sampleEvents(p341::EventType type) {
     switch (type) {
     case p341::EventType::Jump:
@@ -224,8 +232,7 @@ inline std::vector<p341::GameEvent> sampleEvents(p341::EventType type) {
     return {};
 }
 
-// The first sample event of every event type: 12 events. Every one but the Impact and the SkillUse
-// gives a cue.
+// The first sample event of every event type: 12 events. Every one but the Impact gives a cue.
 inline std::vector<p341::GameEvent> oneEventPerType() {
     std::vector<p341::GameEvent> events;
     for (const p341::EventType type : kEventTypes) {
