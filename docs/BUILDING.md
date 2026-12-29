@@ -70,7 +70,7 @@ The log file is `%APPDATA%\project-341\project-341\project341.log`.
 
 On both systems the build copies `assets/` next to the executable, into `build/<preset>/assets`.
 
-The program opens a window of 1280 x 720 and starts a match on the map. The human is slot 0, and the other players stand still until T22 adds the bots. PLAN 4 lists the keys. Close the window to end it.
+The program opens a window of 1280 x 720 and starts a match on the map. The human is slot 0, and bots play every other slot at the difficulty of their team. PLAN 4 lists the keys. Close the window to end it.
 
 | Key       | Does                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |

@@ -9,7 +9,8 @@
 
 namespace p341 {
 
-MatchStart Match::start(const Options &options, std::string_view assetDir, uint64_t seed) {
+MatchStart Match::start(const Options &options, std::string_view assetDir, uint64_t seed,
+                        bool hasHuman) {
     MapResult loaded = loadMap(std::string(assetDir) + "/maps/" + options.map + ".map");
     if (!loaded.ok) {
         return {.ok = false, .message = std::move(loaded.message)};
@@ -35,14 +36,50 @@ MatchStart Match::start(const Options &options, std::string_view assetDir, uint6
     logInfo("nav: " + std::to_string(nav.nodes.size()) + " nodes, " +
             std::to_string(nav.links.size()) + " links");
     previousState = matchWorld.state();
+    teams[0].reset(0, options.difficultyA, seed, hasHuman ? 0 : -1);
+    teams[1].reset(1, options.difficultyB, seed, -1);
+    for (std::size_t slot = 0; slot < bots.size(); ++slot) {
+        bots[slot].reset(static_cast<int>(slot), seed);
+    }
+    firstBot = 0;
+    if (options.solo) {
+        firstBot = bots.size();
+    } else if (hasHuman) {
+        firstBot = 1;
+    }
     return {.ok = true, .message = {}};
 }
 
 void Match::tick(const UserCmd &human) {
     std::array<UserCmd, kMaxPlayers> cmds{};
-    cmds[0] = human;
+    if (firstBot > 0) {
+        cmds[0] = human;
+    }
+    for (BotTeam &team : teams) {
+        team.update(matchWorld, nav);
+    }
+    for (std::size_t slot = firstBot; slot < bots.size(); ++slot) {
+        if (matchWorld.state().players[slot].active) {
+            BotTeam &team = teams[static_cast<std::size_t>(teamOf(static_cast<int>(slot)))];
+            cmds[slot] = bots[slot].think(matchWorld, nav, team);
+        }
+    }
     previousState = matchWorld.state();
     matchWorld.tick(cmds);
+}
+
+HeadlessResult runHeadlessMatch(Match &match, int64_t maxTicks) {
+    HeadlessResult result;
+    const WorldState &state = match.world().state();
+    while (result.valid && result.ticks < maxTicks && state.phase != MatchPhase::MatchEnd) {
+        match.tick(UserCmd{});
+        ++result.ticks;
+        result.valid = isValid(match.world());
+    }
+    if (state.phase == MatchPhase::MatchEnd) {
+        result.winner = state.roundsWon[0] > state.roundsWon[1] ? 0 : 1;
+    }
+    return result;
 }
 
 } // namespace p341

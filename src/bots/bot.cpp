@@ -1,10 +1,12 @@
 #include "bots/bot.h"
 
 #include "sim/limits.h"
+#include "sim/weapon.h"
 #include "sim/world_state.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -197,7 +199,6 @@ UserCmd Bot::think(const World &world, const NavGraph &graph, BotTeam &team) {
         startRound(team.humanSlot());
         currentGoal = holdGoal(player);
     }
-    UserCmd cmd{};
     if (isAlive(world, slot)) {
         const auto isInFight = [&](int other) { return team.inFight(other); };
         hadContact = hadContact || !beliefs().empty() || team.inFight(slot) ||
@@ -205,12 +206,18 @@ UserCmd Bot::think(const World &world, const NavGraph &graph, BotTeam &team) {
         if ((world.state().tick + static_cast<uint64_t>(slot)) % kDecisionTicks == 0) {
             decide(world, graph, team);
         }
-        cmd = move(world, graph);
-    } else {
-        currentGoal = holdGoal(player);
-        team.release(slot);
+        const int fightSlot = currentGoal.kind == GoalKind::Fight ? currentGoal.slot : -1;
+        const Footwork footwork =
+            gunnerStage.plan(world, weaponTable()[kBaseWeapon], difficultyRow(team.difficulty()),
+                             beliefs(), fightSlot, rng);
+        const UserCmd movement = move(world, graph, footwork);
+        return gunnerStage.act(world, movement, idleView(world, team, movement));
     }
+    currentGoal = holdGoal(player);
+    gunnerStage.reset(slot);
+    team.release(slot);
     // An empty command has yaw 0 and would turn the player.
+    UserCmd cmd{};
     cmd.yaw = player.yaw;
     cmd.pitch = player.pitch;
     return cmd;
@@ -221,6 +228,7 @@ UserCmd Bot::think(const World &world, const NavGraph &graph, BotTeam &team) {
 void Bot::startRound(int humanSlot) {
     stuckBefore = stuckEvents();
     follower.reset(slot, humanSlot);
+    gunnerStage.reset(slot);
     hasStarted = true;
     hadContact = false;
 }
@@ -264,8 +272,9 @@ void Bot::decide(const World &world, const NavGraph &graph, BotTeam &team) {
         node == -1 ? currentGoal.target : graph.nodes[static_cast<std::size_t>(node)].origin;
 }
 
-// The movement to the goal. T22 defines how a bot moves in a fight.
-UserCmd Bot::move(const World &world, const NavGraph &graph) {
+// The movement to the goal. A bot that shoots or strafes only yields to the human.
+UserCmd Bot::move(const World &world, const NavGraph &graph, Footwork footwork) {
+    isTravelling = false;
     if (graph.nodes.empty()) {
         return {};
     }
@@ -273,10 +282,44 @@ UserCmd Bot::move(const World &world, const NavGraph &graph) {
     const bool isNearHuman =
         currentGoal.kind == GoalKind::Follow &&
         glm::distance(player.origin, playerOf(world, currentGoal.slot).origin) <= kEscortDistance;
-    if (currentGoal.kind == GoalKind::Fight || currentGoal.kind == GoalKind::Hold || isNearHuman) {
+    if (footwork != Footwork::Goal || currentGoal.kind == GoalKind::Fight ||
+        currentGoal.kind == GoalKind::Hold || isNearHuman) {
         return follower.stand(world, graph, player.yaw);
     }
-    return follower.step(world, graph, destination, player.yaw);
+    const UserCmd cmd = follower.step(world, graph, destination, player.yaw);
+    isTravelling = !follower.path().empty();
+    return cmd;
+}
+
+// Where a bot with no target looks. The first line that is true wins.
+ViewAngles Bot::idleView(const World &world, const BotTeam &team, const UserCmd &movement) const {
+    const PlayerState &player = playerOf(world, slot);
+    const ViewAngles view{.yaw = player.yaw, .pitch = player.pitch};
+    if (std::ranges::any_of(beliefs(), isVisible)) {
+        return view; // the bot has not reacted yet
+    }
+    // The newest belief, the lowest slot on a tie.
+    const auto newest = std::ranges::min_element(beliefs(), {}, &Belief::age);
+    if (newest != beliefs().end()) {
+        return viewToPoint(player, newest->position + glm::vec3(0.0f, 0.0f, kEyeHeight));
+    }
+    if (isTravelling) {
+        const glm::vec3 direction = (viewForward(player.yaw, 0.0f) * movement.forward) +
+                                    (viewRight(player.yaw) * movement.right);
+        if (direction == glm::vec3(0.0f)) {
+            return view;
+        }
+        return {.yaw = glm::degrees(std::atan2(direction.y, direction.x)), .pitch = 0.0f};
+    }
+    if (slot == team.escortSlot() && isAlive(world, team.humanSlot())) {
+        const PlayerState &human = playerOf(world, team.humanSlot());
+        return {.yaw = human.yaw, .pitch = human.pitch};
+    }
+    if (const auto target = team.laneTarget(world.map(), slot)) {
+        // The target lies on the floor.
+        return viewToPoint(player, *target + glm::vec3(0.0f, 0.0f, kEyeHeight - kPlayerMins.z));
+    }
+    return view;
 }
 
 } // namespace p341

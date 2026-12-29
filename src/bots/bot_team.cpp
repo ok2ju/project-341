@@ -41,7 +41,7 @@ std::optional<glm::vec3> firstSpawn(const MapData &map, int side) {
 }
 
 // The lane targets of PLAN 7: the first lane entity, the zone and the second lane entity.
-std::optional<glm::vec3> laneTarget(const MapData &map, int lane) {
+std::optional<glm::vec3> targetOfLane(const MapData &map, int lane) {
     if (lane == 1) {
         return zoneCentre(map);
     }
@@ -94,9 +94,10 @@ bool isRoundStartTick(const World &world) {
     });
 }
 
-void BotTeam::reset(int newTeam, int /*difficulty*/, uint64_t seed, int newHumanSlot) {
+void BotTeam::reset(int newTeam, int newDifficulty, uint64_t seed, int newHumanSlot) {
     *this = BotTeam{};
     team = newTeam;
+    level = newDifficulty;
     human = hasSlot(newHumanSlot) ? newHumanSlot : -1;
     rng = pcg32Seed(seed, kFirstTeamStream + static_cast<uint64_t>(newTeam));
     lanes.fill(-1);
@@ -170,7 +171,7 @@ void BotTeam::drawPlan(const World &world, const NavGraph &graph) {
     }
     const int start = nearestNavNode(graph, *spawn);
     for (int lane = 0; lane < kLaneCount; ++lane) {
-        if (const auto target = laneTarget(world.map(), lane)) {
+        if (const auto target = targetOfLane(world.map(), lane)) {
             const NavPath path = findNavPath(graph, start, nearestNavNode(graph, *target));
             posts[static_cast<std::size_t>(lane)] = pointOnPath(graph, path, kPostFraction);
         }
@@ -182,6 +183,11 @@ int BotTeam::lane(int slot) const { return hasSlot(slot) ? lanes[indexOf(slot)] 
 std::optional<glm::vec3> BotTeam::post(int slot) const {
     const int ownLane = lane(slot);
     return ownLane == -1 ? std::nullopt : posts[static_cast<std::size_t>(ownLane)];
+}
+
+std::optional<glm::vec3> BotTeam::laneTarget(const MapData &map, int slot) const {
+    const int ownLane = lane(slot);
+    return ownLane == -1 ? std::nullopt : targetOfLane(map, ownLane);
 }
 
 int BotTeam::claim(int slot) const { return hasSlot(slot) ? claims[indexOf(slot)] : -1; }

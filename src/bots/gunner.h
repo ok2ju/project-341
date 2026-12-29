@@ -1,0 +1,128 @@
+#pragma once
+
+#include "bots/perception.h"
+#include "core/pcg32.h"
+#include "sim/limits.h"
+#include "sim/user_cmd.h"
+#include "sim/view.h"
+#include "sim/weapon.h"
+#include "sim/world.h"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <span>
+
+namespace p341 {
+
+inline constexpr int kMinDifficulty = 1;
+inline constexpr int kMaxDifficulty = 5;
+inline constexpr int kSightGapTicks = kTickRate; // [tune], 1 s without sight: a new reaction
+inline constexpr int kBurstPauseTicks = 38;      // [tune], 0.3 s, rounded up
+inline constexpr float kFireAngle = 2.0f;        // [tune], degrees from the wanted view
+inline constexpr int kAimErrorTicks = 38;        // PLAN 9: 0.3 s, rounded up
+inline constexpr float kStopSpreadMove = 0.02f;  // PLAN 9 [tune]: above it, the bot stops to shoot
+inline constexpr int kStrafeMinTicks = 50;       // PLAN 9: 0.4 s
+inline constexpr int kStrafeMaxTicks = 150;      // PLAN 9: 1.2 s
+inline constexpr float kStrafeLookAhead = 64.0f; // units, how far a strafe looks for a drop
+
+// One row of the difficulty table (PLAN 9) [tune]. T30 adds the chance of a skill use.
+struct DifficultyRow {
+    int reactionTicks;        // from the first sight of an enemy, rounded up
+    float turnSpeed;          // degrees per second
+    float aimError;           // degrees, the standard deviation of each axis
+    float headAim;            // the share of the bursts at the head box, 0 to 1
+    float recoilCompensation; // the share of the recoil that the bot takes from its aim, 0 to 1
+    int burstShots;
+};
+
+// A `difficulty` outside 1 to 5 gives the nearest row.
+const DifficultyRow &difficultyRow(int difficulty);
+
+// Two independent normal numbers with the mean 0: x yaw, y pitch, in degrees. Draws two numbers.
+glm::vec2 drawAimError(Pcg32 &rng, float deviation);
+
+// True with the probability `share`. Draws one number.
+bool drawHeadAim(Pcg32 &rng, float share);
+
+// The view of `player` to `point`, from its eye. A point less than 1 unit away horizontally keeps
+// the view of the player.
+ViewAngles viewToPoint(const PlayerState &player, glm::vec3 point);
+
+// Who moves the bot.
+enum class Footwork : uint8_t {
+    Goal,   // the bot moves as its goal says
+    Stand,  // no movement but the yield command
+    Strafe, // left and right across the view
+};
+
+// The aiming stage of a bot (ADR 9, PLAN 9 "Gunplay"): the reaction, the target, the view, the
+// bursts, the reload and the strafe. It knows enemies only by the beliefs.
+class Gunner {
+  public:
+    // Forgets everything. `Bot` also calls it at each round start.
+    void reset(int newSlot);
+
+    // Reads the state and the events of the last tick. Call it once per tick for a living player,
+    // before `act`. `fightSlot` is the enemy of the goal Fight, or -1.
+    //
+    // The target is that enemy when the bot sees it, else the nearest visible one. An enemy is a
+    // target only after its reaction: `reactionTicks` calls from its first sight, and again after
+    // kSightGapTicks calls without sight.
+    Footwork plan(const World &world, const WeaponRow &row, const DifficultyRow &level,
+                  std::span<const Belief> beliefs, int fightSlot, Pcg32 &rng);
+
+    // The command of the next tick. `movement` is the command of the PathFollower for the current
+    // yaw of the player. Its direction in the world stays the same while the view turns, and it
+    // wins over the strafe. `idleView` is the view to turn to with no target.
+    UserCmd act(const World &world, const UserCmd &movement, ViewAngles idleView);
+
+    int target() const { return targetSlot; }        // the enemy that the bot aims at, -1: none
+    bool aimsAtHead() const { return isHeadBurst; }  // of the current burst
+    glm::vec2 aimError() const { return error; }     // degrees: x yaw, y pitch
+    ViewAngles wantedView() const { return wanted; } // where the last `act` turned to
+
+  private:
+    // What the bot knows of the sight of one enemy, in calls of `plan`.
+    struct Sight {
+        int reactionAge = -1; // since the start of the reaction, -1: not seen in this round
+        int hiddenCalls = 0;  // in a row without sight
+    };
+
+    void updateSights(std::span<const Belief> beliefs);
+    const Belief *chooseTarget(const PlayerState &player, const DifficultyRow &level,
+                               std::span<const Belief> beliefs, int fightSlot) const;
+    void moveError(float deviation, Pcg32 &rng);
+    void countShots(const World &world);
+    void planStrafe(const World &world, const PlayerState &player, Pcg32 &rng);
+
+    int slot = -1;
+    std::array<Sight, kMaxTeamSize> sights{}; // by enemy slot % kMaxTeamSize
+
+    // The aim. `error` goes in a straight line from `errorFrom` to `errorTo`.
+    int targetSlot = -1;
+    ViewAngles wanted{.yaw = 0.0f, .pitch = 0.0f};
+    float turnLimit = 0.0f; // degrees per tick
+    glm::vec2 error{0.0f};
+    glm::vec2 errorFrom{0.0f};
+    glm::vec2 errorTo{0.0f};
+    int errorCalls = -1; // since `errorFrom`, -1: no draw yet
+
+    // The burst.
+    bool hasBurst = false;
+    bool isHeadBurst = false;
+    int shotsOfBurst = 0;
+    uint64_t lastShotTick = 0; // valid with shotsOfBurst above 0
+
+    // The decisions of the last `plan`.
+    bool canFire = false; // but for the view and the speed
+    bool wantsReload = false;
+    bool mustStop = false; // to shoot
+    float strafe = 0.0f;   // the `right` of the command: 1, -1 or 0 for none
+
+    float strafeSide = 0.0f; // 1 or -1, 0: no strafe yet
+    int strafeCalls = 0;     // left on this side
+};
+
+} // namespace p341

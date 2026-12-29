@@ -114,6 +114,7 @@ void Perception::see(const World &world, int slot) {
                 .source = BeliefSource::Seen,
                 .age = 0,
                 .position = origin,
+                .crouched = playerOf(world, other).crouched,
             });
         }
     }

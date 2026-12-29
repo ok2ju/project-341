@@ -26,6 +26,10 @@ inline constexpr int kBlockedNodesTicks = 10 * kTickRate;
 // the box then covers the node.
 inline constexpr float kPathArriveDistance = 15.0f;
 
+// The command that moves along the horizontal direction `direction` at full size, for a player that
+// looks along `yaw`. A zero vector gives no movement.
+UserCmd moveCommand(glm::vec2 direction, float yaw);
+
 // Walks one player to a destination over the navigation graph (ADR 6.8, PLAN 9). It gives only the
 // movement part of a command: `forward`, `right` and jump. It never sets walk or crouch.
 //

@@ -665,3 +665,43 @@ Decisions 376 to 385 are owner answers of 2026-12-29. Decisions 386 to 390 are o
 
 396. **Night runs** (owner answer; every ticket from T22 on). The owner can start `tools/night.py` and leave. The script does the owner's part of the ticket steps and merges into the local `main` only. The owner reviews the tests, the night choices and the code in the morning, after the code exists, and pushes. "Night run" in `CLAUDE.md` has the rules.
 397. **The mode "no stops"** (owner answer; every ticket from T22 on). With `night.py --no-stops` the owner approves every needed change of a locked test and every recommended answer in advance. A session that did not write the code judges a test change that the code work asks for. PLAN and the architecture doc stay closed: Claude records the proposed text. A red check or a failed review still stops a ticket, and only the owner closes a gate.
+
+## 2026-12-29: T22 aiming and gunplay
+
+Decisions 398 to 405 are owner answers of 2026-12-29, given before the night run. Decisions 406 to 421 are night choices: the owner has not reviewed them. Decisions 422 and 423 record two unlocks. PLAN and the ADR do not contain 398 to 421 yet: the proposed text is at the end of this section. T22 is not finished, see 424.
+
+398. **The reaction** (owner answer; T22; PLAN 9). The reaction time starts when the bot first sees an enemy. It starts again when that enemy comes back into sight after it was not visible for 1 s **[tune]** (`kSightGapTicks`). A sound alone does not start it.
+399. **The view with no visible enemy** (owner answer; T22; PLAN 9; adds to 377). The bot looks at the last known position of an enemy. With no belief it looks in its walking direction. When it stands with no belief, it looks at the target of its lane. The escort that stands looks where the human looks.
+400. **The pause between bursts** (owner answer; T22; PLAN 9). It is 0.3 s **[tune]** at every difficulty (`kBurstPauseTicks`, 38 ticks).
+401. **Fire while turning** (owner answer; T22; PLAN 9). The bot fires only while its view is within 2 degrees **[tune]** of its aim point (`kFireAngle`). The aim point includes the aim error.
+402. **Movement in a fight** (owner answer; T22; PLAN 9). With a weapon above the `spreadMove` limit the bot stands while it shoots, also in the pause between bursts. It strafes while it reloads. It never strafes toward a drop. The strafing branch for a weapon at or under the limit is built, and a test reaches it with a weapon row of its own.
+403. **The match test** (owner answer; T22; PLAN 12). When team A wins fewer than 18 of 20 matches, only the values of 398, 400 and 401 may change. The difficulty table never changes. When that is not enough, the work stops.
+404. **The locked tests of T22** (owner answer; T21, T08; unlocked by T22). The owner approved the changes of 422 and 423.
+405. **The screenshots of T15** (owner answer; T22; T15). The committed screenshots stay as they are.
+406. **Aim with every goal** (night choice, owner review pending; T22; PLAN 9). The bot aims, stands and shoots with every goal, not only with `Fight`. PLAN 9 "Gunplay" names no goal. Without this a bot on the way to a contested zone never shoots back.
+407. **The target** (night choice, owner review pending; T22; PLAN 9). The enemy of the goal `Fight` stays the target for as long as it is visible and ready. Otherwise two enemies at one distance make the view jump. With no such enemy the target is the nearest visible enemy that is ready.
+408. **The view during a reaction** (night choice, owner review pending; T22; PLAN 9). While only reactions run, the view does not turn.
+409. **First sight** (night choice, owner review pending; T22; PLAN 9). Answer 398 replaces "first perceiving an enemy" of PLAN 9 by "first seeing an enemy".
+410. **The height of a view** (night choice, owner review pending; T22). The bot looks at eye height above a remembered position and above the target of its lane. A point less than 1 unit away horizontally keeps the view.
+411. **The escort of a dead human** (night choice, owner review pending; T22; decision 384). It has no lane, so it keeps its view while it stands with no belief.
+412. **The aim error** (night choice, owner review pending; T22; PLAN 9; decision 373). It is one normal draw for each axis, and it moves in a straight line to the next draw in `kAimErrorTicks` calls. It uses the generator of the bot.
+413. **The end of a burst** (night choice, owner review pending; T22; PLAN 9). A gap of `kBurstPauseTicks` without a shot ends a burst. A change of the target does not.
+414. **Yield and fire** (night choice, owner review pending; T22; decision 394). A yield command stops the fire of the base weapon, because a player moves before it shoots.
+415. **`Belief::crouched`** (night choice, owner review pending; T22; ADR 6.8). A `Belief` holds whether the enemy was crouched when the bot last saw it. A sound gives false.
+416. **The drop test** (night choice, owner review pending; T22; decision 361). The strafe looks 64 units ahead for a drop, with the player box in steps of 16 units. A player at full speed slides about 40 units. A wall does not turn a strafe. A drop on both sides gives no movement.
+417. **The strafe needs `Fight`** (night choice, owner review pending; T22; PLAN 9). With another goal the bot walks on while it reloads.
+418. **Names of T22** (night choice, owner review pending; T22; ADR 6.8). `Gunner`, `DifficultyRow`, `difficultyRow`, `drawAimError`, `drawHeadAim`, `viewToPoint` and `Footwork` in `bots/gunner.h`. `Bot::gunner`, `BotTeam::difficulty`, `BotTeam::laneTarget` and `moveCommand`. `Match::botTeam`, `HeadlessResult` and `runHeadlessMatch` in `app/match.h`.
+419. **What T22 leaves out** (night choice, owner review pending; T22; T27; T30; T32; T34). Zoom, weapon choice and projectile lead stay with the tickets that add their columns and states.
+420. **The count of the match test in CI** (night choice, owner review pending; T22; T25; decision 188). `ctest` writes the output of every test to `LastTest.log`. The release job of the Windows workflow prints the line `team A won N of 20 matches` from it. This closes the open point of 188.
+421. **A difficulty outside 1 to 5** (night choice, owner review pending; T22). `difficultyRow` gives the nearest row. The command line already refuses such a value.
+422. **Unlock of the T21 tests** (owner answer 404, 2026-12-29; T21, unlocked by T22). `command_test.cpp` said that a bot keeps its view, and 398 and 399 replace that. The case now asserts that the view turns, and the enemy of the subcase Fight gets full health, because the bot shoots now. `decide.h` has a new comment and no code change. Commit 0ff7d75.
+423. **Unlock of the T08 tests** (owner answer 404, 2026-12-29; T08, unlocked by T22). The case "match: tick keeps the state before it and sends the command to slot 0 only" of `match_test.cpp` said that the slots 1 to 9 do not move. Bots have these slots now. The other assertions stay. Commit 722844a.
+424. **Open: the lane post after the zone unlock** (no answer yet; T22; T21; PLAN 9; PLAN 12). With the goal scores of PLAN 9 the match test of T22 cannot pass. `LanePost` as the current goal scores 0.5 × 1.15 = 0.575, the unlocked zone scores 0.5, and on `arena01` no post sees an enemy. So all ten bots stay on their posts, and every round is a draw. Answer 403 forbids another remedy than its three values, and these matter only after a bot sees an enemy. The question for the owner is in `.scratch/T22-aiming-and-gunplay/stopped.md`.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 9, "Gunplay": the rules of 398 to 402, 406 to 408, 410, 413 and 417, with 1 s, 0.3 s and 2 degrees as **[tune]**.
+- PLAN 9, "Difficulty": "Reaction is the delay between first seeing an enemy and starting to aim and fire at it."
+- PLAN 9, the goal table, row "Take a lane post", when the owner accepts the remedy of 424: "0.5 from round start until first contact or the zone unlock".
+- PLAN 11: remove "Until T22, bot slots hold idle players that send empty commands."
+- ADR 6.8: "A `Belief` also holds whether the enemy was crouched when the bot last saw it", the names of 418, and `Gunner` as the aiming stage.

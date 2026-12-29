@@ -39,3 +39,5 @@ jobs:
           cmake --preset ${{ matrix.preset }} || exit /b 1
           cmake --build --preset ${{ matrix.preset }} || exit /b 1
           ctest --preset ${{ matrix.preset }} || exit /b 1
+          rem ctest hides the output of a test that passes. This prints the wins of the T22 match test.
+          if "${{ matrix.preset }}"=="release" findstr /C:"team A won" build\release\Testing\Temporary\LastTest.log || exit /b 1

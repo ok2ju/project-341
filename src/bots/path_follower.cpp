@@ -61,21 +61,6 @@ glm::vec2 unit(glm::vec2 v) {
     return length > 0.0f ? v / length : glm::vec2(0.0f);
 }
 
-// The command that moves along the horizontal direction `wish` at full size, for a player that
-// looks along `yaw`.
-UserCmd moveCommand(glm::vec2 wish, float yaw) {
-    UserCmd cmd{};
-    cmd.yaw = yaw;
-    const float forward = glm::dot(wish, glm::vec2(viewForward(yaw, 0.0f)));
-    const float right = glm::dot(wish, glm::vec2(viewRight(yaw)));
-    const float size = std::max(std::abs(forward), std::abs(right));
-    if (size > 0.0f) {
-        cmd.forward = forward / size;
-        cmd.right = right / size;
-    }
-    return cmd;
-}
-
 // --- Avoidance (PLAN 9) --------------------------------------------------------------------------
 
 bool isLivingTeammate(const WorldState &state, int slot, int other) {
@@ -167,6 +152,19 @@ glm::vec2 yieldDirection(const WorldState &state, int slot, int humanSlot) {
 }
 
 } // namespace
+
+UserCmd moveCommand(glm::vec2 direction, float yaw) {
+    UserCmd cmd{};
+    cmd.yaw = yaw;
+    const float forward = glm::dot(direction, glm::vec2(viewForward(yaw, 0.0f)));
+    const float right = glm::dot(direction, glm::vec2(viewRight(yaw)));
+    const float size = std::max(std::abs(forward), std::abs(right));
+    if (size > 0.0f) {
+        cmd.forward = forward / size;
+        cmd.right = right / size;
+    }
+    return cmd;
+}
 
 void PathFollower::reset(int newSlot, int newHumanSlot) {
     *this = PathFollower{};

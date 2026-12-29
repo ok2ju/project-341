@@ -47,10 +47,11 @@ enum class BeliefSource : uint8_t { Seen, Heard };
 
 // What a bot believes about one enemy (ADR 6.8). Tests read it.
 struct Belief {
-    uint8_t slot;        // the enemy
-    BeliefSource source; // of the last perception
-    int age;             // think calls since the last perception
-    glm::vec3 position;  // the believed origin
+    uint8_t slot;          // the enemy
+    BeliefSource source;   // of the last perception
+    int age;               // think calls since the last perception
+    glm::vec3 position;    // the believed origin
+    bool crouched = false; // when the bot last saw it. A sound gives false
 };
 
 // The first stage of a bot (ADR 9): the only code of `bots` that reads an enemy from WorldState.

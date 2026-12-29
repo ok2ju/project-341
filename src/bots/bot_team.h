@@ -41,8 +41,10 @@ bool isRoundStartTick(const World &world);
 class BotTeam {
   public:
     // Seeds the generator of the team from `seed` and `newTeam`. A `newHumanSlot` that is not a
-    // slot of this team, such as -1, means no human. T22 reads `difficulty`.
-    void reset(int newTeam, int difficulty, uint64_t seed, int newHumanSlot);
+    // slot of this team, such as -1, means no human. The bots of the team read `newDifficulty`.
+    void reset(int newTeam, int newDifficulty, uint64_t seed, int newHumanSlot);
+
+    int difficulty() const { return level; } // of `reset`
 
     // Reads the events of the last tick. Call it once per tick, before the bots of the team think.
     // On a round start it ends every fight and every claim and draws the round plan (PLAN 9).
@@ -60,6 +62,9 @@ class BotTeam {
     // The point at kPostFraction of the shortest path from the spawn index 0 of the team to the
     // target of the lane of `slot`. Empty: no lane, no target in the map or no path.
     std::optional<glm::vec3> post(int slot) const;
+
+    // The target of the lane of `slot` in `map` (PLAN 7). Empty: no lane, or no target in the map.
+    std::optional<glm::vec3> laneTarget(const MapData &map, int slot) const;
 
     // The lowest active slot of the team that is not the human. -1: no such slot, or no human.
     int escortSlot() const { return escort; }
@@ -88,6 +93,7 @@ class BotTeam {
     std::array<std::optional<glm::vec3>, kLaneCount> posts;
     Pcg32 rng;
     int team = -1; // -1: no `reset` yet
+    int level = 0; // the difficulty
     int human = -1;
     int escort = -1;
 };
