@@ -740,3 +740,35 @@ Proposed text for PLAN and the ADR, for the owner:
 - PLAN 11, "Headless runs": "An invalid state stops the run, and the report still comes. The counts include the last match, also when it did not end. The percentiles are nearest ranks of the time of one tick, bots included. A match that does not start and a report that cannot be written also give exit code 1." In the table: "`--headless` does not go with `--bots 0`, `--screenshot` or `--size`."
 - ADR 12: "A headless run shows no message box."
 - ADR 13, in the list of functions of `app` with no window: "the report, the percentile and the exit code of a headless run (T23)".
+
+## 2026-12-29: T24 spectating and team display
+
+Decisions 442 to 448 are owner answers of 2026-12-29, given before the night run. Decisions 449 to 459 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+442. **The fast-forward switch** (owner answer, 2026-12-29; T24; PLAN 4). The jump key switches the fast-forward on and off while the human is dead. It ends when the phase becomes `RoundEnd`.
+443. **HUD and sound while spectating** (owner answer, 2026-12-29; T24; PLAN 10). They are those of the watched player: the health, the ammunition, the crosshair, the hit marker, the hit sound and the listener. One more HUD line shows the name of the watched player and the two keys.
+444. **Teammate markers** (owner answer, 2026-12-29; T24; PLAN 10). A small marker in the team colour with the name stands over the head of each living teammate, through walls. The watched player has none, and a teammate outside the view has none.
+445. **The team health list** (owner answer, 2026-12-29; T24; PLAN 10). It is on the left side and shows the four teammates without the human, in slot order. Dead ones are grey.
+446. **The view at a round start** (owner answer, 2026-12-29; T24; decision 242). `app` turns the view of the human to the angle of the new spawn point. The blend of the positions stays in `docs/BACKLOG.md`.
+447. **The key Tab** (owner answer, 2026-12-29; T24; PLAN 4). `app` reads it like F1. `actionForKey("Tab")` stays empty, because a locked test of T02 says so.
+448. **Unlock of the T15 tests** (owner answer, 2026-12-29; T24; T15, unlocked by T24). The list `kElements` and the function `name` of `tests/acceptance/T15-hud/huds.h` get the three new HUD elements. No assertion changed. Commit e248f8e.
+449. **The scoreboard on Tab hides the rest of the HUD** (night choice, owner review pending; T24; PLAN 10; as 305). All texts are drawn over all quads, so a panel cannot cover the texts behind it. The title is `SCOREBOARD`, because no team has won yet.
+450. **The frame of the round end** (night choice, owner review pending; T24; ADR 7). The ticks that are due in that frame still run. That is at most 9 ticks, 72 ms of the round end. Step 2 of the frame fixes their number.
+451. **A press counts after the death only** (night choice, owner review pending; T24; PLAN 4; ADR 7). A button that is held through the death of the human does nothing. A player that dies while it shoots or jumps must not skip the escort or start the fast-forward.
+452. **No living teammate** (night choice, owner review pending; T24; ADR 7). The view stays where it is.
+453. **A marker is whole or not there** (night choice, owner review pending; T24; PLAN 10). A marker that is partly outside the view is not shown. So none leaves the screen, and none sticks to its edge.
+454. **The hit marker of the old view slot** (night choice, owner review pending; T24; ADR 10). It ends when the view slot changes. The kill feed stays.
+455. **The debug tools follow the view slot** (night choice, owner review pending; T24; ADR 10, rule 4). The speed meter and the debug boxes use the view slot. A screenshot run uses the `Spectator` and the view of a round start too.
+456. **The names of the two keys** (night choice, owner review pending; T24; T37). They are a fixed text in `ui/hud.cpp`. T37 adds the key bindings and must then pass the names.
+457. **`playerSpawn` is public in `sim`** (night choice, owner review pending; T24; ADR 6). The state after the first tick of a round holds the yaw of the command and not that of the spawn point.
+458. **Names of T24** (night choice, owner review pending; T24; ADR 6). `Spectator` and `roundStartView` in `app/spectator.h`, `kFastForwardSpeed` in `app/loop.h`, `spectatorCamera` in `render/camera.h`, and `HudTeamView`, `kMarkerRise`, `HudView::scoreboardOn`, `HudView::team` and `HudState::viewSlot` in `ui/hud.h`. `FrameView` holds a `Camera` instead of a yaw and a pitch. `TickClock::advance` and `runFrameTicks` take a speed.
+459. **What `ui` uses of `render`** (night choice, owner review pending; T24; ADR 4 and 10; extends 312). For the teammate markers `ui` also uses `Camera`, `viewMatrix`, `kNearPlane` and `playerBoxes`, and `HudTeamView` holds a `Camera`. So a marker stands over the drawn player, and `ui` has no copy of the blend.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- ADR 4, row `ui`, "May use": "render (2D drawing, the camera, the blended player boxes and the team colours)".
+- ADR 7, the view slot: "With no living teammate the view slot does not change."
+- ADR 10, row `render`, "Gets": "the camera" instead of "the camera angles".
+- ADR 10, row `ui`, "Gets": add "the previous state, `alpha` and the camera for the teammate markers, the slot of the human, and whether Tab is held".
+- PLAN 10, "Round and match screens": "The scoreboard hides the rest of the HUD."
+- PLAN 10, "HUD": "A teammate outside the view has no marker."

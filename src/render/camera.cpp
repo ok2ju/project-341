@@ -13,8 +13,13 @@ namespace {
 
 constexpr float kReferenceAspect = 16.0f / 9.0f; // of PLAN 4
 constexpr glm::vec3 kWorldUp{0.0f, 0.0f, 1.0f};
+constexpr float kFullTurn = 360.0f; // degrees
 
 bool isLiving(const PlayerState &player) { return player.active && player.alive; }
+
+glm::vec3 eyeOf(const PlayerState &player) {
+    return player.origin + glm::vec3(0.0f, 0.0f, eyeHeight(player.crouched));
+}
 
 } // namespace
 
@@ -26,10 +31,27 @@ Camera viewCamera(const WorldState &previous, const WorldState &current, float a
                   float yaw, float pitch) {
     const PlayerState &from = previous.players[static_cast<std::size_t>(viewSlot)];
     const PlayerState &to = current.players[static_cast<std::size_t>(viewSlot)];
-    const glm::vec3 fromEye = from.origin + glm::vec3(0.0f, 0.0f, eyeHeight(from.crouched));
-    const glm::vec3 toEye = to.origin + glm::vec3(0.0f, 0.0f, eyeHeight(to.crouched));
     const ViewAngles view = recoiledView({.yaw = yaw, .pitch = pitch}, to.recoilOffset);
-    return {.eye = blendPosition(fromEye, toEye, alpha), .yaw = view.yaw, .pitch = view.pitch};
+    return {
+        .eye = blendPosition(eyeOf(from), eyeOf(to), alpha),
+        .yaw = view.yaw,
+        .pitch = view.pitch,
+    };
+}
+
+Camera spectatorCamera(const WorldState &previous, const WorldState &current, float alpha,
+                       int viewSlot) {
+    const PlayerState &from = previous.players[static_cast<std::size_t>(viewSlot)];
+    const PlayerState &to = current.players[static_cast<std::size_t>(viewSlot)];
+    const ViewAngles fromView =
+        recoiledView({.yaw = from.yaw, .pitch = from.pitch}, from.recoilOffset);
+    const ViewAngles toView = recoiledView({.yaw = to.yaw, .pitch = to.pitch}, to.recoilOffset);
+    const float turn = std::remainder(toView.yaw - fromView.yaw, kFullTurn); // the shorter way
+    return {
+        .eye = blendPosition(eyeOf(from), eyeOf(to), alpha),
+        .yaw = fromView.yaw + (turn * alpha),
+        .pitch = fromView.pitch + ((toView.pitch - fromView.pitch) * alpha),
+    };
 }
 
 PlayerBoxes playerBoxes(const WorldState &previous, const WorldState &current, float alpha,

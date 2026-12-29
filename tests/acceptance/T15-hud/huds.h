@@ -64,10 +64,13 @@ inline glm::vec2 centreOf(Size size) {
 }
 
 inline constexpr std::array<p341::HudElement, p341::kHudElementCount> kElements{
-    p341::HudElement::Crosshair,   p341::HudElement::HitMarker,  p341::HudElement::Health,
-    p341::HudElement::Ammo,        p341::HudElement::RoundTimer, p341::HudElement::RoundScore,
-    p341::HudElement::AliveCount,  p341::HudElement::Zone,       p341::HudElement::KillFeed,
-    p341::HudElement::RoundBanner, p341::HudElement::Scoreboard,
+    p341::HudElement::Crosshair,  p341::HudElement::HitMarker,
+    p341::HudElement::Health,     p341::HudElement::Ammo,
+    p341::HudElement::RoundTimer, p341::HudElement::RoundScore,
+    p341::HudElement::AliveCount, p341::HudElement::Zone,
+    p341::HudElement::KillFeed,   p341::HudElement::RoundBanner,
+    p341::HudElement::Scoreboard, p341::HudElement::TeammateMarkers,
+    p341::HudElement::TeamHealth, p341::HudElement::SpectatorLine,
 };
 
 inline const char *name(p341::HudElement element) {
@@ -94,6 +97,12 @@ inline const char *name(p341::HudElement element) {
         return "RoundBanner";
     case p341::HudElement::Scoreboard:
         return "Scoreboard";
+    case p341::HudElement::TeammateMarkers:
+        return "TeammateMarkers";
+    case p341::HudElement::TeamHealth:
+        return "TeamHealth";
+    case p341::HudElement::SpectatorLine:
+        return "SpectatorLine";
     }
     return "?";
 }

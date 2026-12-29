@@ -6,6 +6,7 @@
 #include "app/match.h"
 #include "app/nav_lines.h"
 #include "app/options.h"
+#include "app/spectator.h"
 #include "audio/audio.h"
 #include "core/log.h"
 #include "core/names.h"
@@ -48,7 +49,7 @@ constexpr int kDepthBits = 24; // 16 bits make far walls flicker
 
 constexpr glm::vec3 kPlayerLineColor{1.0f, 1.0f, 0.0f};
 
-constexpr int kHumanSlot = 0; // the view slot of a living human (ADR 7)
+constexpr int kHumanSlot = 0; // of a match with a human (`Match`)
 
 constexpr double kNanosecondsPerMillisecond = 1e6;
 
@@ -61,6 +62,7 @@ struct PlayerInput {
     ViewAngles view{};
     bool overlayOpen = false;
     bool speedMeterOn = false;  // the overlay switches it, until T37 adds the setting
+    bool scoreboardOn = false;  // Tab is held
     bool navLinesOn = false;    // the overlay switches it and shows the lines while it is open
     bool captured = false;      // the mouse is in relative mode
     bool captureFailed = false; // the last change of `captured` failed and is logged
@@ -118,6 +120,8 @@ void handleKeyDown(const SDL_KeyboardEvent &key, SDL_Window *window, PlayerInput
     }
     if (key.scancode == SDL_SCANCODE_F1) {
         input.overlayOpen = !input.overlayOpen;
+    } else if (key.scancode == SDL_SCANCODE_TAB) {
+        input.scoreboardOn = true;
     } else if (key.scancode == SDL_SCANCODE_RETURN && (key.mod & SDL_KMOD_ALT) != 0) {
         toggleFullscreen(window);
     } else if (const auto action = actionForKey(SDL_GetScancodeName(key.scancode));
@@ -162,7 +166,9 @@ void handleEvent(const SDL_Event &event, SDL_Window *window, PlayerInput &input)
         handleKeyDown(event.key, window, input);
         break;
     case SDL_EVENT_KEY_UP:
-        if (const auto action = actionForKey(SDL_GetScancodeName(event.key.scancode))) {
+        if (event.key.scancode == SDL_SCANCODE_TAB) {
+            input.scoreboardOn = false;
+        } else if (const auto action = actionForKey(SDL_GetScancodeName(event.key.scancode))) {
             input.actions.release(*action);
         }
         break;
@@ -204,11 +210,32 @@ uint64_t matchSeed(const Options &options) {
     return options.seed.value_or(static_cast<uint64_t>(sinceEpoch.count()));
 }
 
-// The wire box of every other player at its current state. The drawn box is blended, so the gap
-// between the two is the delay of the drawing.
-std::vector<DebugLine> playerLines(const WorldState &state) {
+// How one frame sees the match.
+struct FrameEye {
+    int viewSlot = kHumanSlot;
+    float alpha = 1.0f; // between the last two states, 0 to 1
+    Camera camera;
+};
+
+// Through the eyes of the human, who turns the camera with `view`, or of the player that the human
+// watches.
+FrameEye frameEye(const Match &match, int viewSlot, ViewAngles view, float alpha) {
+    const WorldState &previous = match.previous();
+    const WorldState &current = match.world().state();
+    return {
+        .viewSlot = viewSlot,
+        .alpha = alpha,
+        .camera = viewSlot == kHumanSlot
+                      ? viewCamera(previous, current, alpha, viewSlot, view.yaw, view.pitch)
+                      : spectatorCamera(previous, current, alpha, viewSlot),
+    };
+}
+
+// The wire box of every player but `viewSlot` at its current state. The drawn box is blended, so
+// the gap between the two is the delay of the drawing.
+std::vector<DebugLine> playerLines(const WorldState &state, int viewSlot) {
     std::vector<DebugLine> lines;
-    const PlayerBoxes players = playerBoxes(state, state, 1.0f, kHumanSlot);
+    const PlayerBoxes players = playerBoxes(state, state, 1.0f, viewSlot);
     for (int index = 0; index < players.count; ++index) {
         const PlayerBox &box = players.boxes[static_cast<std::size_t>(index)];
         addBoxLines(lines, box.mins, box.maxs, kPlayerLineColor);
@@ -216,7 +243,7 @@ std::vector<DebugLine> playerLines(const WorldState &state) {
     return lines;
 }
 
-void drawUi(PlayerInput &input, Match &match, double frameMs, double tickMs) {
+void drawUi(PlayerInput &input, Match &match, int viewSlot, double frameMs, double tickMs) {
     if (input.overlayOpen) {
         drawDebugOverlay(frameMs, tickMs, input.speedMeterOn, input.navLinesOn);
         MoveTuning tuning = match.world().config().move;
@@ -225,29 +252,35 @@ void drawUi(PlayerInput &input, Match &match, double frameMs, double tickMs) {
         }
     }
     if (input.speedMeterOn) {
-        const PlayerState &human = match.world().state().players[kHumanSlot];
-        drawSpeedMeter(horizontalSpeed(human.velocity));
+        const PlayerState &viewer =
+            match.world().state().players[static_cast<std::size_t>(viewSlot)];
+        drawSpeedMeter(horizontalSpeed(viewer.velocity));
     }
 }
 
-// Hands the events of the last tick to the effects and the HUD. Call it once after each tick.
-void showTick(const World &world, Renderer &renderer, HudState &hud) {
+// Moves the view slot after a tick, turns `view` at a round start, then hands the events of the
+// tick to the effects and the HUD. `buttons` are those of the command of the human. Call it once
+// after each tick.
+void showTick(const Match &match, uint16_t buttons, Spectator &spectator, ViewAngles &view,
+              Renderer &renderer, HudState &hud) {
+    const World &world = match.world();
+    spectator.tick(world.state(), match.botTeam(teamOf(kHumanSlot)).escortSlot(), buttons);
+    view = roundStartView(world, kHumanSlot).value_or(view);
     renderer.tick(world.events(), world.state());
-    tickHud(hud, world.events(), kHumanSlot);
+    tickHud(hud, world.events(), spectator.viewSlot());
 }
 
-// The world and the HUD over it, as the human sees them. The size is in pixels.
-void drawView(Renderer &renderer, const Match &match, const HudState &hud, ViewAngles view,
-              float alpha, std::span<const DebugLine> lines, int width, int height) {
+// The world and the HUD over it. The size is in pixels.
+void drawView(Renderer &renderer, const Match &match, const HudState &hud, const FrameEye &eye,
+              bool scoreboardOn, std::span<const DebugLine> lines, int width, int height) {
     const World &world = match.world();
     renderer.draw(
         {
             .previous = match.previous(),
             .current = world.state(),
-            .alpha = alpha,
-            .viewSlot = kHumanSlot,
-            .yaw = view.yaw,
-            .pitch = view.pitch,
+            .alpha = eye.alpha,
+            .viewSlot = eye.viewSlot,
+            .camera = eye.camera,
             .lines = lines,
         },
         width, height);
@@ -258,22 +291,30 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, ViewA
         {
             .state = world.state(),
             .config = world.config(),
-            .viewSlot = kHumanSlot,
+            .viewSlot = eye.viewSlot,
             .width = width,
             .height = height,
             .horizontalFov = kDefaultHorizontalFov,
+            .scoreboardOn = scoreboardOn,
+            .team =
+                HudTeamView{
+                    .humanSlot = kHumanSlot,
+                    .previous = match.previous(),
+                    .alpha = eye.alpha,
+                    .camera = eye.camera,
+                },
         },
         hud, renderer.font());
     drawHud(renderer, layout, width, height);
 }
 
 void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &renderer,
-               const HudState &hud, float alpha, double frameMs, double tickMs) {
+               const HudState &hud, const FrameEye &eye, double frameMs, double tickMs) {
     // Dear ImGui gets a frame also with the overlay closed, so that its event queue stays empty.
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    drawUi(input, match, frameMs, tickMs);
+    drawUi(input, match, eye.viewSlot, frameMs, tickMs);
     ImGui::Render();
 
     int width = 0;
@@ -281,13 +322,13 @@ void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &r
     SDL_GetWindowSizeInPixels(window, &width, &height);
     std::vector<DebugLine> lines;
     if (input.overlayOpen) {
-        lines = playerLines(match.world().state());
+        lines = playerLines(match.world().state(), eye.viewSlot);
         if (input.navLinesOn) {
             const std::vector<DebugLine> graphLines = navLines(match.navGraph());
             lines.insert(lines.end(), graphLines.begin(), graphLines.end());
         }
     }
-    drawView(renderer, match, hud, input.view, alpha, lines, width, height);
+    drawView(renderer, match, hud, eye, input.scoreboardOn, lines, width, height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
 }
@@ -299,9 +340,7 @@ ViewAngles startView(const Match &match) {
 }
 
 // The human hears from where the camera is.
-void moveListener(Audio &audio, const Match &match, ViewAngles view, float alpha) {
-    const Camera camera = viewCamera(match.previous(), match.world().state(), alpha, kHumanSlot,
-                                     view.yaw, view.pitch);
+void moveListener(Audio &audio, const Camera &camera) {
     audio.setListener(camera.eye, viewForward(camera.yaw, camera.pitch));
 }
 
@@ -310,6 +349,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
              Audio &audio) {
     PlayerInput input;
     input.view = startView(match);
+    Spectator spectator(kHumanSlot);
     HudState hud;
     int64_t ticks = 0;
     int64_t frames = 0;
@@ -322,8 +362,8 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         match.tick(cmd);
         ++ticks;
         tickMs = toMilliseconds(nowNs() - startNs);
-        showTick(match.world(), renderer, hud);
-        audio.tick(match.world().events(), match.world().state(), kHumanSlot);
+        showTick(match, cmd.buttons, spectator, input.view, renderer, hud);
+        audio.tick(match.world().events(), match.world().state(), spectator.viewSlot());
     };
 
     while (!input.quit && (!tickLimit || ticks < *tickLimit)) {
@@ -339,10 +379,12 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
 
         const int64_t ticksLeft = tickLimit ? *tickLimit - ticks : kMaxTicksPerFrame;
         const int maxTicks = static_cast<int>(std::min<int64_t>(ticksLeft, kMaxTicksPerFrame));
-        runFrameTicks(clock, input.actions, input.view, nowNs(), maxTicks, onTick);
-        moveListener(audio, match, input.view, clock.alpha());
+        runFrameTicks(clock, input.actions, input.view, nowNs(), maxTicks, onTick,
+                      spectator.speed());
+        const FrameEye eye = frameEye(match, spectator.viewSlot(), input.view, clock.alpha());
+        moveListener(audio, eye.camera);
 
-        drawFrame(window, input, match, renderer, hud, clock.alpha(),
+        drawFrame(window, input, match, renderer, hud, eye,
                   toMilliseconds(frameStartNs - previousStartNs), tickMs);
         ++frames;
 
@@ -357,21 +399,23 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
 // saves it. It reads no clock, so one seed always gives one picture. Returns the exit code.
 int runScreenshot(const Options &options, const std::string &file, ScreenSize size, Match &match,
                   Renderer &renderer) {
-    const ViewAngles view = startView(match);
-    UserCmd cmd{};
-    cmd.yaw = view.yaw;
-    cmd.pitch = view.pitch;
+    ViewAngles view = startView(match);
+    Spectator spectator(kHumanSlot);
     HudState hud;
     for (int64_t tick = 0; tick < options.ticks.value_or(0); ++tick) {
+        UserCmd cmd{};
+        cmd.yaw = view.yaw;
+        cmd.pitch = view.pitch;
         match.tick(cmd);
-        showTick(match.world(), renderer, hud);
+        showTick(match, cmd.buttons, spectator, view, renderer, hud);
     }
     ScreenshotTarget target;
     if (!target.begin(size.width, size.height)) {
         logError("OpenGL cannot draw a screenshot of this size");
         return 1;
     }
-    drawView(renderer, match, hud, view, 1.0f, {}, size.width, size.height);
+    drawView(renderer, match, hud, frameEye(match, spectator.viewSlot(), view, 1.0f), false, {},
+             size.width, size.height);
     if (!target.save(file)) {
         logError("the screenshot cannot be saved: " + file);
         return 1;

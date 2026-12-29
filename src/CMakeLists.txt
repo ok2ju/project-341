@@ -78,7 +78,8 @@ p341_add_module(app
     app/loop.cpp app/loop.h
     app/match.cpp app/match.h
     app/nav_lines.cpp app/nav_lines.h
-    app/options.cpp app/options.h)
+    app/options.cpp app/options.h
+    app/spectator.cpp app/spectator.h)
 target_link_libraries(p341_app
     PUBLIC p341_core p341_map p341_sim p341_bots p341_render p341_audio p341_ui
     PRIVATE SDL3::SDL3-static imgui_backends)

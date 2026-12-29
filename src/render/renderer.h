@@ -32,8 +32,7 @@ struct FrameView {
     const WorldState &current;
     float alpha;
     int viewSlot;
-    float yaw; // of the camera, in degrees
-    float pitch;
+    Camera camera; // at the eyes of `viewSlot`
     std::span<const DebugLine> lines;
 };
 
@@ -104,7 +103,7 @@ class Renderer {
     void drawBatches(bool translucent) const;
     void drawBox(const BoxPart &part, const glm::mat4 &space) const;
     void drawPlayers(const FrameView &view) const;
-    void drawWeapon(const FrameView &view, const Camera &camera) const;
+    void drawWeapon(const FrameView &view) const;
     void drawParticles(glm::vec3 eye, int viewSlot);
     void drawLines(std::span<const DebugLine> lines) const;
     static void setLineAttributes();

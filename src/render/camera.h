@@ -46,6 +46,12 @@ glm::vec3 blendPosition(glm::vec3 previous, glm::vec3 current, float alpha);
 Camera viewCamera(const WorldState &previous, const WorldState &current, float alpha, int viewSlot,
                   float yaw, float pitch);
 
+// The camera at the eyes of a watched player. The eye is blended as in `viewCamera`. The angles are
+// those of the player with its recoil (`recoiledView`), and they are blended too: here no mouse
+// waits for them. The yaw takes the shorter way.
+Camera spectatorCamera(const WorldState &previous, const WorldState &current, float alpha,
+                       int viewSlot);
+
 // The blended box of every living player but `viewSlot`. A player that was not alive in `previous`
 // stands at its current origin, because it did not move there from the old one.
 PlayerBoxes playerBoxes(const WorldState &previous, const WorldState &current, float alpha,

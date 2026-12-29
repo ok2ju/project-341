@@ -75,11 +75,6 @@ bool isPlayerValid(const MapData &map, const PlayerState &player) {
                 .startSolid;
 }
 
-// The side of `team` in this round.
-int sideOf(const WorldState &state, int team) {
-    return team == 0 ? state.sideOfTeamA : 1 - state.sideOfTeamA;
-}
-
 // Resets everything that PLAN 8 lists under "Round start" and leaves the state in front of the
 // first tick of the round. The teams swap sides here, after the point that makes the sum of the
 // scores `roundsToWin` - 1. A draw brings no point, so it never swaps.
@@ -101,7 +96,7 @@ void startRound(const MapData &map, const MatchConfig &config, WorldState &state
             continue;
         }
         // loadError checked the number of spawn points
-        const SpawnPoint *spawn = findSpawn(map, sideOf(state, teamOf(slot)), slot % kMaxTeamSize);
+        const SpawnPoint *spawn = playerSpawn(map, state, slot);
         const PlayerState before = player;
         player = PlayerState{};
         player.kills = before.kills; // the counts hold for the match
@@ -324,6 +319,11 @@ uint64_t World::hash() const {
         result *= kPrime;
     }
     return result;
+}
+
+const SpawnPoint *playerSpawn(const MapData &map, const WorldState &state, int slot) {
+    const int side = teamOf(slot) == 0 ? state.sideOfTeamA : 1 - state.sideOfTeamA;
+    return findSpawn(map, side, slot % kMaxTeamSize);
 }
 
 bool isValid(const World &world) {
