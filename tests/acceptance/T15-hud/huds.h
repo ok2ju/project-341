@@ -71,6 +71,8 @@ inline constexpr std::array<p341::HudElement, p341::kHudElementCount> kElements{
     p341::HudElement::KillFeed,   p341::HudElement::RoundBanner,
     p341::HudElement::Scoreboard, p341::HudElement::TeammateMarkers,
     p341::HudElement::TeamHealth, p341::HudElement::SpectatorLine,
+    p341::HudElement::Shield,     p341::HudElement::Skills,
+    p341::HudElement::NameTags,
 };
 
 inline const char *name(p341::HudElement element) {
@@ -103,6 +105,12 @@ inline const char *name(p341::HudElement element) {
         return "TeamHealth";
     case p341::HudElement::SpectatorLine:
         return "SpectatorLine";
+    case p341::HudElement::Shield:
+        return "Shield";
+    case p341::HudElement::Skills:
+        return "Skills";
+    case p341::HudElement::NameTags:
+        return "NameTags";
     }
     return "?";
 }
