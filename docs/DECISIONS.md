@@ -772,3 +772,8 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 10, row `ui`, "Gets": add "the previous state, `alpha` and the camera for the teammate markers, the slot of the human, and whether Tab is held".
 - PLAN 10, "Round and match screens": "The scoreboard hides the rest of the HUD."
 - PLAN 10, "HUD": "A teammate outside the view has no marker."
+
+## 2026-12-29: gates and blocked tickets in a night run
+
+460. **Gates in the mode "no stops"** (owner answer; T25, T31, T33, T35 and every ticket after them). An open OWNER CHECK does not hold up later tickets. The gate keeps the status `needs-owner-check` until the owner plays.
+461. **Blocked tickets in the mode "no stops"** (owner answer to "run all the rest, do not stop"; T32, T34). Claude drafts the missing rows and rules in the ticket, another session reviews them, and the ticket is built. PLAN 8 and 14 stay unchanged until the owner has reviewed the draft.

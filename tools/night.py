@@ -18,7 +18,9 @@ changes those tests before the code exists. Each folder gets its own commit and 
 --no-stops approves every such change, also one that the code work asks for later: then a session that
 did not write the code judges the request. Claude takes its recommended option for every question. When
 a session stops all the same, a new one gets the order to go on. An open review finding goes into the
-report. Only a check that stays red keeps a ticket out of main.
+report. Only a check that stays red keeps a ticket out of main. A gate does not hold up later tickets:
+its OWNER CHECK stays open. For a blocked ticket Claude drafts what the owner has to approve, and
+another session reviews the draft.
 
 Report and logs: .scratch/night/<date-time>/. See report.md there in the morning.
 """
@@ -77,6 +79,15 @@ CHECKS = {
     "lint": ("cmake --preset lint", "cmake --build --preset lint"),
 }
 BUILD_JOBS = str(max(1, (os.cpu_count() or 2) // 2))  # for each row, so three rows do not flood the Mac
+
+
+# Claude has no display, so the script runs what needs a window. A seed starts straight into the match.
+WINDOW_RUN = "build/debug/project341 --seed 1 --ticks 1250"
+WINDOW_RUNS = {"T39": (WINDOW_RUN + " --quality low", WINDOW_RUN + " --quality high")}  # else WINDOW_RUN
+WINDOW_COMMAND = re.compile(r"build/(debug|release)/project341( [\w.,/=-]+)*")
+WINDOW_SECONDS = 900
+MAX_REQUESTS = 6  # of window runs, in one step
+NO_DISPLAY = "the session has no display"
 
 
 class TicketFailed(Exception):
@@ -154,6 +165,7 @@ def parse_result(text):
 def claude(prompt, cwd, *extra):
     """Runs one session and returns its JSON result."""
     command = ["claude", "-p", prompt, "--permission-mode", "auto", "--permission-prompts", "none"]
+    command += ["--settings", '{"autoCompactEnabled": true}']  # a full context must not end a long step
     command += ["--output-format", "json", "--append-system-prompt", NIGHT_PROMPT + (NO_STOPS_PROMPT if NO_STOPS else ""), *extra]
     try:
         run = subprocess.run(
@@ -337,7 +349,80 @@ def run_checks(name):
     return "; ".join(failures) or None
 
 
+def run_window(command, log):
+    """Runs the game in its window. Returns "" when it ends well, else what is wrong. The log holds its output."""
+    subprocess.run(["caffeinate", "-u", "-t", "5"])  # wakes the display
+    try:
+        run = subprocess.run(sandboxed(command), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, errors="replace", timeout=WINDOW_SECONDS)
+    except subprocess.TimeoutExpired:
+        log.write_text(f"no end after {WINDOW_SECONDS} s\n")
+        return f"`{command}` did not end after {WINDOW_SECONDS} s"
+    log.write_text(run.stdout)
+    if "SDL does not start" in run.stdout:
+        return NO_DISPLAY
+    if run.returncode != 0 or "GL error" in run.stdout:
+        return f"`{command}` gave exit code {run.returncode}{' and a GL error' if 'GL error' in run.stdout else ''}, log: {log}"
+    return ""
+
+
+def check_window(ticket):
+    """The window runs of a ticket. Returns the failure or None, and writes the result into the ticket."""
+    results = []
+    for number, command in enumerate(WINDOW_RUNS.get(ticket.split("-")[0], (WINDOW_RUN,)), 1):
+        failure = run_window(command, LOGS / f"{ticket}-window{number}.log")
+        if failure == NO_DISPLAY:
+            report(f"- **window not checked**: {failure}. Run `{command}` yourself")
+            results.append(f"- Window run by `tools/night.py`: `{command}` did not run, because {failure}. Not verified.")
+        elif failure:
+            return failure
+        else:
+            results.append(f"- Window run by `tools/night.py`: `{command}` gave exit code 0 and no `GL error` line.")
+    page = ROOT / "docs" / "tickets" / f"{ticket}.md"
+    page.write_text(page.read_text().rstrip("\n") + "\n\n" + "\n".join(results) + "\n")
+    return None
+
+
+def answer_window_request(ticket, request):
+    """Runs the commands that Claude asks for, one for each line, and writes the results for the next session."""
+    answer = ["# Results of the window runs", ""]
+    folder = scratch(ticket, "window")
+    folder.mkdir(exist_ok=True)
+    for number, command in enumerate(lines(read(request))[:10], 1):
+        command = command.strip(" `-")
+        if not WINDOW_COMMAND.fullmatch(command) or ".." in command:
+            answer.append(f"- `{command}`: refused, not a plain run of the game")
+            continue
+        log = folder / f"{datetime.datetime.now():%H%M%S}-{number}.log"
+        answer.append(f"- `{command}`: {run_window(command, log) or 'exit code 0, no GL error'}. Output: {log.relative_to(ROOT)}")
+    scratch(ticket, "window-result.md").write_text("\n".join(answer) + "\n")
+    report(f"- window runs for Claude: {len(answer) - 2}")
+    request.unlink()
+
+
 # --- one ticket ---
+
+
+def design_step(ticket):
+    """Drafts what a blocked ticket waits for. The draft is in the ticket, so the owner can review and change it."""
+    page = f"docs/tickets/{ticket}.md"
+    session(ticket, "design", f"{ticket} is blocked: it waits for rows, rules or answers of the owner. The owner approved your "
+            f"draft in advance. Read {page}, every PLAN section it lists, the architecture doc and docs/DECISIONS.md, and look "
+            "at how the finished tickets built the same kind of rows and rules. Write every row, rule and answer that the "
+            f'ticket names into a new section "## Night design (owner review pending)" of {page}, before "## Test scenarios". '
+            "Give full rows with numbers, exact rules and one line of reason for each choice. Keep the archetype lines, the "
+            "limits and the [tune] ranges of PLAN 14. Choose the simplest rule that fits. Add the lists of names that the "
+            f"match test needs. Then set the status to `todo`. Change no other file.")
+    judged(ticket, "design-review", f'You did not write the "Night design" of {page}. Compare it with PLAN sections 5 to 10 and 14, '
+           "the architecture doc and docs/DECISIONS.md. Look for a missing row or rule, a broken limit of PLAN 14, a rule that "
+           "two people would build in two ways, a skill that a bot cannot use, and a weapon or skill far stronger or weaker "
+           f"than those of Bolt and Mast. Fix what you find in {page}, and change no other file.")
+    outside = [path for path in changed_files() if path != page]
+    if outside or status(ticket) != "todo":
+        raise TicketFailed(f"the design step left the status {status(ticket)} and changed {outside or 'no other file'}")
+    git("add", "--", page)
+    git("commit", "-m", f"{ticket}: night design, owner review pending")
+    report(f'- **design by Claude**: read "Night design" in {page} first')
 
 
 def plan_step(ticket):
@@ -378,7 +463,7 @@ def tests_step(ticket):
                f".scratch/{ticket}/unlocks.md exists, check with git diff that each change of an older test is "
                "needed and weakens nothing else. Write no code under src/.")
         changed = changed_files()
-        outside = [path for path in changed if not path.startswith("tests/")]
+        outside = [path for path in changed_files("HEAD") if not path.startswith("tests/")]
         if outside:
             raise TicketFailed(f"the tests step changed {', '.join(outside)}")
         if not any(path.startswith(folder + "/") for path in changed):
@@ -436,19 +521,30 @@ def check_tests(ticket, commits):
 
 
 def build(ticket, commits, step, prompt):
-    """Runs a step that writes code. With --no-stops it can ask for the change of a locked test."""
-    request = scratch(ticket, "unlock-request.md")
-    for _ in range(MAX_FIXES + 1):
-        request.unlink(missing_ok=True)
-        session(ticket, step, prompt)
+    """Runs a step that writes code. It can ask for window runs and, with --no-stops, for the change of a locked test."""
+    unlock = scratch(ticket, "unlock-request.md")
+    window = scratch(ticket, "window-request.txt")
+    unlock.unlink(missing_ok=True)
+    window.unlink(missing_ok=True)
+    unlocks = windows = 0
+    note = ""
+    while True:
+        session(ticket, step, prompt + note)
         check_tests(ticket, commits)
-        if not request.is_file():
+        if unlock.is_file():
+            if not NO_STOPS or unlocks == MAX_FIXES:
+                raise TicketFailed(f"the step {step} asks for the change of a locked test:\n\n{read(unlock)}\n")
+            unlocks += 1
+            answer_request(ticket, commits)
+            unlock.unlink()
+            note = f" Read .scratch/{ticket}/night-unlock-request.md first: it answers your last request."
+        elif window.is_file() and windows < MAX_REQUESTS:
+            windows += 1
+            answer_window_request(ticket, window)
+            note = (f" The last session asked for window runs. Read .scratch/{ticket}/window-result.md, then finish the step. "
+                    f"{MAX_REQUESTS - windows} requests are left.")
+        else:
             return
-        if not NO_STOPS:
-            break
-        answer_request(ticket, commits)
-        prompt += f" Read .scratch/{ticket}/night-unlock-request.md first: it answers the last request."
-    raise TicketFailed(f"the step {step} asks for the change of a locked test:\n\n{read(request)}\n")
 
 
 def answer_request(ticket, commits):
@@ -481,6 +577,8 @@ def answer_request(ticket, commits):
 
 
 def work(ticket):
+    if status(ticket) == "blocked":
+        design_step(ticket)
     text = ticket_text(ticket)
     gate = "[owner]" in text
     commits = {}
@@ -512,13 +610,15 @@ def work(ticket):
         failure = run_checks(f"{ticket}-{fix}")
         if not failure and status(ticket) != wanted:
             failure = f"the ticket has the status {status(ticket)}, not {wanted}, so something in it is not finished"
+        if not failure and not gate:
+            failure = check_window(ticket)
         if not failure:
             break
         if fix == fixes:
             raise TicketFailed(f"a check still fails after {fixes} fixes: {failure}")
         build(ticket, commits, f"fix{fix + 1}", f"A final check of {ticket} fails: {failure}. Find the cause and fix it. "
                 "Change no locked test, weaken no check, and set no status that the results do not prove. Then update the results in the ticket.")
-    report("- checks: debug, release, format and lint passed")
+    report("- checks: debug, release, format, lint and the window run passed")
     return commits
 
 
@@ -545,11 +645,12 @@ def finish(ticket, commits):
 def run_ticket(ticket):
     """Returns True when the ticket is merged. Leaves a clean main in every other case."""
     report(f"\n## {ticket}\n")
-    if status(ticket) != "todo":
+    if status(ticket) not in (("todo", "blocked") if NO_STOPS else ("todo",)):
         report(f"- **skipped**: the status is {status(ticket)}")
         return False
     depends = re.search(r"^Depends on:(.*)$", ticket_text(ticket), re.M)
-    missing = [name for name in re.findall(r"T\d+", depends.group(1) if depends else "") if status(full_name(name)) != "done"]
+    missing = [name for name in re.findall(r"T\d+", depends.group(1) if depends else "")
+               if status(full_name(name)) not in (("done", "needs-owner-check") if NO_STOPS else ("done",))]
     if missing:
         report(f"- **skipped**: {', '.join(missing)} not done")
         return False
@@ -597,6 +698,8 @@ def check_setup():
     print("running all checks on this tree ...", flush=True)
     failure = run_checks("setup")
     print(f"FAILED: {failure}" if failure else "checks: passed")
+    window = run_window(WINDOW_RUN, LOGS / "setup-window.log")
+    print(f"FAILED: {window}, see {LOGS / 'setup-window.log'}" if window else "window: passed")
     print("starting the test skill in an empty repository ...", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         subprocess.run(["git", "init", "-q", temp], check=True)
@@ -607,7 +710,7 @@ def check_setup():
     print(f"answer of the skill:\n{answer}\n")
     print("The skill works when the answer speaks of a missing plan or missing criteria.")
     print("It does not work when the answer says that the command is unknown or not allowed.")
-    sys.exit(1 if failure else 0)
+    sys.exit(1 if failure or window else 0)
 
 
 def parse_tickets(args):
@@ -622,7 +725,7 @@ def parse_tickets(args):
 
 def self_test():
     """Runs the ticket flow in a temporary repository with a stub for Claude and for the checks."""
-    global ROOT, LOGS, NO_STOPS, RETRY_SECONDS, claude, run_checks
+    global ROOT, LOGS, NO_STOPS, RETRY_SECONDS, claude, run_checks, run_window
     source = ROOT
     assert parse_result('{"result": "a"}') == {"result": "a"}
     assert parse_result('[{"type": "system"}, {"type": "result", "result": "b"}]')["result"] == "b"
@@ -643,9 +746,9 @@ def self_test():
                                      ("T7-g", "T1", "[test]"), ("T8-h", "T1", "[test]"),
                                      ("T9-i", "T1", "[test]"), ("T10-j", "T1", "[test]"), ("T11-k", "T1", "[test]"),
                                      ("T12-l", "T1", "[test]"), ("T13-m", "T1", "[test]"),
-                                     ("T14-n", "T1", "[test]")):
+                                     ("T14-n", "T1", "[test]"), ("T15-o", "T4", "[test]"), ("T16-p", "T15", "[test]")):
             (ROOT / "docs" / "tickets" / f"{name}.md").write_text(
-                f"# {name}\n\nStatus: todo\nDepends on: {depends}\n\n- [ ] {check} x\n")
+                f"# {name}\n\nStatus: {'blocked' if name == 'T16-p' else 'todo'}\nDepends on: {depends}\n\n- [ ] {check} x\n")
         git("init", "-q", "-b", "main")
         for key, value in {"user.name": "t", "user.email": "t@t", "commit.gpgsign": "false"}.items():
             git("config", key, value)
@@ -662,7 +765,11 @@ def self_test():
                 raise TicketFailed("no network")
             tests = ROOT / "tests" / "acceptance" / ticket
             page = ROOT / "docs" / "tickets" / f"{ticket}.md"
-            if step == "plan":
+            if step == "design":
+                page.write_text(page.read_text().replace("blocked", "todo") + "design\n")
+            elif step == "design-review":
+                verdict_file(ticket, step).write_text("Verdict: pass\n")
+            elif step == "plan":
                 scratch(ticket, "plan.md").write_text("Confirmed: night\n## Worry line\nw1\nw2\n## Steps\n")
             elif step == "tests":
                 assert prompt == f"/core:write-test-scenarios {ticket}: w1 w2"
@@ -679,6 +786,9 @@ def self_test():
                 page.write_text(page.read_text().replace("todo", "done" if step == "ship" else "needs-owner-check"))
                 if ticket == "T2-b":
                     (ROOT / "docs" / "PLAN.md").write_text("changed\n")
+                if ticket == "T15-o" and "window-result.md" not in prompt:
+                    scratch(ticket, "window-request.txt").write_text("build/debug/project341 --ticks 5\nbuild/debug/project341 --chars-a bolt,mast\nrm -rf x\n")
+                    return {"session_id": "s"}
                 if ticket in ("T9-i", "T11-k") and ticket not in asked:
                     asked.append(ticket)
                     scratch(ticket, "unlock-request.md").write_text("the test is wrong")
@@ -706,6 +816,11 @@ def self_test():
         claude = stub
         RETRY_SECONDS = 0
         run_checks = lambda name: failures.pop(0) if failures else None
+        ran = []
+
+        def run_window(command, log):
+            ran.append(command)
+            return NO_DISPLAY if len(ran) == 1 else ""
 
         merged = [ticket for ticket in parse_tickets(["T1", "T2", "T3", "T4", "T5", "T6", "T7:T1", "T8"]) if run_ticket(ticket)]
         assert read(ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp") == "new rule"
@@ -727,6 +842,16 @@ def self_test():
         assert read(ROOT / "tests" / "acceptance" / "T9-i" / "a.cpp") == "right"
         assert read(ROOT / "tests" / "acceptance" / "T11-k" / "a.cpp") == "test"
         assert text.count("**read it first**") == 1
+
+        assert "window not checked" in text and "did not run" in ticket_text("T1-a")
+
+        # An open gate does not hold up T15, which asks for a window run. T16 is blocked and gets a design.
+        assert run_ticket("T15-o") and run_ticket("T16-p") and status("T4-d") == "needs-owner-check"
+        assert {"build/debug/project341 --ticks 5", "build/debug/project341 --chars-a bolt,mast"} <= set(ran) and "rm -rf x" not in ran
+        assert "refused" in read(scratch("T15-o", "window-result.md")) and "design" in ticket_text("T16-p")
+        NO_STOPS = False
+        assert not run_ticket("T15-o") and "T16-p: night design" in git("log", "--format=%s")
+        NO_STOPS = True
 
         # A red check, then a second run: the ship and the review of the first run count.
         ticket = "T14-n"
@@ -765,6 +890,9 @@ def main():
            f"{' Mode: no stops.' if NO_STOPS else ''}")
     try:
         merged = [ticket for ticket in tickets if run_ticket(ticket)]
+        gates = [page.stem for page in sorted((ROOT / "docs" / "tickets").glob("T*.md")) if status(page.stem) == "needs-owner-check"]
+        if gates:
+            report(f"\nOpen OWNER CHECKS: {', '.join(gates)}. Nobody has played these.")
         report(f"\n## Summary\n\nMerged: {', '.join(merged) or 'none'}, {len(merged)} of {len(tickets)}.")
     except (NightFailed, TicketFailed, subprocess.CalledProcessError) as error:
         report(f"\n**The night stopped**: {error}. The repository is as the last step left it.")

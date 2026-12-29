@@ -46,6 +46,8 @@ These rules hold only in a session whose system prompt says that it is a night r
 - Stop the ticket when PLAN, the architecture doc and the ticket contradict each other, a locked test must change, a check still fails after three different fixes, or the work needs a paid tool, an account, a new dependency or an asset with an unclear licence. To stop, write the reason, the evidence and the question for the owner to `.scratch/<ticket>/stopped.md` and end the session.
 - Write "Windows not verified" in the results. The ticket can still be `done`.
 - Only the owner closes an OWNER CHECK, also after a night.
+- Claude has no display, and the script has one. A step that writes code can ask for runs of the game: write one command for each line to `.scratch/<ticket>/window-request.txt`, for example `build/debug/project341 --seed 1 --ticks 1250` or `build/debug/project341 --screenshot build/hud.png --size 1920x1080 --seed 1 --ticks 6300`, and end the session. The next session of the step finds the results in `window-result.md` and can read the pictures. A path in a command must be under `build/`. At most 6 requests for each step. Build first: the script does not build for a request.
+- The script runs `build/debug/project341 --seed 1 --ticks 1250` at the end of each ticket, for T39 with each quality level, and writes the result into the ticket. So a ticket can be `done` when this run is its only open `[manual]` check: write "run by `tools/night.py`" beside it and leave its box empty.
 
 Mode "no stops" (`night.py --no-stops`, named in the system prompt). The owner approved it for the whole night. It changes these rules:
 
@@ -55,6 +57,8 @@ Mode "no stops" (`night.py --no-stops`, named in the system prompt). The owner a
 - Never wait for an answer and never write `stopped.md` for a question that has a recommended option. Take that option, record it as a night choice and go on. This also holds where `answers.md` or a ticket says "stop" or "ask the owner".
 - When a check cannot pass under a rule of PLAN, first prove the cause with a trial. Then make the smallest rule change in the code that lets the check pass, only if all locked tests of the older tickets still pass. Do not edit PLAN. Record the old rule, the new rule, the trial and the proposed text as a night choice that starts with "RULE CHANGE". Never change an acceptance number, the difficulty table or a test for this.
 - When the best option needs a paid tool, an account, a new dependency or an asset with an unclear licence, take the best option without it. When none exists, leave that part out and say so in the results.
+- An open gate does not hold up later tickets. `needs-owner-check` counts as `done` under "Depends on", and nothing in the results may say that the owner played.
+- Claude drafts the rows, rules and answers that a `blocked` ticket waits for, in the section "Night design (owner review pending)" of that ticket. For T32 and T34 this section counts as approved rows of PLAN 8 and 14 until the owner changes it. A gate copies its values from there.
 - Never report a check as passed that did not pass. A ticket with a red check is not merged, in this mode too.
 
 Morning: the owner reads `.scratch/night/<date-time>/report.md`, then the tests, the night choices and the code of each merge, and pushes. A night choice that the owner accepts becomes "owner answer" in `docs/DECISIONS.md`.
