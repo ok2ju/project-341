@@ -31,6 +31,31 @@ A ticket with no `[test]` check runs steps 1, 2, 5 and 7.
 
 Each folder under `tests/acceptance/` builds its own test program, so a test for code that does not exist yet breaks only that program. A red test is valid only if the first compiler error in its program is a missing header or symbol that `plan.md` names. Any other compiler error is a broken test, fixed before the tests are committed and locked.
 
+## Night run
+
+The owner starts `python3 tools/night.py T22 T23 T24` in a terminal before the night. The script opens a new Claude session for each step and does the owner's part of steps 3, 4 and 7: it starts the test skill, commits and locks the tests, runs the final checks, commits, unlocks and merges into the local `main`. It never pushes. Claude MUST NOT run this script.
+
+Evening, with the owner: when the owner asks to prepare a night, Claude reads the tickets, their PLAN sections and `docs/DECISIONS.md`, names the locked tests that each ticket must change, asks every open question at once, and writes the answers to `.scratch/<ticket>/answers.md`.
+
+These rules hold only in a session whose system prompt says that it is a night run. There they replace every instruction to wait for the owner, also in skills:
+
+- A question with an answer in `answers.md` is an owner answer. For any other open question, take the recommended answer. Record it in `docs/DECISIONS.md` in the ship step as "night choice, owner review pending". Never write "owner answer" for it.
+- Write `Confirmed: <date>, night run, owner review pending` in `plan.md` when the plan is complete.
+- MUST NOT commit, switch the branch, push, or edit `CLAUDE.md`, `docs/PLAN.md`, the architecture doc, `tools/night.py`, `tools/lock_tests.py` or the test folder of another ticket. Exception: `T22:T08,T21` on the command line is the owner's approval of "Unlock steps" for T22 and those two folders. Only the steps "unlock" and "test-review" change them, and the ship step records the unlock in `docs/DECISIONS.md`.
+- When PLAN or the architecture doc only lacks a line, put the proposed text into the night choice and go on.
+- Stop the ticket when PLAN, the architecture doc and the ticket contradict each other, a locked test must change, a check still fails after three different fixes, or the work needs a paid tool, an account, a new dependency or an asset with an unclear licence. To stop, write the reason, the evidence and the question for the owner to `.scratch/<ticket>/stopped.md` and end the session.
+- Write "Windows not verified" in the results. The ticket can still be `done`.
+- Only the owner closes an OWNER CHECK, also after a night.
+
+Mode "no stops" (`night.py --no-stops`, named in the system prompt). The owner approved it for the whole night. It changes these rules:
+
+- When PLAN, the architecture doc and the ticket contradict each other, do not stop. The newest decision in `docs/DECISIONS.md` wins, then PLAN, then the architecture doc, then the ticket. Record the choice and the proposed text for the document as a night choice.
+- Every locked test that the ticket must change is approved. The step "unlock" changes the tests that "Invalidates" of `plan.md` names, before the code exists.
+- When a locked test turns out to be wrong during the code work, do not edit it. Write the file, the lines, the reason and the proposed diff to `.scratch/<ticket>/unlock-request.md` and end the session. A session that did not write the code decides. A test is wrong only when it contradicts the documents above or is broken, never because the code fails it.
+- Stop only when a check still fails after three different fixes, or the work needs a paid tool, an account, a new dependency or an asset with an unclear licence and no free way without it exists.
+
+Morning: the owner reads `.scratch/night/<date-time>/report.md`, then the tests, the night choices and the code of each merge, and pushes. A night choice that the owner accepts becomes "owner answer" in `docs/DECISIONS.md`.
+
 ## Gate tickets
 
 - T09, T17, T31, T33, T35 and T43 have only an `[owner]` check, so `/core:plan` and `/core:ship` have nothing to build. Claude confirms the dependencies, writes the start commands for the play session into the ticket and sets `needs-owner-check`.

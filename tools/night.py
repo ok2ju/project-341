@@ -1,0 +1,657 @@
+#!/usr/bin/env python3
+"""Works through tickets while the owner is away. The owner starts it in a terminal; Claude never does.
+
+Usage: night.py T22 T23 T24    work through the tickets in this order
+       night.py T22:T08,T21    the same, and T22 may change the locked tests of T08 and T21
+       night.py --no-stops T22 T23    the same, but no question and no locked test stops a ticket
+       night.py --check        test the setup: the checks on this tree, the test skill in headless Claude
+       night.py --self-test
+
+Each step of a ticket is a new `claude -p` session under the rules of "Night run" in CLAUDE.md. This
+script does the steps of the owner: it starts the test skill, commits and locks the tests, runs the
+checks, commits, unlocks and merges into the local main. It never pushes. A ticket that fails stays
+on its branch, and tickets that depend on it are skipped. Start it again to continue such a ticket.
+
+The names after the colon are the owner's approval of "Unlock steps" in CLAUDE.md. The step "unlock"
+changes those tests before the code exists. Each folder gets its own commit and is locked again.
+
+--no-stops approves every such change, also one that the code work asks for later: then a session that
+did not write the code judges the request. Claude decides every open question itself. A ticket still
+stops when a check stays red, a review stays negative, or it needs money, an account or a dependency.
+
+Report and logs: .scratch/night/<date-time>/. See report.md there in the morning.
+"""
+
+import concurrent.futures
+import datetime
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LOGS = None  # the folder of this night, set by main
+NO_STOPS = False  # the flag --no-stops, set by main
+RETRY_SECONDS = 300  # before a failed session runs a second time
+UNLOCKS = {}  # ticket: the tickets whose locked tests it may change, set by main
+
+# A session can wait for the usage limit to reset, so this is long. It only ends a session that hangs.
+SESSION_SECONDS = 8 * 3600
+MAX_FIXES = 3  # CLAUDE.md: stop after three different fixes
+SESSION_ENV = {
+    "CLAUDE_CODE_RETRY_WATCHDOG": "1",  # wait for a usage limit to reset instead of failing
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000",  # subagents may work for up to 1 h
+}
+NIGHT_PROMPT = (
+    "This is a night run: no person reads or answers until the morning. "
+    'Follow the section "Night run" of the project CLAUDE.md. It overrides every instruction to wait '
+    "for the owner or the user, also in skills."
+)
+NO_STOPS_PROMPT = ' The owner chose the mode "no stops": follow the rules for it in that section too.'
+
+# Only the owner changes these. A trailing slash means the whole folder.
+PROTECTED = ("CLAUDE.md", "docs/PLAN.md", "docs/adr/", "tools/lock_tests.py", "tools/night.py", ".claude/")
+
+# One row per build folder. The rows run at the same time, the commands of a row in order.
+CHECKS = {
+    "debug": (
+        "cmake --preset debug",
+        "cmake --build --preset debug --clean-first",
+        "ctest --preset debug -j 4",
+        "cmake --build --preset debug --target format-check",
+    ),
+    "release": (
+        "cmake --preset release",
+        "cmake --build --preset release --clean-first",
+        "ctest --preset release -j 4",
+    ),
+    "lint": ("cmake --preset lint", "cmake --build --preset lint"),
+}
+BUILD_JOBS = str(max(1, (os.cpu_count() or 2) // 2))  # for each row, so three rows do not flood the Mac
+
+
+class TicketFailed(Exception):
+    """This ticket stops. The next one can still run."""
+
+
+class NightFailed(Exception):
+    """The repository is not in the state that this script left it in. Nothing more can run."""
+
+
+# --- git and files ---
+
+
+def git(*args):
+    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise TicketFailed(f"git {' '.join(args)} failed: {(result.stderr or result.stdout).strip()}")
+    return result.stdout.strip()
+
+
+def lines(text):
+    return [line for line in text.splitlines() if line]
+
+
+def changed_files(base="main"):
+    """Files that differ from base, committed or not, and new files."""
+    return lines(git("diff", "--name-only", base)) + lines(git("ls-files", "-o", "--exclude-standard"))
+
+
+def scratch(ticket, name):
+    return ROOT / ".scratch" / ticket / name
+
+
+def read(path):
+    return path.read_text() if path.is_file() else ""
+
+
+def ticket_text(ticket):
+    return read(ROOT / "docs" / "tickets" / f"{ticket}.md")
+
+
+def status(ticket):
+    match = re.search(r"^Status: *(\S+)", ticket_text(ticket), re.M)
+    return match.group(1) if match else "unknown"
+
+
+def full_name(short):
+    found = sorted((ROOT / "docs" / "tickets").glob(f"{short}-*.md")) or sorted(
+        (ROOT / "docs" / "tickets").glob(f"{short}.md")
+    )
+    if len(found) != 1:
+        sys.exit(f"{short} names {len(found)} tickets in docs/tickets/")
+    return found[0].stem
+
+
+def report(text):
+    print(text, flush=True)
+    with open(LOGS / "report.md", "a") as file:
+        file.write(text + "\n")
+
+
+# --- Claude sessions ---
+
+
+def claude(prompt, cwd, *extra):
+    """Runs one session and returns its JSON result."""
+    command = ["claude", "-p", prompt, "--permission-mode", "auto", "--permission-prompts", "none"]
+    command += ["--output-format", "json", "--append-system-prompt", NIGHT_PROMPT + (NO_STOPS_PROMPT if NO_STOPS else ""), *extra]
+    try:
+        run = subprocess.run(
+            command,
+            cwd=cwd,
+            env={**os.environ, **SESSION_ENV},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=SESSION_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        raise TicketFailed(f"a session ran longer than {SESSION_SECONDS // 3600} h")
+    try:
+        result = json.loads(run.stdout)
+    except ValueError:
+        raise TicketFailed(f"claude gave no JSON: {(run.stderr or run.stdout).strip()[-500:]}")
+    if run.returncode != 0 or result.get("is_error"):
+        raise TicketFailed(f"claude failed: {str(result.get('result'))[-500:]}")
+    return result
+
+
+def session(ticket, step, prompt):
+    """Runs one step of a ticket and stops the ticket when the step broke a rule."""
+    print(f"{datetime.datetime.now():%H:%M} {ticket}: {step}", flush=True)
+    head = git("rev-parse", "HEAD")
+    try:
+        name = ("--name", f"night {ticket} {step}")
+        try:
+            result = claude(prompt, ROOT, *name)
+        except TicketFailed as error:  # a lost network, for example. Every step can run again
+            report(f"- {step}: {error}. It runs a second time")
+            time.sleep(RETRY_SECONDS)
+            result = claude(prompt, ROOT, *name)
+        (LOGS / f"{ticket}-{step}.json").write_text(json.dumps(result, indent=2))
+        cost = result.get("total_cost_usd") or 0
+        report(f"- {step}: finished, about ${cost:.2f} at list price, session `{result.get('session_id')}`")
+    finally:
+        if git("branch", "--show-current") != ticket or git("rev-parse", "HEAD") != head:
+            raise NightFailed(f"the step {step} changed the branch or made a commit")
+    check_paths(ticket)
+    stopped = read(scratch(ticket, "stopped.md")).strip()
+    if stopped:
+        raise TicketFailed(f"Claude stopped the ticket in the step {step}:\n\n{stopped}\n")
+
+
+def folder_of(ticket):
+    return f"tests/acceptance/{ticket}"
+
+
+def check_paths(ticket):
+    allowed = tuple(folder_of(name) + "/" for name in (ticket, *UNLOCKS.get(ticket, ())))
+    if NO_STOPS:
+        allowed = ("tests/acceptance/",)  # check_tests still guards them while code is written
+    for path in changed_files():
+        protected = any(path == rule or (rule.endswith("/") and path.startswith(rule)) for rule in PROTECTED)
+        if protected or (path.startswith("tests/acceptance/") and "/" in path[17:] and not path.startswith(allowed)):
+            raise TicketFailed(f"only the owner may change {path}")
+
+
+def verdict_file(ticket, step):
+    return scratch(ticket, f"night-{step}.md")
+
+
+def ask_verdict(ticket, step):
+    """The end of the prompt of a review step."""
+    path = verdict_file(ticket, step)
+    path.unlink(missing_ok=True)
+    return f" Write the result to {path.relative_to(ROOT)}. Its last line is `Verdict: pass` or `Verdict: fail`."
+
+
+def has_passed(ticket, step):
+    return (lines(read(verdict_file(ticket, step))) or [""])[-1].strip() == "Verdict: pass"
+
+
+def judged(ticket, step, prompt, run=session):
+    """Runs a review step, a second time when its verdict is not pass."""
+    for _ in range(2):
+        run(ticket, step, prompt + ask_verdict(ticket, step))
+        if has_passed(ticket, step):
+            return
+    raise TicketFailed(f"{step} gave no pass, see {verdict_file(ticket, step).relative_to(ROOT)}")
+
+
+# --- checks ---
+
+
+def sandboxed(command):
+    """No person has read this code yet, so it gets no network and writes only build output."""
+    home = pathlib.Path.home()
+    writable = (ROOT / "build", pathlib.Path("/private/var/folders"), pathlib.Path("/dev"))
+    secret = (home / ".ssh", home / ".aws", home / ".gnupg", home / ".config" / "gh", home / ".netrc")
+    profile = "(version 1)(allow default)(deny network*)(deny file-write*)"
+    profile += "(allow file-write*" + "".join(f' (subpath "{path}")' for path in writable) + ")"
+    profile += "(deny file-read*" + "".join(f' (subpath "{path}")' for path in secret) + ")"
+    return ["sandbox-exec", "-p", profile, *command.split()]
+
+
+def run_row(name, row):
+    """Returns None when every command of the row passes, else the failed command and its log."""
+    for number, command in enumerate(CHECKS[row], 1):
+        log = LOGS / f"{name}-{row}{number}.log"
+        with open(log, "w") as file:
+            code = subprocess.run(
+                sandboxed(command),
+                cwd=ROOT,
+                env={**os.environ, "CMAKE_BUILD_PARALLEL_LEVEL": BUILD_JOBS},
+                stdout=file,
+                stderr=subprocess.STDOUT,
+            ).returncode
+        warning = any("warning:" in line and "_deps" not in line for line in log.read_text().splitlines())
+        if code != 0 or ("--build" in command and warning):
+            return f"`{command}` gave exit code {code}{' and a warning' if warning else ''}, log: {log}"
+    return None
+
+
+def run_checks(name):
+    """Returns None when every check passes, else each failed command and its log."""
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        failures = [failure for failure in pool.map(lambda row: run_row(name, row), CHECKS) if failure]
+    return "; ".join(failures) or None
+
+
+# --- one ticket ---
+
+
+def plan_step(ticket):
+    if re.search(r"^Confirmed:", read(scratch(ticket, "plan.md")), re.M):
+        return
+    session(ticket, "plan", f'Do steps 1 and 2 of "Ticket steps" in CLAUDE.md for {ticket}. The branch exists. '
+            f"Owner answers for this ticket are in .scratch/{ticket}/answers.md, if that file exists. "
+            "Write no test and no code.")
+    if not re.search(r"^Confirmed:", read(scratch(ticket, "plan.md")), re.M):
+        raise TicketFailed("the plan step wrote no confirmed plan.md")
+    if git("status", "--porcelain"):
+        raise TicketFailed("the plan step changed files outside .scratch/")
+
+
+def tests_step(ticket):
+    """Returns the locked folders with their commits. The file tests-commits keeps them for a second night."""
+    folder = folder_of(ticket)
+    kept = scratch(ticket, "tests-commits.json")
+    if not kept.is_file():
+        section = re.search(r"^## Worry line\n(.*?)(?=^## |\Z)", read(scratch(ticket, "plan.md")), re.M | re.S)
+        if not section or not section.group(1).strip():
+            raise TicketFailed("plan.md has no worry line")
+        worry = " ".join(section.group(1).split())
+        session(ticket, "tests", f"/core:write-test-scenarios {ticket}: {worry}")
+        if NO_STOPS or UNLOCKS.get(ticket):
+            names = ", ".join(folder_of(name) for name in UNLOCKS.get(ticket, ()))
+            session(ticket, "unlock", f"The owner approved that {ticket} changes the locked tests in "
+                    f"{'every older folder that needs it' if NO_STOPS else names}. Read "
+                    f'"Invalidates" in .scratch/{ticket}/plan.md. Change only the assertions and helpers that a rule of '
+                    f"{ticket} replaces, and keep every other assertion. Write no code under src/. Write the file, the "
+                    f"lines, the reason and the old and new text of each change to .scratch/{ticket}/unlocks.md.")
+        judged(ticket, "test-review", f"You did not write the tests in {folder}/. Review them in place of the owner. "
+               f"Read docs/tickets/{ticket}.md, the PLAN sections it lists, .scratch/{ticket}/plan.md and tests.md, "
+               'and "Checks and tests" in CLAUDE.md. Look for a criterion without a test, an assertion weaker than '
+               "the rule, a test that cannot fail, a literal [tune] value, and a compiler error that is not a "
+               "missing header or symbol of plan.md. Fix the tests, run them again and update tests.md. If "
+               f".scratch/{ticket}/unlocks.md exists, check with git diff that each change of an older test is "
+               "needed and weakens nothing else. Write no code under src/.")
+        changed = changed_files()
+        outside = [path for path in changed if not path.startswith("tests/")]
+        if outside:
+            raise TicketFailed(f"the tests step changed {', '.join(outside)}")
+        if not any(path.startswith(folder + "/") for path in changed):
+            raise TicketFailed(f"the tests step wrote nothing in {folder}/")
+        commits = commit_older_tests(ticket)
+        if git("status", "--porcelain", "--", "tests", f":(exclude){folder}"):
+            git("add", "--", "tests", f":(exclude){folder}")
+            git("commit", "-m", f"{ticket}: test support")
+        lock_script("lock", ticket)
+        commits[ticket] = git("log", "-1", "--format=%h", "--", folder)
+        save_commits(ticket, commits)
+    commits = json.loads(kept.read_text())
+    for name in commits:
+        lock_script("lock", name)
+    return commits
+
+
+def save_commits(ticket, commits):
+    scratch(ticket, "tests-commits.json").write_text(json.dumps(commits, indent=2) + "\n")
+
+
+def commit_older_tests(ticket):
+    """Commits each changed test folder of another ticket on its own. Returns the folders with their commits."""
+    commits = {}
+    paths = git("diff", "--name-only", "HEAD", "--", "tests/acceptance")
+    paths += "\n" + git("ls-files", "-o", "--exclude-standard", "--", "tests/acceptance")
+    names = {path.split("/")[2] for path in lines(paths) if path.count("/") > 2}
+    for name in sorted(names - {ticket}):
+        git("add", "--", folder_of(name))
+        git("commit", "-m", f"{name}: change of locked tests for {ticket}", "--", folder_of(name))
+        commits[name] = git("log", "-1", "--format=%h", "--", folder_of(name))
+    return commits
+
+
+def lock_script(command, ticket):
+    run = subprocess.run([sys.executable, "tools/lock_tests.py", command, ticket], cwd=ROOT, capture_output=True, text=True)
+    if run.returncode != 0:
+        raise TicketFailed(f"{command} of {ticket} failed: {run.stderr.strip()}")
+
+
+def check_tests(ticket, commits):
+    changed = git("status", "--porcelain", "--", "tests/acceptance")
+    if changed:
+        raise TicketFailed(f"the code work changed acceptance tests:\n{changed}")
+    for name, commit in commits.items():
+        if git("diff", "--name-only", commit, "--", folder_of(name)):
+            raise TicketFailed(f"the locked tests of {name} differ from {commit}. If the owner changed them, write the "
+                               f"new commit into .scratch/{ticket}/tests-commits.json")
+
+
+def build(ticket, commits, step, prompt):
+    """Runs a step that writes code. With --no-stops it can ask for the change of a locked test."""
+    request = scratch(ticket, "unlock-request.md")
+    for _ in range(MAX_FIXES + 1):
+        request.unlink(missing_ok=True)
+        session(ticket, step, prompt)
+        check_tests(ticket, commits)
+        if not request.is_file():
+            return
+        if not NO_STOPS:
+            break
+        answer_request(ticket, commits)
+        prompt += f" Read .scratch/{ticket}/night-unlock-request.md first: it answers the last request."
+    raise TicketFailed(f"the step {step} asks for the change of a locked test:\n\n{read(request)}\n")
+
+
+def answer_request(ticket, commits):
+    """A session that did not write the code judges the request and changes the test, or refuses."""
+    git("add", "--intent-to-add", ".")
+    code = ("diff", "HEAD", "--", ".", ":(exclude)tests/acceptance")
+    before = git(*code)
+    for name in commits:
+        lock_script("unlock", name)
+    step = "unlock-request"
+    session(ticket, step, f"You did not write the code of {ticket}. Its author asks in .scratch/{ticket}/{step}.md for the "
+            "change of a locked test. Compare the test with PLAN, the architecture doc, docs/DECISIONS.md, the ticket "
+            f"and .scratch/{ticket}/answers.md. When the test contradicts them or is broken, change only the wrong lines, "
+            "keep the test as strict as the rule, and add the file, the lines, the reason and the old and new text to "
+            f".scratch/{ticket}/unlocks.md. When the code is wrong, change nothing and say why. Change nothing outside "
+            "tests/acceptance/. The verdict is pass when you changed the test." + ask_verdict(ticket, step))
+    if git(*code) != before:
+        raise TicketFailed("the unlock step changed files outside tests/acceptance/")
+    if has_passed(ticket, step):
+        commits.update(commit_older_tests(ticket))
+        lock_script("lock", ticket)  # commits a change of the own tests
+        commits[ticket] = git("log", "-1", "--format=%h", "--", folder_of(ticket))
+        save_commits(ticket, commits)
+        report("- a locked test changed after the code existed: **read it first**, "
+               f"see .scratch/{ticket}/unlocks.md")
+    else:
+        git("restore", "--staged", "--worktree", "--", "tests/acceptance")
+    for name in commits:
+        lock_script("lock", name)
+
+
+def work(ticket):
+    text = ticket_text(ticket)
+    gate = "[owner]" in text
+    commits = {}
+    if gate:
+        session(ticket, "gate", f'Do the work of Claude in "Gate tickets" of CLAUDE.md for {ticket}. The branch exists.')
+    else:
+        plan_step(ticket)
+        if "[test]" in text:
+            commits = tests_step(ticket)
+        build(ticket, commits, "ship", f"/core:ship {ticket}")
+        git("add", "--intent-to-add", ".")  # review-diff does not see untracked files
+        judged(ticket, "code-review", f"Run the skill core:review-diff for {ticket}. The scope is everything that differs "
+               "from main, committed or not. Fix the findings "
+               "that hold, run core:ship again for the criteria that a fix voids, and review again, up to three "
+               "rounds. The verdict is fail when an important finding is still open.",
+               run=lambda ticket, step, prompt: build(ticket, commits, step, prompt))
+
+    for fix in range(MAX_FIXES + 1):
+        failure = run_checks(f"{ticket}-{fix}")
+        if not failure:
+            break
+        if fix == MAX_FIXES:
+            raise TicketFailed(f"a check still fails after {MAX_FIXES} fixes: {failure}")
+        build(ticket, commits, f"fix{fix + 1}", f"A final check of {ticket} fails: {failure}. Find the cause and fix it. "
+                "Change no locked test, and weaken no check. Then update the results in the ticket.")
+    report("- checks: debug, release, format and lint passed")
+
+    wanted = "needs-owner-check" if gate else "done"
+    if status(ticket) != wanted:
+        raise TicketFailed(f"the ticket has the status {status(ticket)}, not {wanted}")
+    return commits
+
+
+def finish(ticket, commits):
+    choices = [line[1:] for line in git("diff", "main", "--", "docs/DECISIONS.md").splitlines()
+               if line.startswith("+") and "night choice" in line]
+    title = ticket_text(ticket).splitlines()[0].lstrip("# ")
+    git("add", "-A")
+    git("commit", "-m", f"{title}\n\nBuilt in a night run. Owner review pending.")
+    for name in commits:
+        lock_script("unlock", name)
+    git("switch", "main")
+    git("merge", "--no-ff", "-m", f"Merge {ticket}", ticket)
+    report(f"- **merged** into the local main as {git('rev-parse', '--short', 'HEAD')}. "
+           f"Diff: `git diff HEAD^1 HEAD` at that commit")
+    older = [name for name in commits if name != ticket]
+    if older:
+        report(f"- changed locked tests of {', '.join(older)}: see .scratch/{ticket}/unlocks.md")
+    report(f"- night choices to review: {len(choices)}")
+    for choice in choices:
+        report(f"  - {choice}")
+
+
+def run_ticket(ticket):
+    """Returns True when the ticket is merged. Leaves a clean main in every other case."""
+    report(f"\n## {ticket}\n")
+    if status(ticket) != "todo":
+        report(f"- **skipped**: the status is {status(ticket)}")
+        return False
+    depends = re.search(r"^Depends on:(.*)$", ticket_text(ticket), re.M)
+    missing = [name for name in re.findall(r"T\d+", depends.group(1) if depends else "") if status(full_name(name)) != "done"]
+    if missing:
+        report(f"- **skipped**: {', '.join(missing)} not done")
+        return False
+    try:
+        scratch(ticket, "").mkdir(parents=True, exist_ok=True)
+        scratch(ticket, "stopped.md").unlink(missing_ok=True)
+        if git("branch", "--list", ticket):
+            git("switch", ticket)
+            git("merge", "--no-edit", "main")
+        else:
+            git("switch", "-c", ticket)
+        finish(ticket, work(ticket))
+        return True
+    except TicketFailed as error:
+        report(f"- **not finished**: {error}")
+        if (ROOT / ".git" / "MERGE_HEAD").exists():
+            git("merge", "--abort")
+        if git("branch", "--show-current") != "main":
+            if git("status", "--porcelain"):
+                git("add", "-A")
+                git("commit", "-m", f"{ticket}: unfinished night run")
+            git("switch", "main")
+        for name in json.loads(read(scratch(ticket, "tests-commits.json")) or "{}"):
+            lock_script("unlock", name)  # another ticket may need these tests. A new start locks them again
+        report(f"- the work is on the branch `{ticket}`, the logs are in {LOGS}")
+        return False
+
+
+# --- start ---
+
+
+def preflight():
+    if git("branch", "--show-current") != "main" or git("status", "--porcelain"):
+        sys.exit("start on main with a clean tree")
+    if "AC Power" not in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout:
+        sys.exit("connect the power: macOS sleeps on battery")
+    # Its permission hook waits for a click for up to 24 h.
+    found = subprocess.run(["pgrep", "-fil", "open ?island"], capture_output=True, text=True).stdout
+    if any("OpenIslandHooks" not in line for line in lines(found)):
+        sys.exit("quit Open Island first")
+    subprocess.Popen(["caffeinate", "-is", "-w", str(os.getpid())])
+
+
+def check_setup():
+    print("running all checks on this tree ...", flush=True)
+    failure = run_checks("setup")
+    print(f"FAILED: {failure}" if failure else "checks: passed")
+    print("starting the test skill in an empty repository ...", flush=True)
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run(["git", "init", "-q", temp], check=True)
+        answer = claude("/core:write-test-scenarios probe: none", temp, "--model", "haiku").get("result")
+    print(f"answer of the skill:\n{answer}\n")
+    print("The skill works when the answer speaks of a missing plan or missing criteria.")
+    print("It does not work when the answer says that the command is unknown or not allowed.")
+    sys.exit(1 if failure else 0)
+
+
+def parse_tickets(args):
+    """Fills UNLOCKS and returns the full ticket names."""
+    tickets = []
+    for arg in args:
+        ticket, _, unlocks = arg.partition(":")
+        tickets.append(full_name(ticket))
+        UNLOCKS[tickets[-1]] = tuple(full_name(name) for name in unlocks.split(",") if name)
+    return tickets
+
+
+def self_test():
+    """Runs the ticket flow in a temporary repository with a stub for Claude and for the checks."""
+    global ROOT, LOGS, NO_STOPS, RETRY_SECONDS, claude, run_checks
+    source = ROOT
+    with tempfile.TemporaryDirectory() as temp:
+        ROOT = pathlib.Path(temp).resolve() / "repo"
+        LOGS = ROOT.parent / "logs"
+        LOGS.mkdir()
+        (ROOT / "docs" / "tickets").mkdir(parents=True)
+        (ROOT / "tools").mkdir()
+        (ROOT / "tools" / "lock_tests.py").write_text((source / "tools" / "lock_tests.py").read_text())
+        (ROOT / ".gitignore").write_text(".scratch/\n.claude/\n")
+        (ROOT / "docs" / "PLAN.md").write_text("plan\n")
+        for name, depends, check in (("T1-a", "none", "[test]"), ("T2-b", "T1", "[test]"), ("T3-c", "T2", "[test]"),
+                                     ("T4-d", "T1", "[owner]"), ("T5-e", "T1", "[test]"), ("T6-f", "T1", "[test]"),
+                                     ("T7-g", "T1", "[test]"), ("T8-h", "T1", "[test]"),
+                                     ("T9-i", "T1", "[test]"), ("T10-j", "T1", "[test]"), ("T11-k", "T1", "[test]")):
+            (ROOT / "docs" / "tickets" / f"{name}.md").write_text(
+                f"# {name}\n\nStatus: todo\nDepends on: {depends}\n\n- [ ] {check} x\n")
+        git("init", "-q", "-b", "main")
+        for key, value in {"user.name": "t", "user.email": "t@t", "commit.gpgsign": "false"}.items():
+            git("config", key, value)
+        git("add", "-A")
+        git("commit", "-q", "-m", "start")
+
+        asked = []  # T9 and T11 ask for one change of a test each
+        offline = [True]  # the first session fails once
+
+        def stub(prompt, cwd, *extra):
+            ticket, step = extra[1].split()[1:]
+            if offline:
+                offline.clear()
+                raise TicketFailed("no network")
+            tests = ROOT / "tests" / "acceptance" / ticket
+            page = ROOT / "docs" / "tickets" / f"{ticket}.md"
+            if step == "plan":
+                scratch(ticket, "plan.md").write_text("Confirmed: night\n## Worry line\nw1\nw2\n## Steps\n")
+            elif step == "tests":
+                assert prompt == f"/core:write-test-scenarios {ticket}: w1 w2"
+                tests.mkdir(parents=True)
+                (tests / "a.cpp").write_text("test")
+                (ROOT / "tests" / "support.h").write_text(ticket)
+                if ticket == "T8-h":
+                    (ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp").write_text("not approved")
+            elif step == "unlock" and ticket == "T7-g":
+                assert "tests/acceptance/T1-a" in prompt
+                (ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp").write_text("new rule")
+            elif step in ("ship", "gate"):
+                (ROOT / f"{ticket}.cpp").write_text("code")
+                page.write_text(page.read_text().replace("todo", "done" if step == "ship" else "needs-owner-check"))
+                if ticket == "T2-b":
+                    (ROOT / "docs" / "PLAN.md").write_text("changed\n")
+                if ticket in ("T9-i", "T11-k") and ticket not in asked:
+                    asked.append(ticket)
+                    scratch(ticket, "unlock-request.md").write_text("the test is wrong")
+                if ticket == "T10-j":
+                    (ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp").write_text("weaker")
+                if ticket == "T5-e":
+                    (tests / "a.cpp").write_text("weaker")
+                if ticket == "T6-f":
+                    scratch(ticket, "stopped.md").write_text("PLAN is not clear")
+            elif step in ("test-review", "code-review"):
+                scratch(ticket, f"night-{step}.md").write_text("fine\nVerdict: pass\n")
+            elif step == "unlock-request":
+                (ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp").write_text(ticket)
+                (tests / "a.cpp").write_text("right")
+                verdict_file(ticket, step).write_text(f"Verdict: {'pass' if ticket == 'T9-i' else 'fail'}\n")
+            return {"session_id": "s", "total_cost_usd": 1}
+
+        failures = ["`ctest` failed", None]  # T1 needs one fix, every later run passes
+        claude = stub
+        RETRY_SECONDS = 0
+        run_checks = lambda name: failures.pop(0) if failures else None
+
+        merged = [ticket for ticket in parse_tickets(["T1", "T2", "T3", "T4", "T5", "T6", "T7:T1", "T8"]) if run_ticket(ticket)]
+        assert read(ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp") == "new rule"
+        NO_STOPS = True
+        merged += [ticket for ticket in parse_tickets(["T9", "T10", "T11"]) if run_ticket(ticket)]
+        text = (LOGS / "report.md").read_text()
+        assert merged == ["T1-a", "T4-d", "T7-g", "T9-i", "T11-k"], merged
+        assert "fix1: finished" in text
+        assert "only the owner may change docs/PLAN.md" in text
+        assert "**skipped**: T2 not done" in text
+        assert text.count("the code work changed acceptance tests") == 2  # T5 and T10
+        assert "PLAN is not clear" in text
+        assert "only the owner may change tests/acceptance/T1-a/a.cpp" in text
+        assert "no network. It runs a second time" in text
+        assert read(ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp") == "T9-i"  # the request of T11 was refused
+        assert read(ROOT / "tests" / "acceptance" / "T9-i" / "a.cpp") == "right"
+        assert read(ROOT / "tests" / "acceptance" / "T11-k" / "a.cpp") == "test"
+        assert text.count("**read it first**") == 1
+        assert json.loads(read(ROOT / ".claude" / "settings.local.json"))["permissions"]["deny"] == []
+        assert "T1-a: change of locked tests for T7-g" in git("log", "--format=%s")
+        assert git("branch", "--show-current") == "main" and not git("status", "--porcelain")
+        assert read(ROOT / "docs" / "PLAN.md") == "plan\n" and not (ROOT / "T5-e.cpp").exists()
+        assert "T1-a: acceptance tests" in git("log", "--format=%s") and "T1-a: test support" in git("log", "--format=%s")
+        assert '"Edit(/tests/acceptance/T1-a/**)"' not in read(ROOT / ".claude" / "settings.local.json")
+    print("self-test passed")
+
+
+def main():
+    global LOGS, NO_STOPS
+    args = sys.argv[1:]
+    if args == ["--self-test"]:
+        return self_test()
+    if args[:1] == ["--no-stops"]:
+        NO_STOPS = True
+        args = args[1:]
+    if not args or (args[0].startswith("-") and args != ["--check"]):
+        sys.exit(__doc__)
+    tickets = [] if args == ["--check"] else parse_tickets(args)
+    LOGS = ROOT / ".scratch" / "night" / f"{datetime.datetime.now():%Y-%m-%d-%H%M}"
+    LOGS.mkdir(parents=True)
+    if not tickets:
+        return check_setup()
+    preflight()
+    report(f"# Night run {LOGS.name}\n\nmain before: {git('rev-parse', '--short', 'HEAD')}. Nothing is pushed."
+           f"{' Mode: no stops.' if NO_STOPS else ''}")
+    try:
+        merged = [ticket for ticket in tickets if run_ticket(ticket)]
+        report(f"\n## Summary\n\nMerged: {', '.join(merged) or 'none'}, {len(merged)} of {len(tickets)}.")
+    except (NightFailed, TicketFailed, subprocess.CalledProcessError) as error:
+        report(f"\n**The night stopped**: {error}. The repository is as the last step left it.")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

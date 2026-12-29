@@ -152,3 +152,17 @@ cmake --preset timing
 cmake --build --preset timing
 ctest --preset timing                # the timing tests, and the build check of each test program
 ```
+
+## Night runs
+
+`tools/night.py` works through tickets without the owner. It runs on macOS only and needs the `claude` command. "Night run" in `CLAUDE.md` has the rules.
+
+```
+python3 tools/night.py --check        # test the setup: all checks, and the test skill in a headless session
+python3 tools/night.py T22 T23 T24    # start on main with a clean tree, power connected, lid open, Open Island closed
+python3 tools/night.py T22:T08,T21    # T22 may also change the locked tests of T08 and T21
+python3 tools/night.py --no-stops T22 T23    # no open question and no locked test stops a ticket
+python3 tools/night.py --self-test
+```
+
+The final checks run in `sandbox-exec` with no network, and they write only to `build/` and the temporary folder. When a check needs a new download, run `cmake --preset debug`, `release` and `lint` once by hand.
