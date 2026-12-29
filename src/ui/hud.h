@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/camera.h"
 #include "render/draw2d.h"
 #include "sim/game_event.h"
 #include "sim/limits.h"
@@ -8,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -15,8 +17,8 @@ namespace p341 {
 
 class Renderer;
 
-// The HUD, the round-end banner and the match-end scoreboard (PLAN 10). `hudLayout` turns a state
-// into quads and texts. Only `drawHud` needs a window.
+// The HUD, the round-end banner, the scoreboard and the team display (PLAN 10). `hudLayout` turns a
+// state into quads and texts. Only `drawHud` needs a window.
 
 enum class HudElement : uint8_t {
     Crosshair,
@@ -30,12 +32,17 @@ enum class HudElement : uint8_t {
     KillFeed,
     RoundBanner,
     Scoreboard,
+    TeammateMarkers,
+    TeamHealth,
+    SpectatorLine,
 };
-inline constexpr int kHudElementCount = 11;
+inline constexpr int kHudElementCount = 14;
 
 inline constexpr int kMaxKillFeedRows = 5;                // [tune]
 inline constexpr int32_t kKillFeedTicks = 5 * kTickRate;  // [tune], of one row
 inline constexpr int32_t kHitMarkerTicks = kTickRate / 5; // [tune]
+// The units from the top of the player box to the marker of a teammate.
+inline constexpr float kMarkerRise = 8.0f; // [tune]
 
 struct KillFeedRow {
     uint8_t killer = kNone;
@@ -51,10 +58,20 @@ struct HudState {
     int feedCount = 0;
     int32_t hitMarkerTicks = 0;            // above 0: the hit marker shows
     HitZone hitMarkerZone = HitZone::None; // of the last hit
+    int viewSlot = -1;                     // of the last call of tickHud
 };
 
-// Ages `hud` by one tick, then reads the events of that tick. Call it once after each tick.
+// Ages `hud` by one tick, then reads the events of that tick. Call it once after each tick. A new
+// `viewSlot` ends the hit marker of the old one.
 void tickHud(HudState &hud, std::span<const GameEvent> events, int viewSlot);
+
+// What the team display needs over the state of the HudView.
+struct HudTeamView {
+    int humanSlot;
+    const WorldState &previous; // the state before `HudView::state`
+    float alpha;                // of the frame, 0 to 1
+    Camera camera;              // of the frame
+};
 
 // What the HUD shows. It is valid for one call of hudLayout.
 struct HudView {
@@ -63,7 +80,10 @@ struct HudView {
     int viewSlot;
     int width; // of the view in pixels, above 0
     int height;
-    float horizontalFov; // degrees at 16:9, as `projectionMatrix` takes it
+    float horizontalFov;       // degrees at 16:9, as `projectionMatrix` takes it
+    bool scoreboardOn = false; // Tab is held. The scoreboard hides the rest of the HUD
+    // Empty: no markers, no health list, no spectator line.
+    std::optional<HudTeamView> team = std::nullopt;
 };
 
 // The items of one element in the list of a HudLayout. With both counts 0 it is not shown.

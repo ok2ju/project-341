@@ -58,6 +58,10 @@ class World {
     EventList eventList;
 };
 
+// The spawn point of `slot` in the current round (PLAN 7). nullptr: the map has too few on that
+// side. The state cannot give its angle: a tick writes the yaw of the command over it.
+const SpawnPoint *playerSpawn(const MapData &map, const WorldState &state, int slot);
+
 // False when an active player has a float that is not a finite number, stands inside a brush or is
 // outside the map (PLAN 11).
 bool isValid(const World &world);

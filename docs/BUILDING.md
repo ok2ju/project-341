@@ -75,7 +75,10 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 | Key       | Does                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
 | F1        | Opens and closes the debug overlay: the frame time, the tick time, the switch of the speed meter, the switch of the navigation graph and the panel with the movement values. It also draws the box of each other player at its current position as lines, and, when its switch is on, each link of the navigation graph: a walk in green, a jump in blue, a drop in orange and a jump pad in pink. The open overlay releases the mouse |
+| Tab       | Shows the scoreboard while it is held. The scoreboard hides the rest of the HUD            |
 | Alt+Enter | Switches between the window and fullscreen                                                 |
+
+While the human is dead, two keys of PLAN 4 do something else. The left mouse button moves the view to the next living teammate, and Space starts and ends the fast-forward: the match runs at four times the speed until the round ends.
 
 On macOS the mouse movement has the pointer acceleration of the system, so a fast movement turns the view further than a slow one over the same distance. Before a play session, switch it off: System Settings > Mouse > Advanced > Pointer acceleration.
 

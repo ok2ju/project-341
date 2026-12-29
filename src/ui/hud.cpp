@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -27,6 +28,7 @@ constexpr glm::vec4 kWhite{1.0f};
 constexpr glm::vec4 kPanelColor{0.02f, 0.02f, 0.03f, 0.6f};
 constexpr glm::vec4 kCrosshairColor{0.45f, 1.0f, 0.55f, 1.0f};
 constexpr glm::vec4 kHeadHitColor{1.0f, 0.25f, 0.2f, 1.0f};
+constexpr glm::vec4 kDeadColor{0.55f, 0.55f, 0.55f, 1.0f};
 
 // What a panel shows around its text.
 constexpr float kPanelPaddingX = 10.0f;
@@ -74,6 +76,35 @@ constexpr TextPlace kFeedPlace{
 };
 constexpr float kFeedRowHeight = 42.0f;
 constexpr TextPlace kBannerPlace{.x = 960.0f, .y = 240.0f, .size = 72.0f, .align = kAlignCenter};
+
+// The team health list, over the health of the viewer. The places are those of the first row.
+constexpr Rect kTeamRow{.x = 40.0f, .y = 790.0f, .w = 210.0f, .h = 26.0f};
+constexpr TextPlace kTeamNamePlace{
+    .x = kTeamRow.x,
+    .y = kTeamRow.y,
+    .size = kTeamRow.h,
+    .align = kAlignLeft,
+};
+constexpr TextPlace kTeamHealthPlace{
+    .x = kTeamRow.x + kTeamRow.w,
+    .y = kTeamRow.y,
+    .size = kTeamRow.h,
+    .align = kAlignRight,
+};
+constexpr float kTeamRowHeight = 42.0f;
+constexpr TextPlace kSpectatorPlace{
+    .x = 960.0f,
+    .y = 930.0f,
+    .size = 28.0f,
+    .align = kAlignCenter,
+};
+// The keys of PLAN 4. T37 adds the key bindings and passes the names.
+constexpr std::string_view kSpectatorKeys = "   Left mouse: next player   Space: fast-forward";
+
+// A teammate marker. Its place is that of the player on the screen.
+constexpr float kMarkerSquare = 10.0f;
+constexpr float kMarkerTextSize = 20.0f;
+constexpr float kMarkerGap = 2.0f; // between the square and the name
 
 constexpr Rect kScoreboardPanel{.x = 440.0f, .y = 90.0f, .w = 1040.0f, .h = 870.0f};
 constexpr TextPlace kTitlePlace{.x = 960.0f, .y = 110.0f, .size = 72.0f, .align = kAlignCenter};
@@ -144,10 +175,44 @@ class LayoutBuilder {
             .color = color,
             .text = std::move(content),
         };
-        addToBounds(textRect(textFont, item));
-        layout.list.texts.push_back(std::move(item));
-        ++items->textCount;
+        textInPixels(std::move(item));
         return {.x = left, .y = place.y, .w = width, .h = place.size};
+    }
+
+    // A square with a text over it. The middle of the bottom side of the square is on `anchor`, in
+    // pixels. Not shown when a part of it is outside the view.
+    void marker(glm::vec2 anchor, std::string content, glm::vec4 color) {
+        const float side = kMarkerSquare * pixelScale;
+        const Rect square{
+            .x = anchor.x - (side * kHalf),
+            .y = anchor.y - side,
+            .w = side,
+            .h = side,
+        };
+        const float size = kMarkerTextSize * pixelScale;
+        const float width = textFont.textWidth(content, size);
+        Text2d item{
+            .pos = {anchor.x - (width * kHalf), square.y - (kMarkerGap * pixelScale) - size},
+            .size = size,
+            .color = color,
+            .text = std::move(content),
+        };
+        if (isInView(square) && isInView(textRect(textFont, item))) {
+            quadInPixels(square, color);
+            textInPixels(std::move(item));
+        }
+    }
+
+    // The background of the texts in `around`.
+    void panel(const Rect &around) {
+        quad(
+            {
+                .x = around.x - kPanelPaddingX,
+                .y = around.y - kPanelPaddingY,
+                .w = around.w + kPanelPaddingX + kPanelPaddingX,
+                .h = around.h + kPanelPaddingY + kPanelPaddingY,
+            },
+            kPanelColor);
     }
 
     // A text on a panel.
@@ -182,15 +247,15 @@ class LayoutBuilder {
   private:
     glm::vec2 toPixels(glm::vec2 point) const { return offset + (point * pixelScale); }
 
-    void panel(const Rect &around) {
-        quad(
-            {
-                .x = around.x - kPanelPaddingX,
-                .y = around.y - kPanelPaddingY,
-                .w = around.w + kPanelPaddingX + kPanelPaddingX,
-                .h = around.h + kPanelPaddingY + kPanelPaddingY,
-            },
-            kPanelColor);
+    bool isInView(const Rect &rect) const {
+        return rect.x >= 0.0f && rect.y >= 0.0f && rect.x + rect.w <= viewSize.x &&
+               rect.y + rect.h <= viewSize.y;
+    }
+
+    void textInPixels(Text2d item) {
+        addToBounds(textRect(textFont, item));
+        layout.list.texts.push_back(std::move(item));
+        ++items->textCount;
     }
 
     // Call it before the counts change: the first item starts the bounds.
@@ -215,6 +280,62 @@ class LayoutBuilder {
     HudLayout layout;
     HudItems *items = nullptr; // of the current element
 };
+
+// The pixel of `point` for the camera of `team`. Empty: the point is behind the near plane.
+std::optional<glm::vec2> pixelOf(const HudView &view, const HudTeamView &team, glm::vec3 point) {
+    const glm::vec4 seen = viewMatrix(team.camera) * glm::vec4(point, 1.0f); // it looks along -Z
+    if (-seen.z < kNearPlane) {
+        return std::nullopt;
+    }
+    const glm::vec4 clip = projectionMatrix(view.horizontalFov, view.width, view.height) * seen;
+    return glm::vec2((1.0f + (clip.x / clip.w)) * kHalf * static_cast<float>(view.width),
+                     (1.0f - (clip.y / clip.w)) * kHalf * static_cast<float>(view.height));
+}
+
+// Over the head of each living teammate of the view slot. Walls do not hide a marker.
+void addTeammateMarkers(LayoutBuilder &builder, const HudView &view, const HudTeamView &team) {
+    builder.begin(HudElement::TeammateMarkers);
+    const PlayerBoxes players = playerBoxes(team.previous, view.state, team.alpha, view.viewSlot);
+    for (int index = 0; index < players.count; ++index) {
+        const PlayerBox &box = players.boxes[static_cast<std::size_t>(index)];
+        if (teamOf(box.slot) != teamOf(view.viewSlot)) {
+            continue;
+        }
+        const glm::vec3 middle = (box.mins + box.maxs) * kHalf;
+        const glm::vec3 anchor(middle.x, middle.y, box.maxs.z + kMarkerRise);
+        if (const std::optional<glm::vec2> pixel = pixelOf(view, team, anchor)) {
+            builder.marker(*pixel, playerName(box.slot), textColor(teamOf(box.slot)));
+        }
+    }
+}
+
+// One row per teammate of the human, also for the one that the human watches.
+void addTeamHealth(LayoutBuilder &builder, const WorldState &state, int humanSlot) {
+    builder.begin(HudElement::TeamHealth);
+    float down = 0.0f;
+    for (int slot = 0; slot < kMaxPlayers; ++slot) {
+        const PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+        if (slot == humanSlot || teamOf(slot) != teamOf(humanSlot) || !player.active) {
+            continue;
+        }
+        Rect row = kTeamRow;
+        TextPlace name = kTeamNamePlace;
+        TextPlace health = kTeamHealthPlace;
+        row.y += down;
+        name.y += down;
+        health.y += down;
+        const glm::vec4 color = player.alive ? textColor(teamOf(slot)) : kDeadColor;
+        builder.panel(row);
+        builder.text(name, playerName(slot), color);
+        builder.text(health, std::to_string(player.health), color);
+        down += kTeamRowHeight;
+    }
+}
+
+void addSpectatorLine(LayoutBuilder &builder, int viewSlot) {
+    builder.begin(HudElement::SpectatorLine);
+    builder.label(kSpectatorPlace, playerName(viewSlot) + std::string(kSpectatorKeys), kWhite);
+}
 
 void addCrosshair(LayoutBuilder &builder, const HudView &view) {
     builder.begin(HudElement::Crosshair);
@@ -365,9 +486,13 @@ void addBanner(LayoutBuilder &builder, RoundResult result) {
 void addScoreboard(LayoutBuilder &builder, const WorldState &state) {
     builder.begin(HudElement::Scoreboard);
     builder.quad(kScoreboardPanel, kPanelColor);
-    // The score is never equal at the end of a match.
-    const int winner = state.roundsWon[0] > state.roundsWon[1] ? 0 : 1;
-    builder.text(kTitlePlace, std::string(teamName(winner)) + " WINS", textColor(winner));
+    if (state.phase == MatchPhase::MatchEnd) {
+        // The score is never equal at the end of a match.
+        const int winner = state.roundsWon[0] > state.roundsWon[1] ? 0 : 1;
+        builder.text(kTitlePlace, std::string(teamName(winner)) + " WINS", textColor(winner));
+    } else {
+        builder.text(kTitlePlace, "SCOREBOARD", kWhite);
+    }
     builder.text(kFinalScorePlace,
                  std::to_string(state.roundsWon[0]) + " : " + std::to_string(state.roundsWon[1]),
                  kWhite);
@@ -429,6 +554,10 @@ void addFeedRow(HudState &hud, const KillFeedRow &row) {
 
 void tickHud(HudState &hud, std::span<const GameEvent> events, int viewSlot) {
     ageHud(hud);
+    if (hud.viewSlot != viewSlot) {
+        hud.hitMarkerTicks = 0; // it belongs to the player of the old slot
+        hud.viewSlot = viewSlot;
+    }
     const auto viewer = static_cast<uint8_t>(viewSlot);
     for (const GameEvent &event : events) {
         if (event.type == EventType::Death) {
@@ -449,12 +578,15 @@ void tickHud(HudState &hud, std::span<const GameEvent> events, int viewSlot) {
 HudLayout hudLayout(const HudView &view, const HudState &hud, const Font &font) {
     LayoutBuilder builder(font, view.width, view.height);
     const WorldState &state = view.state;
-    if (state.phase == MatchPhase::MatchEnd) {
+    if (view.scoreboardOn || state.phase == MatchPhase::MatchEnd) {
         addScoreboard(builder, state);
         return builder.take();
     }
 
     const PlayerState &viewer = state.players[static_cast<std::size_t>(view.viewSlot)];
+    if (view.team) {
+        addTeammateMarkers(builder, view, *view.team); // first, so the panels cover them
+    }
     if (viewer.alive) {
         addCrosshair(builder, view);
         addAmmo(builder, viewer);
@@ -464,6 +596,12 @@ HudLayout hudLayout(const HudView &view, const HudState &hud, const Font &font) 
     }
     builder.begin(HudElement::Health);
     builder.iconLabel(kHealthPlace, std::to_string(viewer.health), kWhite, kHealthIcon);
+    if (view.team) {
+        addTeamHealth(builder, state, view.team->humanSlot);
+        if (view.viewSlot != view.team->humanSlot && viewer.alive) {
+            addSpectatorLine(builder, view.viewSlot);
+        }
+    }
     if (!view.config.solo) {
         addRound(builder, state, view.config);
     }

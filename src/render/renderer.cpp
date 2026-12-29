@@ -293,10 +293,8 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     if (width <= 0 || height <= 0) {
         return; // a minimized window
     }
-    const Camera camera =
-        viewCamera(view.previous, view.current, view.alpha, view.viewSlot, view.yaw, view.pitch);
     const glm::mat4 projection = projectionMatrix(kDefaultHorizontalFov, width, height);
-    const glm::mat4 viewProjection = projection * viewMatrix(camera);
+    const glm::mat4 viewProjection = projection * viewMatrix(view.camera);
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -312,7 +310,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     glUniformMatrix4fv(lineUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
     const float halfHeight = static_cast<float>(height) * 0.5f;
     glUniform1f(lineUniforms.pixelsPerUnit, projection[1][1] * halfHeight);
-    drawParticles(camera.eye, view.viewSlot);
+    drawParticles(view.camera.eye, view.viewSlot);
     glUseProgram(worldProgram);
 
     // The zone hides nothing: the cover inside it stays visible, and so do its far sides.
@@ -332,7 +330,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     // The weapon is in front of everything: a near wall must not cut into it.
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_CULL_FACE);
-    drawWeapon(view, camera);
+    drawWeapon(view);
 
     // The lines show through walls.
     glDisable(GL_DEPTH_TEST);
@@ -373,9 +371,10 @@ void Renderer::drawPlayers(const FrameView &view) const {
     }
 }
 
-void Renderer::drawWeapon(const FrameView &view, const Camera &camera) const {
+void Renderer::drawWeapon(const FrameView &view) const {
     const WeaponView weapon = weaponView(view.current, view.viewSlot);
-    const glm::mat4 cameraToWorld = glm::inverse(viewMatrix(camera)); // the light is in the world
+    // The light is in the world.
+    const glm::mat4 cameraToWorld = glm::inverse(viewMatrix(view.camera));
     glBindVertexArray(box.vertexArray);
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
     for (int index = 0; index < weapon.count; ++index) {

@@ -6,8 +6,8 @@ namespace p341 {
 
 TickClock::TickClock(int64_t startNs) : previousNs(startNs) {}
 
-int TickClock::advance(int64_t nowNs) {
-    accumulatorNs += nowNs - previousNs;
+int TickClock::advance(int64_t nowNs, int speed) {
+    accumulatorNs += (nowNs - previousNs) * speed;
     previousNs = nowNs;
 
     const int64_t due = accumulatorNs / kTickNanoseconds;
@@ -23,9 +23,9 @@ float TickClock::alpha() const {
     return static_cast<float>(accumulatorNs) / static_cast<float>(kTickNanoseconds);
 }
 
-int runFrameTicks(TickClock &clock, InputState &input, ViewAngles view, int64_t nowNs, int maxTicks,
-                  const std::function<void(const UserCmd &)> &onTick) {
-    const int ticks = std::min(clock.advance(nowNs), maxTicks);
+int runFrameTicks(TickClock &clock, InputState &input, const ViewAngles &view, int64_t nowNs,
+                  int maxTicks, const std::function<void(const UserCmd &)> &onTick, int speed) {
+    const int ticks = std::min(clock.advance(nowNs, speed), maxTicks);
     for (int tick = 0; tick < ticks; ++tick) {
         onTick(input.buildCmd(view));
     }
