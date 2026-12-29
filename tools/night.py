@@ -16,8 +16,9 @@ The names after the colon are the owner's approval of "Unlock steps" in CLAUDE.m
 changes those tests before the code exists. Each folder gets its own commit and is locked again.
 
 --no-stops approves every such change, also one that the code work asks for later: then a session that
-did not write the code judges the request. Claude decides every open question itself. A ticket still
-stops when a check stays red, a review stays negative, or it needs money, an account or a dependency.
+did not write the code judges the request. Claude takes its recommended option for every question. When
+a session stops all the same, a new one gets the order to go on. An open review finding goes into the
+report. Only a check that stays red keeps a ticket out of main.
 
 Report and logs: .scratch/night/<date-time>/. See report.md there in the morning.
 """
@@ -170,7 +171,7 @@ def claude(prompt, cwd, *extra):
     return result
 
 
-def session(ticket, step, prompt):
+def session(ticket, step, prompt, retries=3):
     """Runs one step of a ticket and stops the ticket when the step broke a rule."""
     print(f"{datetime.datetime.now():%H:%M} {ticket}: {step}", flush=True)
     head = git("rev-parse", "HEAD")
@@ -190,12 +191,25 @@ def session(ticket, step, prompt):
             raise NightFailed(f"the step {step} changed the branch or made a commit")
     check_paths(ticket)
     stopped = read(scratch(ticket, "stopped.md")).strip()
-    if stopped:
+    if not stopped:
+        return
+    if not NO_STOPS or retries == 0:
         raise TicketFailed(f"Claude stopped the ticket in the step {step}:\n\n{stopped}\n")
+    kept = scratch(ticket, f"stopped-{step}-{retries}.md")
+    scratch(ticket, "stopped.md").rename(kept)
+    report(f"- {step}: Claude stopped with a question and gets the order to take its recommended option, see "
+           f"{kept.relative_to(ROOT)}")
+    go_on = (f"\n\nThe last session of this step stopped, and {kept.relative_to(ROOT)} has its question. The owner approved "
+             "the recommended option in advance. Take it, record it as a night choice, and finish this step.")
+    session(ticket, step, prompt.split("\n\nThe last session of this step stopped")[0] + go_on, retries - 1)
 
 
 def folder_of(ticket):
     return f"tests/acceptance/{ticket}"
+
+
+def is_protected(path):
+    return any(path == rule or (rule.endswith("/") and path.startswith(rule)) for rule in PROTECTED)
 
 
 def check_paths(ticket):
@@ -203,7 +217,13 @@ def check_paths(ticket):
     if NO_STOPS:
         allowed = ("tests/acceptance/",)  # check_tests still guards them while code is written
     for path in changed_files():
-        protected = any(path == rule or (rule.endswith("/") and path.startswith(rule)) for rule in PROTECTED)
+        if NO_STOPS and is_protected(path) and git("ls-tree", "main", "--", path):
+            log = LOGS / f"{ticket}-{path.replace('/', '_')}.diff"
+            log.write_text(git("diff", "main", "--", path) + "\n")
+            git("restore", "--source", "main", "--staged", "--worktree", "--", path)
+            report(f"- Claude changed {path}, which only the owner may do. It is restored, the change is in {log}")
+            continue
+        protected = is_protected(path)
         if protected or (path.startswith("tests/acceptance/") and "/" in path[17:] and not path.startswith(allowed)):
             raise TicketFailed(f"only the owner may change {path}")
 
@@ -229,6 +249,9 @@ def judged(ticket, step, prompt, run=session):
         run(ticket, step, prompt + ask_verdict(ticket, step))
         if has_passed(ticket, step):
             return
+    if NO_STOPS:
+        report(f"- **open finding**: {step} gave no pass, read {verdict_file(ticket, step).relative_to(ROOT)} first")
+        return
     raise TicketFailed(f"{step} gave no pass, see {verdict_file(ticket, step).relative_to(ROOT)}")
 
 
@@ -356,6 +379,12 @@ def lock_script(command, ticket):
 
 def check_tests(ticket, commits):
     changed = git("status", "--porcelain", "--", "tests/acceptance")
+    if changed and NO_STOPS:
+        log = LOGS / f"{ticket}-tests.diff"
+        log.write_text(git("diff", "HEAD", "--", "tests/acceptance") + "\n")
+        git("restore", "--staged", "--worktree", "--", "tests/acceptance")
+        report(f"- the code work changed acceptance tests. They are restored, the change is in {log}")
+        changed = git("status", "--porcelain", "--", "tests/acceptance")
     if changed:
         raise TicketFailed(f"the code work changed acceptance tests:\n{changed}")
     for name, commit in commits.items():
@@ -427,19 +456,19 @@ def work(ticket):
                "rounds. The verdict is fail when an important finding is still open.",
                run=lambda ticket, step, prompt: build(ticket, commits, step, prompt))
 
-    for fix in range(MAX_FIXES + 1):
+    wanted = "needs-owner-check" if gate else "done"
+    fixes = 2 * MAX_FIXES if NO_STOPS else MAX_FIXES
+    for fix in range(fixes + 1):
         failure = run_checks(f"{ticket}-{fix}")
+        if not failure and status(ticket) != wanted:
+            failure = f"the ticket has the status {status(ticket)}, not {wanted}, so something in it is not finished"
         if not failure:
             break
-        if fix == MAX_FIXES:
-            raise TicketFailed(f"a check still fails after {MAX_FIXES} fixes: {failure}")
+        if fix == fixes:
+            raise TicketFailed(f"a check still fails after {fixes} fixes: {failure}")
         build(ticket, commits, f"fix{fix + 1}", f"A final check of {ticket} fails: {failure}. Find the cause and fix it. "
-                "Change no locked test, and weaken no check. Then update the results in the ticket.")
+                "Change no locked test, weaken no check, and set no status that the results do not prove. Then update the results in the ticket.")
     report("- checks: debug, release, format and lint passed")
-
-    wanted = "needs-owner-check" if gate else "done"
-    if status(ticket) != wanted:
-        raise TicketFailed(f"the ticket has the status {status(ticket)}, not {wanted}")
     return commits
 
 
@@ -560,7 +589,8 @@ def self_test():
         for name, depends, check in (("T1-a", "none", "[test]"), ("T2-b", "T1", "[test]"), ("T3-c", "T2", "[test]"),
                                      ("T4-d", "T1", "[owner]"), ("T5-e", "T1", "[test]"), ("T6-f", "T1", "[test]"),
                                      ("T7-g", "T1", "[test]"), ("T8-h", "T1", "[test]"),
-                                     ("T9-i", "T1", "[test]"), ("T10-j", "T1", "[test]"), ("T11-k", "T1", "[test]")):
+                                     ("T9-i", "T1", "[test]"), ("T10-j", "T1", "[test]"), ("T11-k", "T1", "[test]"),
+                                     ("T12-l", "T1", "[test]"), ("T13-m", "T1", "[test]")):
             (ROOT / "docs" / "tickets" / f"{name}.md").write_text(
                 f"# {name}\n\nStatus: todo\nDepends on: {depends}\n\n- [ ] {check} x\n")
         git("init", "-q", "-b", "main")
@@ -603,7 +633,10 @@ def self_test():
                     (ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp").write_text("weaker")
                 if ticket == "T5-e":
                     (tests / "a.cpp").write_text("weaker")
-                if ticket == "T6-f":
+                if ticket == "T12-l" and "The last session of this step stopped" not in prompt:
+                    (ROOT / "docs" / "PLAN.md").write_text("changed\n")
+                    scratch(ticket, "stopped.md").write_text("which option?")
+                if ticket in ("T6-f", "T13-m"):
                     scratch(ticket, "stopped.md").write_text("PLAN is not clear")
             elif step in ("test-review", "code-review"):
                 scratch(ticket, f"night-{step}.md").write_text("fine\n**Verdict: pass**\n\n")
@@ -621,13 +654,16 @@ def self_test():
         merged = [ticket for ticket in parse_tickets(["T1", "T2", "T3", "T4", "T5", "T6", "T7:T1", "T8"]) if run_ticket(ticket)]
         assert read(ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp") == "new rule"
         NO_STOPS = True
-        merged += [ticket for ticket in parse_tickets(["T9", "T10", "T11"]) if run_ticket(ticket)]
+        merged += [ticket for ticket in parse_tickets(["T9", "T10", "T11", "T12", "T13"]) if run_ticket(ticket)]
         text = (LOGS / "report.md").read_text()
-        assert merged == ["T1-a", "T4-d", "T7-g", "T9-i", "T11-k"], merged
+        assert merged == ["T1-a", "T4-d", "T7-g", "T9-i", "T10-j", "T11-k", "T12-l"], merged
         assert "fix1: finished" in text
         assert "only the owner may change docs/PLAN.md" in text
         assert "**skipped**: T2 not done" in text
-        assert text.count("the code work changed acceptance tests") == 2  # T5 and T10
+        assert text.count("the code work changed acceptance tests") == 2  # T5 fails, T10 is restored
+        assert "Claude changed docs/PLAN.md" in text
+        assert "changed" in read(LOGS / "T12-l-docs_PLAN.md.diff")
+        assert text.count("gets the order to take its recommended option") == 1 + 3  # T12, and T13 until it gives up
         assert "PLAN is not clear" in text
         assert "only the owner may change tests/acceptance/T1-a/a.cpp" in text
         assert "no network. It runs a second time" in text
