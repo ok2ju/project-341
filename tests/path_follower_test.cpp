@@ -14,6 +14,7 @@
 #include <glm/glm.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 using namespace p341;
@@ -492,12 +493,13 @@ TEST_CASE("path follower: a stuck search with no path gives no command") {
 }
 
 // Interface of T19: a new window starts after each call that is not a travel call.
-TEST_CASE("path follower: a call without travel starts a new stuck window (table: 2 rows)") {
+TEST_CASE("path follower: a call without travel starts a new stuck window (table: 3 rows)") {
     const MapData map = corridorMap();
     const NavGraph graph = buildNavGraph(map);
     const glm::vec3 goal = nodeOrigin(graph, {288.0f, 0.0f}, 0.0f);
-    for (const bool isFlight : {false, true}) {
-        CAPTURE(isFlight);
+    enum class Pause : std::uint8_t { Freeze, Flight, Stand };
+    for (const Pause pause : {Pause::Freeze, Pause::Flight, Pause::Stand}) {
+        CAPTURE(static_cast<int>(pause));
         World world;
         startWorld(world, map, neutralMatchConfig());
         // The enemy of slot 5 stands on the node (160, 0) and blocks the player.
@@ -509,13 +511,14 @@ TEST_CASE("path follower: a call without travel starts a new stuck window (table
         }
         const WorldState travelling = world.state();
         WorldState paused = travelling;
-        if (isFlight) {
+        if (pause == Pause::Flight) {
             paused.players[static_cast<std::size_t>(kSlot)].onJumpPad = true;
-        } else {
+        } else if (pause == Pause::Freeze) {
             paused.phase = MatchPhase::Freeze;
         }
         world.restoreState(paused);
-        CHECK(isNoCommand(follower.step(world, graph, goal, 0.0f)));
+        CHECK(isNoCommand(pause == Pause::Stand ? follower.stand(world, graph, 0.0f)
+                                                : follower.step(world, graph, goal, 0.0f)));
         world.restoreState(travelling);
         for (int call = 0; call < kStuckWindowTicks; ++call) {
             stepAndTick(world, follower, graph, kSlot, goal, 0.0f);
@@ -692,5 +695,122 @@ TEST_CASE("path follower: a teammate on another floor is not in the way (table: 
             REQUIRE_FALSE(follower.path().empty());
             CHECK(isSameDirection(wishDirection(cmd), unit(flat(follower.path().front() - start))));
         }
+    }
+}
+
+// Decision 395. The player touches a jump pad while it stands. The follower knows of the flight all
+// the same: it gives no command in the air, and after the landing the way starts on the ledge.
+TEST_CASE("path follower: stand sees a jump pad flight and its landing (table: 2 rows)") {
+    const float ledge = 200.0f;
+    const MapData map =
+        nav::roomMap({-112.0f, -112.0f, 0.0f}, {496.0f, 112.0f, 512.0f},
+                     movement::box({312.0f, -112.0f, 0.0f}, {496.0f, 112.0f, ledge}),
+                     movement::spawn({-96.0f, -96.0f, 24.0f}, 0.0f, 0) +
+                         movement::spawn({-96.0f, 96.0f, 24.0f}, 180.0f, 1) +
+                         movement::jumpPad({64.0f, -112.0f, 0.0f}, {80.0f, 112.0f, 8.0f},
+                                           {384.0f, 0.0f, 280.0f}));
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 goal = nodeOrigin(graph, {448.0f, 64.0f}, ledge);
+    for (const bool standsUntilLanding : {false, true}) {
+        CAPTURE(standsUntilLanding);
+        World world;
+        startWorld(world, map, neutralMatchConfig());
+        players::placeOnGround(world, kSlot, nodeOrigin(graph, {0.0f, 0.0f}, 0.0f));
+        PathFollower follower;
+        follower.reset(kSlot, -1);
+        const auto player = [&]() -> const PlayerState & {
+            return players::playerOf(world, kSlot);
+        };
+        const auto tick = [&](const UserCmd &cmd) {
+            players::Commands cmds{};
+            cmds[static_cast<std::size_t>(kSlot)] = cmd;
+            world.tick(cmds);
+        };
+        for (int call = 0; call < 2 * kTickRate && !player().onJumpPad; ++call) {
+            tick(follower.step(world, graph, goal, 0.0f));
+        }
+        REQUIRE(player().onJumpPad);
+        // The pad is under the player for these calls only.
+        while (player().onJumpPad) {
+            tick(follower.stand(world, graph, 0.0f));
+        }
+        REQUIRE_FALSE(player().grounded);
+
+        int commandsInFlight = 0;
+        for (int call = 0; call < 5 * kTickRate && !player().grounded; ++call) {
+            const UserCmd cmd = standsUntilLanding ? follower.stand(world, graph, 0.0f)
+                                                   : follower.step(world, graph, goal, 0.0f);
+            commandsInFlight += isNoCommand(cmd) ? 0 : 1;
+            tick(cmd);
+        }
+        CHECK(commandsInFlight == 0);
+        REQUIRE(player().grounded);
+        REQUIRE(player().origin.z > ledge);
+        static_cast<void>(follower.step(world, graph, goal, 0.0f));
+        REQUIRE_FALSE(follower.path().empty());
+        CHECK(follower.path().front().z > ledge);
+    }
+}
+
+// Decisions 394 and 395. The human runs under the player, so the player is in its strip. A player
+// that a jump pad has thrown flies to the target of the pad and does not yield.
+TEST_CASE("path follower: stand yields in the air but not in a jump pad flight (table: 2 rows)") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 onFloor = nodeOrigin(graph, {0.0f, 0.0f}, 0.0f);
+    const glm::vec3 inAir = onFloor + glm::vec3(0.0f, 0.0f, 40.0f);
+    for (const bool isPadFlight : {false, true}) {
+        CAPTURE(isPadFlight);
+        World world;
+        startWorld(world, map, twoOnEachTeam());
+        PathFollower follower;
+        follower.reset(kSlot, players::kTeammate);
+        players::placeInAir(world, kSlot, inAir);
+        if (isPadFlight) {
+            // The call in which the player is still on the pad.
+            const WorldState offPad = world.state();
+            WorldState onPad = offPad;
+            onPad.players[static_cast<std::size_t>(kSlot)].onJumpPad = true;
+            world.restoreState(onPad);
+            CHECK(isNoCommand(follower.stand(world, graph, 0.0f)));
+            world.restoreState(offPad);
+        }
+        put(world, players::kTeammate, onFloor - glm::vec3(kYieldStripLength * 0.5f, 0.0f, 0.0f),
+            {MoveTuning{}.maxSpeed, 0.0f, 0.0f});
+        REQUIRE_FALSE(players::playerOf(world, kSlot).onJumpPad);
+        CHECK(moves(follower.stand(world, graph, 0.0f)) == !isPadFlight);
+    }
+}
+
+// Decisions 362 and 395. The enemy blocks the short corridor of the ring once and then leaves it.
+// The player stands for a while. Then it lands, so the follower searches again.
+TEST_CASE("path follower: a blocked node gets free while the player stands (table: 2 rows)") {
+    const MapData map = ringMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 blockedNode = nodeOrigin(graph, {160.0f, 0.0f}, 0.0f);
+    const glm::vec3 start = nodeOrigin(graph, {0.0f, 0.0f}, 0.0f);
+    const glm::vec3 goal = nodeOrigin(graph, {288.0f, 0.0f}, 0.0f);
+    for (const bool standsLong : {false, true}) {
+        CAPTURE(standsLong);
+        World world;
+        startWorld(world, map, neutralMatchConfig());
+        players::placeOnGround(world, players::kEnemy, blockedNode);
+        PathFollower follower;
+        follower.reset(kSlot, -1);
+        for (int call = 0; call < kFixtureLimitTicks && follower.stuckEvents() == 0; ++call) {
+            stepAndTick(world, follower, graph, kSlot, goal, 0.0f);
+        }
+        REQUIRE(follower.stuckEvents() == 1);
+        REQUIRE_FALSE(holds(pathOf(follower), blockedNode));
+
+        players::placeOnGround(world, players::kEnemy, nodeOrigin(graph, {160.0f, 128.0f}, 0.0f));
+        players::placeInAir(world, kSlot, start);
+        const int calls = standsLong ? kBlockedNodesTicks : kBlockedNodesTicks / 2;
+        for (int call = 0; call < calls; ++call) {
+            static_cast<void>(follower.stand(world, graph, 0.0f));
+        }
+        players::placeOnGround(world, kSlot, start);
+        static_cast<void>(follower.step(world, graph, goal, 0.0f));
+        CHECK(holds(pathOf(follower), blockedNode) == standsLong);
     }
 }

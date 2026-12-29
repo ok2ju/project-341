@@ -38,11 +38,15 @@ class PathFollower {
     // follower yields only to a human of its own team.
     void reset(int newSlot, int newHumanSlot);
 
-    // The command of the next tick, for a player that looks along `yaw`. Call it once per tick,
-    // before World::tick, with the same graph until the next `reset`. The command is empty when
-    // the player cannot move, flies from a jump pad, has reached its goal or has no path. Each new
-    // `destination` and each landing cost a search.
+    // The command of the next tick, for a player that looks along `yaw`. Call `step` or `stand`
+    // once per tick, before World::tick, with the same graph until the next `reset`. The command is
+    // empty when the player cannot move, flies from a jump pad, has reached its goal or has no
+    // path. Each new `destination` and each landing cost a search.
     UserCmd step(const World &world, const NavGraph &graph, glm::vec3 destination, float yaw);
+
+    // The same for a player that stays where it is: the command only yields to the human. The path
+    // stays for the next `step`, which searches a new one when the player has left the ground.
+    UserCmd stand(const World &world, const NavGraph &graph, float yaw);
 
     // The waypoints still ahead, the goal last. Valid until the next `step` or `reset`.
     std::span<const glm::vec3> path() const;
@@ -53,6 +57,7 @@ class PathFollower {
 
   private:
     void followPath(const NavGraph &graph, const PlayerState &player, glm::vec3 destination);
+    void ageBlocked();
     void searchAround(const NavGraph &graph, glm::vec3 origin, glm::vec3 destination);
     void searchPath(const NavGraph &graph, glm::vec3 origin, glm::vec3 destination);
     void removeReached(const NavGraph &graph, glm::vec3 origin);
