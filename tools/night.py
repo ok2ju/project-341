@@ -136,6 +136,16 @@ def report(text):
 # --- Claude sessions ---
 
 
+def parse_result(text):
+    """The result message of `--output-format json`, or None. With the setting "verbose" it is the last of a list."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    messages = data if isinstance(data, list) else [data]
+    return next((item for item in reversed(messages) if isinstance(item, dict) and "result" in item), None)
+
+
 def claude(prompt, cwd, *extra):
     """Runs one session and returns its JSON result."""
     command = ["claude", "-p", prompt, "--permission-mode", "auto", "--permission-prompts", "none"]
@@ -152,10 +162,9 @@ def claude(prompt, cwd, *extra):
         )
     except subprocess.TimeoutExpired:
         raise TicketFailed(f"a session ran longer than {SESSION_SECONDS // 3600} h")
-    try:
-        result = json.loads(run.stdout)
-    except ValueError:
-        raise TicketFailed(f"claude gave no JSON: {(run.stderr or run.stdout).strip()[-500:]}")
+    result = parse_result(run.stdout)
+    if result is None:
+        raise TicketFailed(f"claude gave no result: {(run.stderr or run.stdout).strip()[-500:]}")
     if run.returncode != 0 or result.get("is_error"):
         raise TicketFailed(f"claude failed: {str(result.get('result'))[-500:]}")
     return result
@@ -211,7 +220,7 @@ def ask_verdict(ticket, step):
 
 
 def has_passed(ticket, step):
-    return (lines(read(verdict_file(ticket, step))) or [""])[-1].strip() == "Verdict: pass"
+    return (lines(read(verdict_file(ticket, step))) or [""])[-1].strip(" `*_.").lower() == "verdict: pass"
 
 
 def judged(ticket, step, prompt, run=session):
@@ -229,7 +238,8 @@ def judged(ticket, step, prompt, run=session):
 def sandboxed(command):
     """No person has read this code yet, so it gets no network and writes only build output."""
     home = pathlib.Path.home()
-    writable = (ROOT / "build", pathlib.Path("/private/var/folders"), pathlib.Path("/dev"))
+    # The CMake cache of the development Mac keeps the dependencies under /tmp.
+    writable = (ROOT / "build", *map(pathlib.Path, ("/private/tmp", "/private/var/folders", "/dev")))
     secret = (home / ".ssh", home / ".aws", home / ".gnupg", home / ".config" / "gh", home / ".netrc")
     profile = "(version 1)(allow default)(deny network*)(deny file-write*)"
     profile += "(allow file-write*" + "".join(f' (subpath "{path}")' for path in writable) + ")"
@@ -270,7 +280,8 @@ def plan_step(ticket):
         return
     session(ticket, "plan", f'Do steps 1 and 2 of "Ticket steps" in CLAUDE.md for {ticket}. The branch exists. '
             f"Owner answers for this ticket are in .scratch/{ticket}/answers.md, if that file exists. "
-            "Write no test and no code.")
+            "Write no test and no code. plan.md needs a line that starts with `Confirmed:` and the heading "
+            "`## Worry line`.")
     if not re.search(r"^Confirmed:", read(scratch(ticket, "plan.md")), re.M):
         raise TicketFailed("the plan step wrote no confirmed plan.md")
     if git("status", "--porcelain"):
@@ -282,7 +293,7 @@ def tests_step(ticket):
     folder = folder_of(ticket)
     kept = scratch(ticket, "tests-commits.json")
     if not kept.is_file():
-        section = re.search(r"^## Worry line\n(.*?)(?=^## |\Z)", read(scratch(ticket, "plan.md")), re.M | re.S)
+        section = re.search(r"^## [^\n]*worry[^\n]*\n(.*?)(?=^## |\Z)", read(scratch(ticket, "plan.md")), re.M | re.S | re.I)
         if not section or not section.group(1).strip():
             raise TicketFailed("plan.md has no worry line")
         worry = " ".join(section.group(1).split())
@@ -510,7 +521,10 @@ def check_setup():
     print("starting the test skill in an empty repository ...", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         subprocess.run(["git", "init", "-q", temp], check=True)
-        answer = claude("/core:write-test-scenarios probe: none", temp, "--model", "haiku").get("result")
+        try:
+            answer = claude("/core:write-test-scenarios probe: none", temp, "--model", "haiku").get("result")
+        except TicketFailed as error:
+            sys.exit(f"FAILED: {error}")
     print(f"answer of the skill:\n{answer}\n")
     print("The skill works when the answer speaks of a missing plan or missing criteria.")
     print("It does not work when the answer says that the command is unknown or not allowed.")
@@ -531,6 +545,9 @@ def self_test():
     """Runs the ticket flow in a temporary repository with a stub for Claude and for the checks."""
     global ROOT, LOGS, NO_STOPS, RETRY_SECONDS, claude, run_checks
     source = ROOT
+    assert parse_result('{"result": "a"}') == {"result": "a"}
+    assert parse_result('[{"type": "system"}, {"type": "result", "result": "b"}]')["result"] == "b"
+    assert parse_result("no JSON") is None and parse_result("[]") is None
     with tempfile.TemporaryDirectory() as temp:
         ROOT = pathlib.Path(temp).resolve() / "repo"
         LOGS = ROOT.parent / "logs"
@@ -589,7 +606,7 @@ def self_test():
                 if ticket == "T6-f":
                     scratch(ticket, "stopped.md").write_text("PLAN is not clear")
             elif step in ("test-review", "code-review"):
-                scratch(ticket, f"night-{step}.md").write_text("fine\nVerdict: pass\n")
+                scratch(ticket, f"night-{step}.md").write_text("fine\n**Verdict: pass**\n\n")
             elif step == "unlock-request":
                 (ROOT / "tests" / "acceptance" / "T1-a" / "a.cpp").write_text(ticket)
                 (tests / "a.cpp").write_text("right")

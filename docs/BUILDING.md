@@ -165,4 +165,4 @@ python3 tools/night.py --no-stops T22 T23    # no open question and no locked te
 python3 tools/night.py --self-test
 ```
 
-The final checks run in `sandbox-exec` with no network, and they write only to `build/` and the temporary folder. When a check needs a new download, run `cmake --preset debug`, `release` and `lint` once by hand.
+The final checks run in `sandbox-exec` with no network, and they write only to `build/` and the temporary folders. When a check needs a new download, run `cmake --preset debug`, `release` and `lint` once by hand.
