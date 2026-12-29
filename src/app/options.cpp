@@ -18,6 +18,8 @@ namespace {
 constexpr int kMinDifficulty = 1;
 constexpr int kMaxDifficulty = 5;
 
+constexpr std::string_view kHeadlessFlag = "--headless"; // the only flag with no value
+
 // The flags read so far. The difficulty of one team wins over --skill in any order, so the three
 // values stay apart until the end.
 struct Parsed {
@@ -187,19 +189,38 @@ ParseResult parseError(std::string message) {
 
 ParseResult parseArgs(std::span<const std::string_view> args) {
     Parsed parsed;
-    for (std::size_t index = 0; index < args.size(); index += 2) {
-        const std::string name(args[index]);
+    std::size_t index = 0;
+    while (index < args.size()) {
+        const std::string name(args[index++]);
+        if (name == kHeadlessFlag) {
+            parsed.options.headless = true;
+            continue;
+        }
         const auto *const flag = std::ranges::find(kFlags, name, &Flag::name);
         if (flag == std::end(kFlags)) {
             return parseError("unknown flag " + name);
         }
         const std::string needs = name + " needs " + std::string(flag->expected);
-        if (index + 1 == args.size()) {
+        if (index == args.size()) {
             return parseError(needs + ", but has no value");
         }
-        const std::string_view value = args[index + 1];
+        const std::string_view value = args[index++];
         if (!flag->read(value, parsed)) {
             return parseError(needs + ", not \"" + std::string(value) + "\"");
+        }
+    }
+
+    if (parsed.options.headless) {
+        const std::string name(kHeadlessFlag);
+        if (!parsed.options.ticks) {
+            return parseError(name + " needs the flag --ticks");
+        }
+        if (parsed.options.solo) {
+            return parseError(name + " runs bots only, so it does not go with --bots 0");
+        }
+        if (parsed.options.screenshot || parsed.options.size) {
+            return parseError(name +
+                              " draws nothing, so it does not go with --screenshot or --size");
         }
     }
 

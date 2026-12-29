@@ -28,3 +28,28 @@ TEST_CASE("options: a partly numeric value and a missing map name are errors") {
         CHECK(result.message.starts_with(flag + " needs "));
     }
 }
+
+// T23. --headless has no value, so it never takes the next argument, also when it is given twice.
+TEST_CASE("options: --headless given twice takes no value") {
+    const std::vector<std::string_view> args = {"--headless", "--headless", "--ticks", "10"};
+    const ParseResult result = parseArgs(args);
+    CAPTURE(result.message);
+    CHECK(result.ok);
+    CHECK(result.options.headless);
+    CHECK(result.options.ticks == 10);
+}
+
+// T23. The message names --headless, also when only one of the two flags is there. The user would
+// add the other one for nothing.
+TEST_CASE("options: --headless with --screenshot or --size alone names --headless") {
+    const std::vector<std::vector<std::string_view>> rows = {
+        {"--headless", "--ticks", "10", "--screenshot", "a.png"},
+        {"--headless", "--ticks", "10", "--size", "64x48"},
+    };
+    for (const std::vector<std::string_view> &args : rows) {
+        const ParseResult result = parseArgs(args);
+        CAPTURE(result.message);
+        CHECK_FALSE(result.ok);
+        CHECK(result.message.starts_with("--headless "));
+    }
+}

@@ -53,6 +53,7 @@ class Match {
     const WorldState &previous() const { return previousState; }
     const NavGraph &navGraph() const { return nav; }
     const BotTeam &botTeam(int team) const { return teams[static_cast<std::size_t>(team)]; } // 0, 1
+    const Bot &bot(int slot) const { return bots[static_cast<std::size_t>(slot)]; } // 0 to 9
 
   private:
     MapData map;

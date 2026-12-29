@@ -35,6 +35,7 @@ struct Options {
     // The PNG file for one frame of this size. Both are set or both are empty.
     std::optional<std::string> screenshot;
     std::optional<ScreenSize> size;
+    bool headless = false; // needs `ticks`
 };
 
 struct ParseResult {
@@ -43,8 +44,8 @@ struct ParseResult {
     Options options;
 };
 
-// Parses the arguments after the program name. A flag and its value are two arguments. When a flag
-// is given twice, the last one counts.
+// Parses the arguments after the program name. A flag and its value are two arguments, and
+// --headless has no value. When a flag is given twice, the last one counts.
 ParseResult parseArgs(std::span<const std::string_view> args);
 
 } // namespace p341

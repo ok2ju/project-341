@@ -101,13 +101,22 @@ float distanceToBox(const PlayerState &player, const PlayerState &other, glm::ve
     return enter < leave && leave > 0.0f ? std::max(enter, 0.0f) : kNever;
 }
 
-// The nearest teammate that the box of the player meets within the sidestep trace, or null.
-const PlayerState *teammateAhead(const WorldState &state, int slot, glm::vec2 direction) {
+// True when `other` makes way for `slot`. Without this, two players that walk side by side to one
+// door sidestep each other, and both stand still in front of it.
+bool makesWay(const WorldState &state, int slot, int other) {
+    return other > slot &&
+           glm::length(glm::vec2(playerOf(state, other).velocity)) > kRightOfWaySpeed;
+}
+
+// The nearest teammate that the box of the player meets within `length` and that does not make way,
+// or null.
+const PlayerState *teammateAhead(const WorldState &state, int slot, glm::vec2 direction,
+                                 float length) {
     const PlayerState &player = playerOf(state, slot);
-    float nearest = kSidestepTraceLength;
+    float nearest = length;
     const PlayerState *ahead = nullptr;
     for (int other = 0; other < kMaxPlayers; ++other) {
-        if (!isLivingTeammate(state, slot, other)) {
+        if (!isLivingTeammate(state, slot, other) || makesWay(state, slot, other)) {
             continue;
         }
         const float distance = distanceToBox(player, playerOf(state, other), direction);
@@ -117,13 +126,6 @@ const PlayerState *teammateAhead(const WorldState &state, int slot, glm::vec2 di
         }
     }
     return ahead;
-}
-
-// The direction at right angles to `direction`, to the side away from the teammate. To the right
-// when the teammate stands exactly on the line.
-glm::vec2 sidestep(glm::vec3 origin, glm::vec3 teammate, glm::vec2 direction) {
-    const glm::vec2 right = rightOf(direction);
-    return glm::dot(glm::vec2(teammate - origin), right) > 0.0f ? -right : right;
 }
 
 // The way out of the strip in front of the human, or zero when the player box is not in it.
@@ -191,6 +193,7 @@ UserCmd PathFollower::step(const World &world, const NavGraph &graph, glm::vec3 
     followPath(graph, player, destination);
     if (!path().empty() && isStuck(player.origin)) {
         ++stuckCount;
+        side = 0;
         searchAround(graph, player.origin, destination);
     }
     if (path().empty()) {
@@ -209,12 +212,21 @@ UserCmd PathFollower::step(const World &world, const NavGraph &graph, glm::vec3 
         return unit(glm::vec2(path().front() - player.origin));
     };
     glm::vec2 direction = directionToWaypoint();
-    if (const PlayerState *teammate = teammateAhead(state, ownSlot, direction)) {
+    // A teammate behind the goal is not in the way.
+    const auto findTeammate = [&] {
+        const bool isGoalNext = next + 1 == waypoints.size();
+        const float length = isGoalNext
+                                 ? std::min(kSidestepTraceLength,
+                                            horizontalDistance(player.origin, waypoints.back()))
+                                 : kSidestepTraceLength;
+        return teammateAhead(state, ownSlot, direction, length);
+    };
+    if (const PlayerState *teammate = findTeammate()) {
         skipBehind(world.map(), graph, player.origin, teammate->origin);
         direction = directionToWaypoint();
-        teammate = teammateAhead(state, ownSlot, direction);
+        teammate = findTeammate();
         if (teammate != nullptr) {
-            direction = sidestep(player.origin, teammate->origin, direction);
+            direction = sidestep(player, teammate->origin, direction);
         }
     }
     UserCmd cmd = moveCommand(direction, yaw);
@@ -240,7 +252,7 @@ UserCmd PathFollower::stand(const World &world, const NavGraph &graph, float yaw
     if (isInPadFlight(graph, player)) {
         return {};
     }
-    ageBlocked();
+    countCall();
     return moveCommand(yieldDirection(state, ownSlot, humanSlot), yaw);
 }
 
@@ -261,7 +273,7 @@ void PathFollower::followPath(const NavGraph &graph, const PlayerState &player,
         windowCalls = 0; // the travel ends here, also when a new one starts on this call
         blocked.clear();
     }
-    ageBlocked();
+    countCall();
     const bool hasLanded = player.grounded && std::exchange(isAirborne, false);
     const bool isNew = !hasSearched || destination != lastDestination;
     const bool hasLeftGoal =
@@ -279,12 +291,43 @@ void PathFollower::followPath(const NavGraph &graph, const PlayerState &player,
 }
 
 // Counts this call. The blocked nodes are free again kBlockedNodesTicks calls after the last stuck
-// event.
-void PathFollower::ageBlocked() {
+// event, and the side of the sidestep kSideHoldTicks calls after the last sidestep.
+void PathFollower::countCall() {
     ++callsSinceStuck;
     if (callsSinceStuck > kBlockedNodesTicks) {
         blocked.clear();
     }
+    ++callsSinceSidestep;
+    if (callsSinceSidestep > kSideHoldTicks) {
+        side = 0;
+    }
+}
+
+// The direction at right angles to `direction`. The first sidestep goes to the side away from the
+// teammate, or to the right when the teammate stands exactly on the line. The next ones keep that
+// side: a new choice on each call flips beside a teammate that stands, and the player stays where
+// it is.
+glm::vec2 PathFollower::sidestep(const PlayerState &player, glm::vec3 teammate,
+                                 glm::vec2 direction) {
+    const glm::vec2 right = rightOf(direction);
+    if (side == 0) {
+        side = glm::dot(glm::vec2(teammate - player.origin), right) > 0.0f ? -1 : 1;
+        slowSidesteps = 0;
+    }
+    const bool isInRow = callsSinceSidestep == 1;
+    const bool isSlow = glm::length(glm::vec2(player.velocity)) < kSideWallSpeed;
+    if (!isSlow || !isInRow) {
+        slowSidesteps = 0;
+    }
+    if (isSlow) {
+        ++slowSidesteps;
+    }
+    if (slowSidesteps > kSideWallTicks) {
+        side = -side;
+        slowSidesteps = 1;
+    }
+    callsSinceSidestep = 0;
+    return side > 0 ? right : -right;
 }
 
 // Searches a way around the first waypoint, which the player cannot reach. The node stays blocked

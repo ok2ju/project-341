@@ -3,11 +3,22 @@
 #include "core/log.h"
 #include "sim/limits.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <utility>
 
 namespace p341 {
+
+namespace {
+
+// The number of active players.
+int playerCount(const WorldState &state) {
+    return static_cast<int>(std::ranges::count_if(
+        state.players, [](const PlayerState &player) { return player.active; }));
+}
+
+} // namespace
 
 MatchStart Match::start(const Options &options, std::string_view assetDir, uint64_t seed,
                         bool hasHuman) {
@@ -35,6 +46,8 @@ MatchStart Match::start(const Options &options, std::string_view assetDir, uint6
     nav = buildNavGraph(map);
     logInfo("nav: " + std::to_string(nav.nodes.size()) + " nodes, " +
             std::to_string(nav.links.size()) + " links");
+    logInfo("match: map=" + options.map + " players=" +
+            std::to_string(playerCount(matchWorld.state())) + " seed=" + std::to_string(seed));
     previousState = matchWorld.state();
     teams[0].reset(0, options.difficultyA, seed, hasHuman ? 0 : -1);
     teams[1].reset(1, options.difficultyB, seed, -1);
