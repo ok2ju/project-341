@@ -6,6 +6,8 @@
 #include "sim/user_cmd.h"
 #include "sim/world_state.h"
 
+#include <glm/glm.hpp>
+
 #include <cstdint>
 #include <span>
 
@@ -29,8 +31,11 @@ enum class SkillEffect : uint8_t {
     HealOverTime,
 };
 
-// One skill. A ticket adds the columns of PLAN 14 that it reads. A row has 0 in each of the last
-// four columns that its delivery and its effect do not use.
+// How a skill looks and sounds (PLAN 10). The simulation does not read it.
+enum class EffectKind : uint8_t { AreaVolume, Burst, Beam, Tint };
+
+// One skill. A ticket adds the columns of PLAN 14 that it reads. A row has 0 in each of
+// `range`, `radius`, `angle` and `amount` that its delivery and its effect do not use.
 struct SkillRow {
     SkillCategory category;
     SkillDelivery delivery;
@@ -43,6 +48,8 @@ struct SkillRow {
     // Impulse and Knockback: units per second. GravityFactor and SlowArea: a factor. Shield and
     // HealOverTime: points, a whole number.
     float amount;
+    EffectKind effectKind;
+    glm::vec3 colour; // of the effect and of the HUD icon. Each part is 0 to 1
 };
 
 inline constexpr int32_t kShieldCap = 50; // PLAN 8 [tune], a skill lifts no shield above it

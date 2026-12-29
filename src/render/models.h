@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sim/character.h"
 #include "sim/limits.h"
 #include "sim/world_state.h"
 
@@ -30,9 +31,16 @@ inline constexpr int kPartLeftLeg = 2;
 inline constexpr int kPartRightLeg = 3;
 inline constexpr int kPlayerPartCount = 4;
 
+inline constexpr float kTintShare = 0.4f;   // [tune], of the skill colour in a tinted colour
+inline constexpr float kDetailShade = 0.5f; // [tune], brightness of a detail
+
 struct PlayerModel {
     uint8_t slot = kNone;
     std::array<BoxPart, kPlayerPartCount> parts{};
+    // The silhouette of the character, from `CharacterRow::model`. The first `detailCount` are
+    // used. A player with no character has none.
+    std::array<BoxPart, kMaxModelBoxes> details{};
+    int detailCount = 0;
 };
 
 struct PlayerModels {
@@ -47,6 +55,10 @@ inline constexpr int32_t kStrideTicks = 75;
 
 // The angle of the left leg on this tick. The right leg has the negative. 0 at rest and in the air.
 float legSwing(const WorldState &state, int slot);
+
+// The colour of the model of `player`: the team colour, mixed with the colour of a skill while a
+// timed effect of the kind Tint runs. The first one of gravity, shield and heal counts.
+glm::vec3 playerColor(int slot, const PlayerState &player);
 
 // The model of every living player but `viewSlot`, in world coordinates. The place is blended as
 // in playerBoxes. The stance, the yaw and the legs are those of `current`. The legs rest in
@@ -63,7 +75,8 @@ struct WeaponView {
 };
 
 // The weapon in the hand of `viewSlot`, in the space that viewMatrix gives: +X right, +Y up, -Z
-// forward. Empty when the player is dead.
+// forward. During a switch it is still the old one. A tint of the player colours it too, because
+// the player does not see its own model. Empty when the player is dead.
 WeaponView weaponView(const WorldState &current, int viewSlot);
 
 } // namespace p341

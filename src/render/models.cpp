@@ -1,7 +1,10 @@
 #include "render/models.h"
 
 #include "render/camera.h"
+#include "sim/character.h"
+#include "sim/skill.h"
 #include "sim/trace.h"
+#include "sim/weapon.h"
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -10,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <span>
 
 namespace p341 {
 
@@ -29,19 +33,6 @@ constexpr float kLegOuterSide = 11.0f;
 
 constexpr float kTorsoTwist = 0.4f; // of the angle of the legs [tune]
 
-struct BoxSize {
-    glm::vec3 mins;
-    glm::vec3 maxs;
-};
-
-// The body, the barrel and the grip of the weapon in hand, in camera space [tune]. A tracer starts
-// at the end of the barrel (effects.cpp).
-constexpr auto kWeaponBoxes = std::to_array<BoxSize>({
-    {.mins = {3.0f, -4.6f, -12.0f}, .maxs = {4.6f, -2.6f, -5.0f}},
-    {.mins = {3.4f, -3.6f, -20.0f}, .maxs = {4.2f, -2.8f, -12.0f}},
-    {.mins = {3.3f, -5.8f, -10.0f}, .maxs = {4.3f, -4.6f, -8.0f}},
-});
-static_assert(kWeaponBoxes.size() <= kMaxWeaponViewParts);
 constexpr glm::vec3 kWeaponColor{0.45f, 0.45f, 0.47f};
 
 // Moves the box from (0, 0, 0) to (1, 1, 1) to the box from `mins` to `maxs`.
@@ -51,6 +42,19 @@ glm::mat4 boxTransform(glm::vec3 mins, glm::vec3 maxs) {
 
 glm::mat4 turn(float degrees, glm::vec3 axis) {
     return glm::rotate(glm::mat4(1.0f), glm::radians(degrees), axis);
+}
+
+// `color` mixed with the colour of the first running effect of `player` that has the kind Tint.
+glm::vec3 withTint(glm::vec3 color, const PlayerState &player) {
+    const std::span<const SkillRow> skills = skillTable();
+    for (const TimedEffect &effect :
+         {player.gravityEffect, player.shieldEffect, player.healEffect}) {
+        if (effect.ticksLeft > 0 && effect.skill < skills.size() &&
+            skills[effect.skill].effectKind == EffectKind::Tint) {
+            return glm::mix(color, skills[effect.skill].colour, kTintShare);
+        }
+    }
+    return color;
 }
 
 PlayerModel playerModel(int slot, const PlayerState &player, glm::vec3 origin, float swing) {
@@ -64,10 +68,10 @@ PlayerModel playerModel(int slot, const PlayerState &player, glm::vec3 origin, f
 
     PlayerModel model{.slot = static_cast<uint8_t>(slot)};
     model.parts[kPartHead].transform = place * boxTransform(volumes.headMins, volumes.headMaxs);
+    const glm::mat4 torso = body * turn(-swing * kTorsoTwist, kUpAxis);
     model.parts[kPartTorso].transform =
-        body * turn(-swing * kTorsoTwist, kUpAxis) *
-        boxTransform({-kTorsoHalfDepth, -kTorsoHalfWidth, split},
-                     {kTorsoHalfDepth, kTorsoHalfWidth, volumes.headMins.z});
+        torso * boxTransform({-kTorsoHalfDepth, -kTorsoHalfWidth, split},
+                             {kTorsoHalfDepth, kTorsoHalfWidth, volumes.headMins.z});
     model.parts[kPartLeftLeg].transform =
         hip * turn(swing, kLeftAxis) *
         boxTransform({-kLegHalfDepth, kLegInnerSide, feet - split},
@@ -76,8 +80,22 @@ PlayerModel playerModel(int slot, const PlayerState &player, glm::vec3 origin, f
         hip * turn(-swing, kLeftAxis) *
         boxTransform({-kLegHalfDepth, -kLegOuterSide, feet - split},
                      {kLegHalfDepth, -kLegInnerSide, 0.0f});
+    const glm::vec3 color = playerColor(slot, player);
     for (BoxPart &part : model.parts) {
-        part.color = teamColor(teamOf(slot));
+        part.color = color;
+    }
+
+    const std::span<const CharacterRow> characters = characterTable();
+    if (player.character < characters.size()) {
+        // Crouch lowers the details as far as the leg split.
+        const glm::mat4 lowered = glm::translate(torso, kUpAxis * (split - kLegSplitZ));
+        for (const ModelBox &box : characters[player.character].model) {
+            model.details[static_cast<std::size_t>(model.detailCount)] = {
+                .transform = lowered * boxTransform(box.mins, box.maxs),
+                .color = color * kDetailShade,
+            };
+            ++model.detailCount;
+        }
     }
     return model;
 }
@@ -95,6 +113,10 @@ float legSwing(const WorldState &state, int slot) {
     const auto start = static_cast<uint64_t>(slot * kStrideTicks / kMaxPlayers);
     const auto step = static_cast<float>((state.tick + start) % uint64_t{kStrideTicks});
     return size * std::sin(glm::two_pi<float>() * step / static_cast<float>(kStrideTicks));
+}
+
+glm::vec3 playerColor(int slot, const PlayerState &player) {
+    return withTint(teamColor(teamOf(slot)), player);
 }
 
 PlayerModels playerModels(const WorldState &previous, const WorldState &current, float alpha,
@@ -117,10 +139,14 @@ WeaponView weaponView(const WorldState &current, int viewSlot) {
     if (!player.active || !player.alive) {
         return {};
     }
-    WeaponView view{.count = static_cast<int>(kWeaponBoxes.size())};
-    for (std::size_t index = 0; index < kWeaponBoxes.size(); ++index) {
-        const BoxSize &box = kWeaponBoxes[index];
-        view.parts[index] = {.transform = boxTransform(box.mins, box.maxs), .color = kWeaponColor};
+    const glm::vec3 color = withTint(kWeaponColor, player);
+    WeaponView view;
+    for (const ModelBox &box : weaponTable()[weaponInSlot(player, player.weaponSlot)].viewBoxes) {
+        view.parts[static_cast<std::size_t>(view.count)] = {
+            .transform = boxTransform(box.mins, box.maxs),
+            .color = color,
+        };
+        ++view.count;
     }
     return view;
 }

@@ -15,12 +15,13 @@
 
 namespace p341 {
 
-// The effects of a fight (PLAN 10): tracers, sparks, the hit flash and the death burst. Each one
-// starts from a GameEvent and lives a number of ticks. No function here needs a window or OpenGL.
+// The effects of a fight (PLAN 10): tracers, sparks, the hit flash, the death burst, and the burst
+// and the beam of a skill. Each one starts from a GameEvent and lives a number of ticks. No
+// function here needs a window or OpenGL.
 
 inline constexpr int kMaxParticles = 4096; // PLAN 10
 
-enum class ParticleKind : uint8_t { Tracer, Spark, HitFlash, DeathBurst };
+enum class ParticleKind : uint8_t { Tracer, Spark, HitFlash, DeathBurst, Skill };
 
 struct Particle {
     glm::vec3 pos{0.0f};      // Tracer: the start of the line
@@ -54,9 +55,12 @@ inline constexpr int32_t kTracerTicks = 6;
 inline constexpr int32_t kSparkTicks = 40;
 inline constexpr int32_t kHitFlashTicks = 12;
 inline constexpr int32_t kDeathBurstTicks = 75;
+inline constexpr int32_t kSkillParticleTicks = 50;
 
 inline constexpr int kSparksPerImpact = 6;      // [tune]
 inline constexpr int kDeathBurstParticles = 40; // [tune]
+inline constexpr int kSkillBurstParticles = 60; // [tune]
+inline constexpr int kSkillBeamParticles = 48;  // [tune], 2 or more
 
 // A tracer starts at the muzzle and not at the eye, or the shooter would see its own tracer as a
 // dot. The muzzle is at most this far from the eye, in units [tune].
@@ -72,6 +76,21 @@ struct Effects {
 // One tick of the effects: the particles age, then each event adds its own. `events` are those of
 // the tick that made `state`. From the state it reads only where the victim of a Death stands.
 void tickEffects(Effects &effects, std::span<const GameEvent> events, const WorldState &state);
+
+// A translucent sphere for an area of a skill.
+struct AreaVolume {
+    glm::vec3 center{0.0f};
+    float radius = 0.0f;
+    glm::vec3 color{1.0f};
+};
+
+struct AreaVolumes {
+    std::array<AreaVolume, kMaxAreas> volumes{}; // the first `count` are used
+    int count = 0;
+};
+
+// The active areas whose skill has the kind AreaVolume, in the order of `WorldState::areas`.
+AreaVolumes areaVolumes(const WorldState &state);
 
 // A particle nearer to the eye than this is not drawn, in units [tune]. A spark that flies into the
 // eye would cover the screen.

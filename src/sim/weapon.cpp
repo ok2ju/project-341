@@ -18,6 +18,31 @@ namespace p341 {
 
 namespace {
 
+// The weapon views [tune].
+
+// The body, the barrel and the grip of the base weapon.
+constexpr auto kBaseView = std::to_array<ModelBox>({
+    {.mins = {3.0f, -4.6f, -12.0f}, .maxs = {4.6f, -2.6f, -5.0f}},
+    {.mins = {3.4f, -3.6f, -20.0f}, .maxs = {4.2f, -2.8f, -12.0f}},
+    {.mins = {3.3f, -5.8f, -10.0f}, .maxs = {4.3f, -4.6f, -8.0f}},
+});
+
+// The body, the wide muzzle, the thick barrel and the grip of the scatter gun.
+constexpr auto kScatterGunView = std::to_array<ModelBox>({
+    {.mins = {2.7f, -5.0f, -13.0f}, .maxs = {4.9f, -2.5f, -8.0f}},
+    {.mins = {2.3f, -4.6f, -20.0f}, .maxs = {5.3f, -2.2f, -17.5f}},
+    {.mins = {2.9f, -4.2f, -17.5f}, .maxs = {4.7f, -2.6f, -13.0f}},
+    {.mins = {3.3f, -6.2f, -11.5f}, .maxs = {4.3f, -5.0f, -9.5f}},
+});
+
+// The body, the thin barrel, the scope and the grip of the long rifle.
+constexpr auto kLongRifleView = std::to_array<ModelBox>({
+    {.mins = {3.3f, -4.2f, -12.0f}, .maxs = {4.3f, -2.9f, -4.5f}},
+    {.mins = {3.6f, -3.6f, -20.0f}, .maxs = {4.0f, -3.2f, -12.0f}},
+    {.mins = {3.5f, -2.7f, -11.0f}, .maxs = {4.1f, -2.1f, -6.5f}},
+    {.mins = {3.4f, -5.4f, -9.5f}, .maxs = {4.2f, -4.2f, -8.0f}},
+});
+
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
 
 // The weapon table of PLAN 8 and PLAN 14. Every value is [tune].
@@ -44,6 +69,7 @@ constexpr std::array kWeapons{
         .pelletCount = 1,
         .zoomFov = 0.0f,
         .spreadZoomed = 0.0f,
+        .viewBoxes = kBaseView,
     },
     WeaponRow{
         // The scatter gun of Bolt.
@@ -68,6 +94,7 @@ constexpr std::array kWeapons{
         .pelletCount = 8,
         .zoomFov = 0.0f,
         .spreadZoomed = 0.0f,
+        .viewBoxes = kScatterGunView,
     },
     WeaponRow{
         // The long rifle of Mast.
@@ -92,6 +119,7 @@ constexpr std::array kWeapons{
         .pelletCount = 1,
         .zoomFov = 30.0f,
         .spreadZoomed = 0.0f,
+        .viewBoxes = kLongRifleView,
     },
 };
 

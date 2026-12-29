@@ -307,6 +307,7 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, const
                     .previous = match.previous(),
                     .alpha = eye.alpha,
                     .camera = eye.camera,
+                    .map = &world.map(),
                 },
         },
         hud, renderer.font());

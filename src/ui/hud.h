@@ -1,5 +1,6 @@
 #pragma once
 
+#include "map/map.h"
 #include "render/camera.h"
 #include "render/draw2d.h"
 #include "sim/game_event.h"
@@ -35,13 +36,16 @@ enum class HudElement : uint8_t {
     TeammateMarkers,
     TeamHealth,
     SpectatorLine,
+    Shield,
+    Skills,
+    NameTags,
 };
-inline constexpr int kHudElementCount = 14;
+inline constexpr int kHudElementCount = 17;
 
 inline constexpr int kMaxKillFeedRows = 5;                // [tune]
 inline constexpr int32_t kKillFeedTicks = 5 * kTickRate;  // [tune], of one row
 inline constexpr int32_t kHitMarkerTicks = kTickRate / 5; // [tune]
-// The units from the top of the player box to the marker of a teammate.
+// The units from the top of the player box to the marker of a teammate or the tag of an enemy.
 inline constexpr float kMarkerRise = 8.0f; // [tune]
 
 struct KillFeedRow {
@@ -68,9 +72,10 @@ void tickHud(HudState &hud, std::span<const GameEvent> events, int viewSlot);
 // What the team display needs over the state of the HudView.
 struct HudTeamView {
     int humanSlot;
-    const WorldState &previous; // the state before `HudView::state`
-    float alpha;                // of the frame, 0 to 1
-    Camera camera;              // of the frame
+    const WorldState &previous;   // the state before `HudView::state`
+    float alpha;                  // of the frame, 0 to 1
+    Camera camera;                // of the frame
+    const MapData *map = nullptr; // for the line of sight to an enemy. Null: no name tags
 };
 
 // What the HUD shows. It is valid for one call of hudLayout.
@@ -82,7 +87,7 @@ struct HudView {
     int height;
     float horizontalFov;       // degrees at 16:9, as `projectionMatrix` takes it
     bool scoreboardOn = false; // Tab is held. The scoreboard hides the rest of the HUD
-    // Empty: no markers, no health list, no spectator line.
+    // Empty: no markers, no name tags, no health list, no spectator line.
     std::optional<HudTeamView> team = std::nullopt;
 };
 
@@ -111,8 +116,11 @@ float crosshairGap(float spread, float horizontalFov, int width, int height);
 // The seconds of `ticks`, rounded up, as m:ss. A negative number counts as 0.
 std::string clockText(int32_t ticks);
 
-// "Player 1" for slot 0 (decision 132).
+// "Player 1" for slot 0: the name of a player with no character (decision 132).
 std::string playerName(int slot);
+
+// The code name of the character of the player.
+std::string playerName(const WorldState &state, int slot);
 
 // Draws the layout over the frame of the last Renderer::draw.
 void drawHud(Renderer &renderer, const HudLayout &layout, int width, int height);

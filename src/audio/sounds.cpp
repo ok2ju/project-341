@@ -22,6 +22,10 @@ constexpr std::array<SoundRow, kSoundCount> kSoundTable{
         {.id = SoundId::FireProjectile, .file = "sounds/fire_projectile.wav"},
         {.id = SoundId::FireBeam, .file = "sounds/fire_beam.wav"},
         {.id = SoundId::FireCharge, .file = "sounds/fire_charge.wav"},
+        {.id = SoundId::EffectArea, .file = "sounds/effect_area.wav"},
+        {.id = SoundId::EffectBurst, .file = "sounds/effect_burst.wav"},
+        {.id = SoundId::EffectBeam, .file = "sounds/effect_beam.wav"},
+        {.id = SoundId::EffectTint, .file = "sounds/effect_tint.wav"},
         {.id = SoundId::Hit, .file = "sounds/hit.wav"},
         {.id = SoundId::Death, .file = "sounds/death.wav"},
         {.id = SoundId::ZoneUnlock, .file = "sounds/zone_unlock.wav"},
@@ -41,7 +45,7 @@ constexpr std::array<EventSoundRow, 12> kEventSoundTable{
         {.type = EventType::Impact, .reason = "no weapon has splash yet"},
         {.type = EventType::Damage, .reason = ""},
         {.type = EventType::Death, .reason = ""},
-        {.type = EventType::SkillUse, .reason = "T29 adds the sounds of the skills"},
+        {.type = EventType::SkillUse, .reason = ""},
         {.type = EventType::ZoneUnlock, .reason = ""},
         {.type = EventType::MatchPhase, .reason = ""},
     },
@@ -63,6 +67,15 @@ std::optional<SoundCue> fireCue(const GameEvent &event, int viewSlot) {
         return std::nullopt;
     }
     return playerCue(fireSound(weapons[event.param].kind), event.player, event.pos, viewSlot);
+}
+
+std::optional<SoundCue> skillCue(const GameEvent &event, int viewSlot) {
+    const std::span<const SkillRow> skills = skillTable();
+    if (event.param >= skills.size()) {
+        return std::nullopt;
+    }
+    return playerCue(effectSound(skills[event.param].effectKind), event.player, event.pos,
+                     viewSlot);
 }
 
 // The event has no position, so the sound is where the victim is.
@@ -116,6 +129,20 @@ SoundId fireSound(WeaponKind kind) {
     return SoundId::FireHitscan; // no other value exists
 }
 
+SoundId effectSound(EffectKind kind) {
+    switch (kind) {
+    case EffectKind::AreaVolume:
+        return SoundId::EffectArea;
+    case EffectKind::Burst:
+        return SoundId::EffectBurst;
+    case EffectKind::Beam:
+        return SoundId::EffectBeam;
+    case EffectKind::Tint:
+        return SoundId::EffectTint;
+    }
+    return SoundId::EffectArea; // no other value exists
+}
+
 std::optional<SoundCue> soundCue(const GameEvent &event, const WorldState &state, int viewSlot) {
     // No `default`, so that a new event type without a case does not build on macOS.
     switch (event.type) {
@@ -131,8 +158,9 @@ std::optional<SoundCue> soundCue(const GameEvent &event, const WorldState &state
         return playerCue(SoundId::WeaponSwitch, event.player, event.pos, viewSlot);
     case EventType::WeaponFire:
         return fireCue(event, viewSlot);
-    case EventType::Impact:
     case EventType::SkillUse:
+        return skillCue(event, viewSlot);
+    case EventType::Impact:
         return std::nullopt; // `kEventSoundTable` gives the reason
     case EventType::Damage:
         return hitCue(event, viewSlot);
