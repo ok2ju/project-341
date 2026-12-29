@@ -31,7 +31,7 @@ The goal scores (section 9):
 | Retreat to teammates       | 0.75 when health is under 35 and a living teammate has a Protect skill that works on allies | the nearest such teammate |
 | Go to the zone             | 0.15 before the unlock, 0.5 after it, 0.9 while the enemy counter runs | a free position inside the zone  |
 | Help a teammate in a fight | 0.55 when the travel time is at most 4 s                      | the nearest teammate in a fight           |
-| Take a lane post           | 0.5 from round start until first contact                      | the bot's post                            |
+| Take a lane post           | 0.5 from round start until first contact or the zone unlock   | the bot's post                            |
 | Chase a remembered enemy   | 0.45                                                          | the last known position                   |
 | Hold                       | 0.1                                                           | stay, facing the last known enemy or the lane |
 

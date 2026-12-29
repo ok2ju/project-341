@@ -52,7 +52,10 @@ Mode "no stops" (`night.py --no-stops`, named in the system prompt). The owner a
 - When PLAN, the architecture doc and the ticket contradict each other, do not stop. The newest decision in `docs/DECISIONS.md` wins, then PLAN, then the architecture doc, then the ticket. Record the choice and the proposed text for the document as a night choice.
 - Every locked test that the ticket must change is approved. The step "unlock" changes the tests that "Invalidates" of `plan.md` names, before the code exists.
 - When a locked test turns out to be wrong during the code work, do not edit it. Write the file, the lines, the reason and the proposed diff to `.scratch/<ticket>/unlock-request.md` and end the session. A session that did not write the code decides. A test is wrong only when it contradicts the documents above or is broken, never because the code fails it.
-- Stop only when a check still fails after three different fixes, or the work needs a paid tool, an account, a new dependency or an asset with an unclear licence and no free way without it exists.
+- Never wait for an answer and never write `stopped.md` for a question that has a recommended option. Take that option, record it as a night choice and go on. This also holds where `answers.md` or a ticket says "stop" or "ask the owner".
+- When a check cannot pass under a rule of PLAN, first prove the cause with a trial. Then make the smallest rule change in the code that lets the check pass, only if all locked tests of the older tickets still pass. Do not edit PLAN. Record the old rule, the new rule, the trial and the proposed text as a night choice that starts with "RULE CHANGE". Never change an acceptance number, the difficulty table or a test for this.
+- When the best option needs a paid tool, an account, a new dependency or an asset with an unclear licence, take the best option without it. When none exists, leave that part out and say so in the results.
+- Never report a check as passed that did not pass. A ticket with a red check is not merged, in this mode too.
 
 Morning: the owner reads `.scratch/night/<date-time>/report.md`, then the tests, the night choices and the code of each merge, and pushes. A night choice that the owner accepts becomes "owner answer" in `docs/DECISIONS.md`.
 
