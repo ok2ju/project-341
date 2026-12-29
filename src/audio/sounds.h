@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sim/game_event.h"
+#include "sim/skill.h"
 #include "sim/weapon.h"
 #include "sim/world_state.h"
 
@@ -27,13 +28,17 @@ enum class SoundId : uint8_t {
     FireProjectile,
     FireBeam,
     FireCharge,
+    EffectArea,
+    EffectBurst,
+    EffectBeam,
+    EffectTint,
     Hit,
     Death,
     ZoneUnlock,
     RoundStart,
     RoundEnd,
 };
-inline constexpr int kSoundCount = 15;
+inline constexpr int kSoundCount = 19;
 
 struct SoundRow {
     SoundId id;
@@ -53,6 +58,9 @@ std::span<const EventSoundRow> eventSoundTable();
 
 // The sound of a shot depends on the kind of the weapon, never on the weapon.
 SoundId fireSound(WeaponKind kind);
+
+// The sound of a skill depends on its effect kind, never on the skill.
+SoundId effectSound(EffectKind kind);
 
 struct SoundCue {
     SoundId sound = SoundId::Jump;

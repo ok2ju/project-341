@@ -34,8 +34,8 @@ p341_add_module(sim
     sim/trace.cpp sim/trace.h
     sim/weapon.cpp sim/weapon.h
     sim/world.cpp sim/world.h
-    sim/game_event.h sim/limits.h sim/match_config.h sim/user_cmd.h sim/view.h
-    sim/world_state.h)
+    sim/game_event.h sim/limits.h sim/match_config.h sim/model_box.h
+    sim/user_cmd.h sim/view.h sim/world_state.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
 p341_add_module(bots

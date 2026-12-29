@@ -80,7 +80,7 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 
 The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom.
 
-Q, E and F use the movement, the control and the protect skill of the character. Until T29 a skill has no picture and no sound, and until T30 the bots use none.
+Q, E and F use the movement, the control and the protect skill of the character. The three icons at the bottom centre show them in this order, each with the seconds until the skill is ready. Until T30 the bots use no skill.
 
 While the human is dead, two keys of PLAN 4 do something else. The left mouse button moves the view to the next living teammate, and Space starts and ends the fast-forward: the match runs at four times the speed until the round ends.
 
@@ -168,7 +168,7 @@ The script checks its tables first and ends with an `AssertionError` when a rule
 The WAV files in `assets/sounds` are the output of a script and are committed. Do not edit them by hand: change the script, then run it. It needs only the standard library of Python 3 (last run with 3.14.8).
 
 ```
-python3 tools/gen_sounds.py             # writes the 15 files to assets/sounds
+python3 tools/gen_sounds.py             # writes the 19 files to assets/sounds
 python3 tools/gen_sounds.py <folder>    # writes them to another folder, to compare
 ```
 

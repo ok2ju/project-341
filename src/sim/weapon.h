@@ -3,6 +3,7 @@
 #include "core/pcg32.h"
 #include "map/map.h"
 #include "sim/game_event.h"
+#include "sim/model_box.h"
 #include "sim/user_cmd.h"
 #include "sim/world_state.h"
 
@@ -34,6 +35,9 @@ struct WeaponRow {
     int32_t pelletCount;                      // traces per shot, 1 or more
     float zoomFov;                            // horizontal degrees while zoomed, 0 = no zoom
     float spreadZoomed; // replaces `spreadStill` while zoomed. 0 in a row with no zoom
+    // The boxes of the weapon view (PLAN 10), in camera space: +X right, +Y up, -Z forward. Every
+    // view ends at the same Z in front, because a tracer starts there (render/effects.cpp).
+    std::span<const ModelBox> viewBoxes;
 };
 
 inline constexpr uint8_t kBaseWeapon = 0;    // the ID of row 0

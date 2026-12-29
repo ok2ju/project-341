@@ -32,6 +32,8 @@ constexpr std::array kSkills{
         .radius = 0.0f,
         .angle = 0.0f,
         .amount = 500.0f,
+        .effectKind = EffectKind::Burst,
+        .colour = {0.45f, 0.95f, 1.0f},
     },
     SkillRow{
         // Slow field of Bolt.
@@ -44,6 +46,8 @@ constexpr std::array kSkills{
         .radius = 160.0f,
         .angle = 0.0f,
         .amount = 0.5f,
+        .effectKind = EffectKind::AreaVolume,
+        .colour = {0.6f, 0.35f, 0.95f},
     },
     SkillRow{
         // Guard of Bolt.
@@ -56,6 +60,8 @@ constexpr std::array kSkills{
         .radius = 0.0f,
         .angle = 0.0f,
         .amount = 35.0f,
+        .effectKind = EffectKind::Tint,
+        .colour = {1.0f, 0.85f, 0.25f},
     },
     SkillRow{
         // Float of Mast.
@@ -68,6 +74,8 @@ constexpr std::array kSkills{
         .radius = 0.0f,
         .angle = 0.0f,
         .amount = 0.4f,
+        .effectKind = EffectKind::Tint,
+        .colour = {0.95f, 0.55f, 1.0f},
     },
     SkillRow{
         // Shove of Mast.
@@ -80,6 +88,8 @@ constexpr std::array kSkills{
         .radius = 0.0f,
         .angle = 30.0f,
         .amount = 500.0f,
+        .effectKind = EffectKind::Burst,
+        .colour = {1.0f, 0.3f, 0.4f},
     },
     SkillRow{
         // Mend of Mast.
@@ -92,6 +102,8 @@ constexpr std::array kSkills{
         .radius = 0.0f,
         .angle = 15.0f,
         .amount = 40.0f,
+        .effectKind = EffectKind::Beam,
+        .colour = {0.35f, 1.0f, 0.4f},
     },
 };
 

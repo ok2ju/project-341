@@ -6,9 +6,12 @@
 #include "render/gl.h"
 
 #include <glad/gl.h>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -27,7 +30,13 @@ constexpr glm::vec3 kGroundColor{0.26f, 0.25f, 0.24f};
 constexpr glm::vec4 kNoTint{1.0f};
 constexpr glm::vec4 kZoneTint{1.0f, 1.0f, 1.0f, 0.35f};
 
+constexpr float kAreaAlpha = 0.22f; // of the sphere of a skill area [tune]
+
 constexpr GLsizei kVerticesPerBox = 36;
+// The unit sphere: rings from the bottom to the top, and sectors around the Z axis.
+constexpr int kSphereRings = 16;
+constexpr int kSphereSectors = 32;
+constexpr GLsizei kVerticesPerSphere = kSphereRings * kSphereSectors * 6;
 constexpr GLsizei kVerticesPerLine = 2;
 
 // A tracer takes two vertices and every other particle one.
@@ -37,6 +46,7 @@ constexpr std::size_t kMaxParticleVertices = std::size_t{kMaxParticles} * kVerti
 constexpr float kSparkSize = 1.0f;
 constexpr float kHitFlashSize = 9.0f;
 constexpr float kDeathBurstSize = 3.0f;
+constexpr float kSkillSize = 2.5f;
 
 float pointSize(ParticleKind kind) {
     switch (kind) {
@@ -46,6 +56,8 @@ float pointSize(ParticleKind kind) {
         return kHitFlashSize;
     case ParticleKind::DeathBurst:
         return kDeathBurstSize;
+    case ParticleKind::Skill:
+        return kSkillSize;
     case ParticleKind::Tracer:
         break;
     }
@@ -166,6 +178,37 @@ std::vector<WorldVertex> unitBox() {
     return vertices;
 }
 
+// A point of the unit sphere. Both shares are 0 to 1: from the bottom to the top and around.
+glm::vec3 spherePoint(float up, float around) {
+    const float polar = glm::pi<float>() * up;
+    const float angle = glm::two_pi<float>() * around;
+    return {std::sin(polar) * std::cos(angle), std::sin(polar) * std::sin(angle), -std::cos(polar)};
+}
+
+// The sphere around (0, 0, 0) with the radius 1. The normal of a point is the point.
+std::vector<WorldVertex> unitSphere() {
+    std::vector<WorldVertex> vertices;
+    vertices.reserve(static_cast<std::size_t>(kVerticesPerSphere));
+    for (int ring = 0; ring < kSphereRings; ++ring) {
+        const float low = static_cast<float>(ring) / static_cast<float>(kSphereRings);
+        const float high = static_cast<float>(ring + 1) / static_cast<float>(kSphereRings);
+        for (int sector = 0; sector < kSphereSectors; ++sector) {
+            const float from = static_cast<float>(sector) / static_cast<float>(kSphereSectors);
+            const float to = static_cast<float>(sector + 1) / static_cast<float>(kSphereSectors);
+            const std::array<glm::vec3, 4> corners = {
+                spherePoint(low, from),
+                spherePoint(low, to),
+                spherePoint(high, to),
+                spherePoint(high, from),
+            };
+            for (const std::size_t corner : {0U, 1U, 2U, 0U, 2U, 3U}) {
+                vertices.push_back({.position = corners[corner], .normal = corners[corner]});
+            }
+        }
+    }
+    return vertices;
+}
+
 // A square RGBA8 texture that repeats, with all its mipmaps.
 GLuint createTexture(int size, std::span<const uint8_t> pixels) {
     GLuint texture = 0;
@@ -200,7 +243,7 @@ Renderer::~Renderer() {
     glDeleteProgram(worldProgram);
     glDeleteProgram(lineProgram);
     glDeleteProgram(flatProgram);
-    for (const Geometry &geometry : {level, box, line, particles, flat}) {
+    for (const Geometry &geometry : {level, box, sphere, line, particles, flat}) {
         glDeleteVertexArrays(1, &geometry.vertexArray);
         glDeleteBuffers(1, &geometry.buffer);
     }
@@ -253,6 +296,7 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     logInfo("world mesh: batches=" + std::to_string(batches.size()) +
             " triangles=" + std::to_string(mesh.vertices.size() / 3));
     fillWorldGeometry(box.vertexArray, box.buffer, unitBox());
+    fillWorldGeometry(sphere.vertexArray, sphere.buffer, unitSphere());
 
     createGeometry(line.vertexArray, line.buffer);
     setLineAttributes();
@@ -305,7 +349,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     drawBatches(false);
     drawPlayers(view);
 
-    // Before the zone, which tints what is behind it.
+    // Before the zone and the skill areas, which tint what is behind it.
     glUseProgram(lineProgram);
     glUniformMatrix4fv(lineUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
     const float halfHeight = static_cast<float>(height) * 0.5f;
@@ -324,6 +368,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     glPolygonOffset(1.0f, 1.0f);
     drawBatches(true);
     glDisable(GL_POLYGON_OFFSET_FILL);
+    drawAreas(view.current);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 
@@ -370,8 +415,12 @@ void Renderer::drawPlayers(const FrameView &view) const {
     glBindVertexArray(box.vertexArray);
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
     for (int index = 0; index < players.count; ++index) {
-        for (const BoxPart &part : players.models[static_cast<std::size_t>(index)].parts) {
+        const PlayerModel &model = players.models[static_cast<std::size_t>(index)];
+        for (const BoxPart &part : model.parts) {
             drawBox(part, glm::mat4(1.0f));
+        }
+        for (int detail = 0; detail < model.detailCount; ++detail) {
+            drawBox(model.details[static_cast<std::size_t>(detail)], glm::mat4(1.0f));
         }
     }
 }
@@ -384,6 +433,21 @@ void Renderer::drawWeapon(const FrameView &view) const {
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
     for (int index = 0; index < weapon.count; ++index) {
         drawBox(weapon.parts[static_cast<std::size_t>(index)], cameraToWorld);
+    }
+}
+
+// A translucent sphere for each skill area. It shows its far side too, so a player inside sees it.
+void Renderer::drawAreas(const WorldState &state) const {
+    const AreaVolumes areas = areaVolumes(state);
+    glBindVertexArray(sphere.vertexArray);
+    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    for (int index = 0; index < areas.count; ++index) {
+        const AreaVolume &area = areas.volumes[static_cast<std::size_t>(index)];
+        const glm::mat4 model =
+            glm::scale(glm::translate(glm::mat4(1.0f), area.center), glm::vec3(area.radius));
+        glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
+        glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(glm::vec4(area.color, kAreaAlpha)));
+        glDrawArrays(GL_TRIANGLES, 0, kVerticesPerSphere);
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include "render/models.h"
 #include "sim/limits.h"
+#include "sim/skill.h"
 
 #include <glm/glm.hpp>
 
@@ -22,6 +23,8 @@ constexpr float kMuzzleDown = 3.2f;
 // Units per second [tune].
 constexpr float kSparkSpeed = 90.0f;
 constexpr float kDeathBurstSpeed = 110.0f;
+constexpr float kSkillBurstSpeed = 150.0f;
+constexpr float kSkillPushSpeed = 300.0f; // toward the target point
 
 constexpr glm::vec3 kTracerColor{1.0f, 0.90f, 0.55f};
 constexpr glm::vec3 kSparkColor{1.0f, 0.75f, 0.30f};
@@ -95,6 +98,57 @@ void addDeathBurst(Effects &effects, int victim, const PlayerState &player) {
     }
 }
 
+// Rays to all sides from the user, pushed toward the target point when the skill has one.
+void addSkillBurst(Effects &effects, const GameEvent &event, glm::vec3 color) {
+    glm::vec3 push(0.0f);
+    if (event.pos != event.pos2) {
+        push = glm::normalize(event.pos2 - event.pos) * kSkillPushSpeed;
+    }
+    for (int index = 0; index < kSkillBurstParticles; ++index) {
+        effects.pool.add({
+            .pos = event.pos,
+            .velocity = (randomDirection(effects.rng) * kSkillBurstSpeed) + push,
+            .color = color,
+            .ticksLeft = kSkillParticleTicks,
+            .kind = ParticleKind::Skill,
+        });
+    }
+}
+
+// A row of points at rest from the user to the target point, both ends included.
+void addSkillBeam(Effects &effects, const GameEvent &event, glm::vec3 color) {
+    static_assert(kSkillBeamParticles >= 2);
+    for (int index = 0; index < kSkillBeamParticles; ++index) {
+        const float share = static_cast<float>(index) / static_cast<float>(kSkillBeamParticles - 1);
+        effects.pool.add({
+            .pos = glm::mix(event.pos, event.pos2, share),
+            .color = color,
+            .ticksLeft = kSkillParticleTicks,
+            .kind = ParticleKind::Skill,
+        });
+    }
+}
+
+// The user sees its own effect, so the particles name no player.
+void addSkillUse(Effects &effects, const GameEvent &event) {
+    const std::span<const SkillRow> skills = skillTable();
+    if (event.param >= skills.size()) {
+        return;
+    }
+    const SkillRow &row = skills[event.param];
+    switch (row.effectKind) {
+    case EffectKind::Burst:
+        addSkillBurst(effects, event, row.colour);
+        break;
+    case EffectKind::Beam:
+        addSkillBeam(effects, event, row.colour);
+        break;
+    case EffectKind::AreaVolume: // `areaVolumes` gives it from the state
+    case EffectKind::Tint:       // `playerColor` gives it from the state
+        break;
+    }
+}
+
 } // namespace
 
 bool ParticlePool::add(const Particle &particle) {
@@ -142,10 +196,31 @@ void tickEffects(Effects &effects, std::span<const GameEvent> events, const Worl
         case EventType::Death:
             addDeathBurst(effects, event.player, state.players[event.player]);
             break;
+        case EventType::SkillUse:
+            addSkillUse(effects, event);
+            break;
         default:
             break;
         }
     }
+}
+
+AreaVolumes areaVolumes(const WorldState &state) {
+    const std::span<const SkillRow> skills = skillTable();
+    AreaVolumes result;
+    for (const Area &area : state.areas) {
+        if (area.ticksLeft <= 0 || area.skill >= skills.size() ||
+            skills[area.skill].effectKind != EffectKind::AreaVolume) {
+            continue;
+        }
+        result.volumes[static_cast<std::size_t>(result.count)] = {
+            .center = area.origin,
+            .radius = skills[area.skill].radius,
+            .color = skills[area.skill].colour,
+        };
+        ++result.count;
+    }
+    return result;
 }
 
 std::optional<DrawnPoint> drawnPoint(const Particle &particle, glm::vec3 eye, int viewSlot) {

@@ -211,6 +211,8 @@ inline const char *kindName(p341::ParticleKind kind) {
         return "HitFlash";
     case p341::ParticleKind::DeathBurst:
         return "DeathBurst";
+    case p341::ParticleKind::Skill:
+        return "Skill";
     }
     return "?";
 }

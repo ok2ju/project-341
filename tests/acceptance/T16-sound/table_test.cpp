@@ -32,10 +32,9 @@ TEST_CASE("table: every event type has a sound or a listed reason for none (tabl
         const EventSoundRow &row = table[index];
         CHECK(std::string(shots::name(row.type)) == typeName);
 
-        // Only Impact and SkillUse have a reason: Impact by choice 1 of the plan of T16, SkillUse
-        // until T29 adds its sounds.
+        // Only Impact has a reason (choice 1 of the plan of T16).
         const bool hasReason = !row.reason.empty();
-        CHECK(hasReason == (type == EventType::Impact || type == EventType::SkillUse));
+        CHECK(hasReason == (type == EventType::Impact));
 
         // A row with a reason gives no cue for any sample event of its type. A row with no reason
         // gives a cue for each of them.

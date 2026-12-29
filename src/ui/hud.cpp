@@ -3,6 +3,9 @@
 #include "render/camera.h"
 #include "render/models.h"
 #include "render/renderer.h"
+#include "sim/character.h"
+#include "sim/skill.h"
+#include "sim/trace.h"
 #include "sim/weapon.h"
 
 #include <glm/glm.hpp>
@@ -10,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -52,6 +56,8 @@ struct TextPlace {
 };
 
 constexpr TextPlace kHealthPlace{.x = 85.0f, .y = 984.0f, .size = 64.0f, .align = kAlignLeft};
+// Right of the health.
+constexpr TextPlace kShieldPlace{.x = 290.0f, .y = 984.0f, .size = 64.0f, .align = kAlignLeft};
 constexpr TextPlace kAmmoPlace{.x = 1880.0f, .y = 984.0f, .size = 64.0f, .align = kAlignRight};
 constexpr TextPlace kTimerPlace{.x = 960.0f, .y = 24.0f, .size = 48.0f, .align = kAlignCenter};
 constexpr TextPlace kScorePlaces[kTeamCount] = {
@@ -131,7 +137,54 @@ constexpr Rect kPlayerIcon[] = {
     {.x = 0.15f, .y = 0.2f, .w = 0.2f, .h = 0.2f},
     {.x = 0.03f, .y = 0.45f, .w = 0.44f, .h = 0.32f},
 };
+constexpr Rect kShieldIcon[] = {
+    {.x = 0.03f, .y = 0.22f, .w = 0.44f, .h = 0.32f},
+    {.x = 0.13f, .y = 0.54f, .w = 0.24f, .h = 0.22f},
+};
 constexpr float kIconRoom = 0.7f; // from the left end of the icon to the text
+
+// The icons of the three skills, at the bottom centre. The place is that of the first panel.
+constexpr Rect kSkillPanel{.x = 822.0f, .y = 972.0f, .w = 84.0f, .h = 84.0f};
+constexpr float kSkillStep = 96.0f; // from one panel to the next
+constexpr float kCooldownTextSize = 44.0f;
+constexpr float kWaitingAlpha = 0.25f; // of the glyph of a skill that is not ready
+
+// The glyphs, in a panel from (0, 0) to (1, 1). The quads do not overlap: a glyph with a low alpha
+// would show it.
+constexpr Rect kMovementGlyph[] = {
+    // an arrow
+    {.x = 0.44f, .y = 0.18f, .w = 0.12f, .h = 0.12f},
+    {.x = 0.32f, .y = 0.30f, .w = 0.36f, .h = 0.12f},
+    {.x = 0.20f, .y = 0.42f, .w = 0.60f, .h = 0.12f},
+    {.x = 0.44f, .y = 0.54f, .w = 0.12f, .h = 0.28f},
+};
+constexpr Rect kControlGlyph[] = {
+    // a target
+    {.x = 0.20f, .y = 0.20f, .w = 0.60f, .h = 0.10f},
+    {.x = 0.20f, .y = 0.70f, .w = 0.60f, .h = 0.10f},
+    {.x = 0.20f, .y = 0.30f, .w = 0.10f, .h = 0.40f},
+    {.x = 0.70f, .y = 0.30f, .w = 0.10f, .h = 0.40f},
+    {.x = 0.43f, .y = 0.43f, .w = 0.14f, .h = 0.14f},
+};
+constexpr Rect kProtectGlyph[] = {
+    // a shield
+    {.x = 0.22f, .y = 0.20f, .w = 0.56f, .h = 0.32f},
+    {.x = 0.30f, .y = 0.52f, .w = 0.40f, .h = 0.16f},
+    {.x = 0.42f, .y = 0.68f, .w = 0.16f, .h = 0.12f},
+};
+
+struct SkillIcon {
+    SkillCategory category;
+    std::span<const Rect> glyph;
+};
+
+// From the left.
+constexpr SkillIcon kSkillIcons[] = {
+    {.category = SkillCategory::Movement, .glyph = kMovementGlyph},
+    {.category = SkillCategory::Control, .glyph = kControlGlyph},
+    {.category = SkillCategory::Protect, .glyph = kProtectGlyph},
+};
+static_assert(std::size(kSkillIcons) == kSkillsPerCharacter);
 
 glm::vec4 textColor(int team) { return {teamColor(team), 1.0f}; }
 
@@ -292,6 +345,16 @@ std::optional<glm::vec2> pixelOf(const HudView &view, const HudTeamView &team, g
                      (1.0f - (clip.y / clip.w)) * kHalf * static_cast<float>(view.height));
 }
 
+// The name of the player of `box` over its head, in the colour of its team.
+void addNameMarker(LayoutBuilder &builder, const HudView &view, const HudTeamView &team,
+                   const PlayerBox &box) {
+    const glm::vec3 middle = (box.mins + box.maxs) * kHalf;
+    const glm::vec3 anchor(middle.x, middle.y, box.maxs.z + kMarkerRise);
+    if (const std::optional<glm::vec2> pixel = pixelOf(view, team, anchor)) {
+        builder.marker(*pixel, playerName(view.state, box.slot), textColor(teamOf(box.slot)));
+    }
+}
+
 // Over the head of each living teammate of the view slot. Walls do not hide a marker.
 void addTeammateMarkers(LayoutBuilder &builder, const HudView &view, const HudTeamView &team) {
     builder.begin(HudElement::TeammateMarkers);
@@ -301,10 +364,28 @@ void addTeammateMarkers(LayoutBuilder &builder, const HudView &view, const HudTe
         if (teamOf(box.slot) != teamOf(view.viewSlot)) {
             continue;
         }
-        const glm::vec3 middle = (box.mins + box.maxs) * kHalf;
-        const glm::vec3 anchor(middle.x, middle.y, box.maxs.z + kMarkerRise);
-        if (const std::optional<glm::vec2> pixel = pixelOf(view, team, anchor)) {
-            builder.marker(*pixel, playerName(box.slot), textColor(teamOf(box.slot)));
+        addNameMarker(builder, view, team, box);
+    }
+}
+
+// True when no brush is between the camera and the middle of the head box of the player of `box`.
+bool seesHead(const MapData &map, const Camera &camera, const PlayerBox &box, bool crouched) {
+    const HitVolumes volumes = hitVolumes(crouched);
+    const glm::vec3 head = box.mins - kPlayerMins + ((volumes.headMins + volumes.headMaxs) * kHalf);
+    return traceBox(map, camera.eye, head, glm::vec3(0.0f), glm::vec3(0.0f)).fraction >= 1.0f;
+}
+
+// Over the head of each living enemy of the view slot that the camera sees. A tag must not show an
+// enemy through a wall (PLAN 14).
+void addNameTags(LayoutBuilder &builder, const HudView &view, const HudTeamView &team,
+                 const MapData &map) {
+    builder.begin(HudElement::NameTags);
+    const PlayerBoxes players = playerBoxes(team.previous, view.state, team.alpha, view.viewSlot);
+    for (int index = 0; index < players.count; ++index) {
+        const PlayerBox &box = players.boxes[static_cast<std::size_t>(index)];
+        if (teamOf(box.slot) != teamOf(view.viewSlot) &&
+            seesHead(map, team.camera, box, view.state.players[box.slot].crouched)) {
+            addNameMarker(builder, view, team, box);
         }
     }
 }
@@ -326,15 +407,16 @@ void addTeamHealth(LayoutBuilder &builder, const WorldState &state, int humanSlo
         health.y += down;
         const glm::vec4 color = player.alive ? textColor(teamOf(slot)) : kDeadColor;
         builder.panel(row);
-        builder.text(name, playerName(slot), color);
+        builder.text(name, playerName(state, slot), color);
         builder.text(health, std::to_string(player.health), color);
         down += kTeamRowHeight;
     }
 }
 
-void addSpectatorLine(LayoutBuilder &builder, int viewSlot) {
+void addSpectatorLine(LayoutBuilder &builder, const WorldState &state, int viewSlot) {
     builder.begin(HudElement::SpectatorLine);
-    builder.label(kSpectatorPlace, playerName(viewSlot) + std::string(kSpectatorKeys), kWhite);
+    builder.label(kSpectatorPlace, playerName(state, viewSlot) + std::string(kSpectatorKeys),
+                  kWhite);
 }
 
 void addCrosshair(LayoutBuilder &builder, const HudView &view) {
@@ -382,6 +464,52 @@ void addAmmo(LayoutBuilder &builder, const PlayerState &viewer) {
         text += " / " + std::to_string(viewer.reserve[index]);
     }
     builder.label(kAmmoPlace, std::move(text), kWhite);
+}
+
+// The seconds of `ticks`, 0 or more, rounded up.
+int32_t wholeSeconds(int32_t ticks) {
+    return (ticks / kTickRate) + (ticks % kTickRate > 0 ? 1 : 0);
+}
+
+// One icon per skill of `viewer`, which has a character: the glyph of the category in the colour of
+// the skill, and the seconds until the skill is ready.
+void addSkills(LayoutBuilder &builder, const PlayerState &viewer) {
+    builder.begin(HudElement::Skills);
+    const auto panelOf = [](std::size_t index) {
+        Rect panel = kSkillPanel;
+        panel.x += static_cast<float>(index) * kSkillStep;
+        return panel;
+    };
+    for (std::size_t index = 0; index < std::size(kSkillIcons); ++index) {
+        builder.quad(panelOf(index), kPanelColor);
+    }
+    for (std::size_t index = 0; index < std::size(kSkillIcons); ++index) {
+        const SkillIcon &icon = kSkillIcons[index];
+        const Rect panel = panelOf(index);
+        const int32_t wait = viewer.cooldowns[static_cast<std::size_t>(icon.category)];
+        const glm::vec4 color(skillTable()[skillOf(viewer, icon.category)].colour,
+                              wait > 0 ? kWaitingAlpha : 1.0f);
+        for (const Rect &part : icon.glyph) {
+            builder.quad(
+                {
+                    .x = panel.x + (part.x * panel.w),
+                    .y = panel.y + (part.y * panel.h),
+                    .w = part.w * panel.w,
+                    .h = part.h * panel.h,
+                },
+                color);
+        }
+        if (wait > 0) {
+            builder.text(
+                {
+                    .x = panel.x + (panel.w * kHalf),
+                    .y = panel.y + ((panel.h - kCooldownTextSize) * kHalf),
+                    .size = kCooldownTextSize,
+                    .align = kAlignCenter,
+                },
+                std::to_string(wholeSeconds(wait)), kWhite);
+        }
+    }
 }
 
 std::string timerText(const WorldState &state, const MatchConfig &config) {
@@ -457,16 +585,16 @@ std::string_view zoneSuffix(HitZone zone) {
     return "";
 }
 
-void addKillFeed(LayoutBuilder &builder, const HudState &hud) {
+void addKillFeed(LayoutBuilder &builder, const WorldState &state, const HudState &hud) {
     builder.begin(HudElement::KillFeed);
     TextPlace place = kFeedPlace;
     for (int index = 0; index < hud.feedCount; ++index) {
         const KillFeedRow &row = hud.feed[static_cast<std::size_t>(index)];
         if (row.killer == row.victim || row.killer == kNone) {
-            builder.label(place, playerName(row.victim) + " died", kWhite);
+            builder.label(place, playerName(state, row.victim) + " died", kWhite);
         } else {
             builder.label(place,
-                          playerName(row.killer) + " > " + playerName(row.victim) +
+                          playerName(state, row.killer) + " > " + playerName(state, row.victim) +
                               std::string(zoneSuffix(row.zone)),
                           textColor(teamOf(row.killer)));
         }
@@ -517,7 +645,7 @@ void addScoreboard(LayoutBuilder &builder, const WorldState &state) {
         if (player.active) {
             addRow(
                 {
-                    playerName(slot),
+                    playerName(state, slot),
                     std::to_string(player.kills),
                     std::to_string(player.deaths),
                     player.alive ? "ALIVE" : "DEAD",
@@ -587,10 +715,20 @@ HudLayout hudLayout(const HudView &view, const HudState &hud, const Font &font) 
     const PlayerState &viewer = state.players[static_cast<std::size_t>(view.viewSlot)];
     if (view.team) {
         addTeammateMarkers(builder, view, *view.team); // first, so the panels cover them
+        if (view.team->map != nullptr) {
+            addNameTags(builder, view, *view.team, *view.team->map);
+        }
     }
     if (viewer.alive) {
         addCrosshair(builder, view);
         addAmmo(builder, viewer);
+        if (viewer.shield > 0) {
+            builder.begin(HudElement::Shield);
+            builder.iconLabel(kShieldPlace, std::to_string(viewer.shield), kWhite, kShieldIcon);
+        }
+        if (view.config.skillsOn && viewer.character != kNone) {
+            addSkills(builder, viewer);
+        }
     }
     if (hud.hitMarkerTicks > 0) {
         addHitMarker(builder, hud.hitMarkerZone);
@@ -600,14 +738,14 @@ HudLayout hudLayout(const HudView &view, const HudState &hud, const Font &font) 
     if (view.team) {
         addTeamHealth(builder, state, view.team->humanSlot);
         if (view.viewSlot != view.team->humanSlot && viewer.alive) {
-            addSpectatorLine(builder, view.viewSlot);
+            addSpectatorLine(builder, state, view.viewSlot);
         }
     }
     if (!view.config.solo) {
         addRound(builder, state, view.config);
     }
     if (hud.feedCount > 0) {
-        addKillFeed(builder, hud);
+        addKillFeed(builder, state, hud);
     }
     if (state.phase == MatchPhase::RoundEnd && state.lastResult != RoundResult::None) {
         addBanner(builder, state.lastResult);
@@ -624,14 +762,20 @@ float crosshairGap(float spread, float horizontalFov, int width, int height) {
 std::string clockText(int32_t ticks) {
     constexpr int32_t kSecondsPerMinute = 60;
     constexpr int32_t kTwoDigits = 10;
-    const int32_t ticksLeft = std::max(ticks, 0);
-    const int32_t seconds = (ticksLeft / kTickRate) + (ticksLeft % kTickRate > 0 ? 1 : 0);
+    const int32_t seconds = wholeSeconds(std::max(ticks, 0));
     const int32_t rest = seconds % kSecondsPerMinute;
     return std::to_string(seconds / kSecondsPerMinute) + (rest < kTwoDigits ? ":0" : ":") +
            std::to_string(rest);
 }
 
 std::string playerName(int slot) { return "Player " + std::to_string(slot + 1); }
+
+std::string playerName(const WorldState &state, int slot) {
+    const std::span<const CharacterRow> characters = characterTable();
+    const uint8_t character = state.players[static_cast<std::size_t>(slot)].character;
+    return character < characters.size() ? std::string(characters[character].codeName)
+                                         : playerName(slot);
+}
 
 void drawHud(Renderer &renderer, const HudLayout &layout, int width, int height) {
     renderer.draw2d(layout.list, width, height);

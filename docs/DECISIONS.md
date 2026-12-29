@@ -873,3 +873,37 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 8, the costs of the slot order: "An area slows a player of a lower slot for one tick less."
 - ADR 6.6, `areas`: "owner, skill, origin, ticks left (0 = free)".
 - ADR 6.7, row `SkillUse`: the values of `pos2` in decision 494.
+
+## 2026-12-29: T29 skill and character visuals
+
+Decisions 508 to 525 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+508. **The box table of a character** (night choice, owner review pending; T29; PLAN 10, 14; as 463). The column `model` of `CharacterRow` holds only the boxes that make the silhouette, 1 to `kMaxModelBoxes`. The head, the torso and the legs are the same for all characters, because the hit volumes are.
+509. **The place and the colour of the details** (night choice, owner review pending; T29; PLAN 10, 14). A detail stays inside the body box and outside the head box, at every yaw. Its colour is the team colour times `kDetailShade`, not a colour of the character, because the team colour must dominate. The shoulder pads of Bolt reach above the bottom of the head box, beside the head.
+510. **The boxes of a weapon view** (night choice, owner review pending; T29; PLAN 8, 10; ADR 10). They are the column `viewBoxes` of `WeaponRow`, because ADR 10, rule 2, wants what presentation needs in a table row. PLAN 8 does not list the column.
+511. **The look of a weapon view** (night choice, owner review pending; T29; PLAN 10; replaces 290 for the boxes). Every view is grey and ends at the same point in front, so a tracer still starts at the muzzle.
+512. **Name tags** (night choice, owner review pending; T29; T24, T31, T34; PLAN 10, 14). The tag of a teammate is the marker of T24, now with the code name. An enemy has a tag only when a ray from the camera to the middle of its head box hits no brush, because PLAN 14 forbids seeing through walls. The tag has no limit of distance. T31 can judge that. The ticket that builds the vision cloud must also hide the tags behind it.
+513. **The HUD gets the map** (night choice, owner review pending; T29; ADR 10). `HudTeamView::map` is for the ray of the name tags. The HUD calls `traceBox`, as ADR 10, rule 3, allows. With no map there is no tag of an enemy.
+514. **Two players with the same character** (night choice, owner review pending; T29; PLAN 10; replaces 472). They have the same name on the HUD. The colour tells the team. A player with no character keeps the name `Player 1` to `Player 10`.
+515. **A shield of 0** (night choice, owner review pending; T29; PLAN 10). The HUD does not show it.
+516. **The glyph of a cooldown icon** (night choice, owner review pending; T29; PLAN 10). The glyph shows the category and its colour shows the skill. So 12 characters need three glyphs.
+517. **The icons with `skillsOn` false** (night choice, owner review pending; T29; PLAN 10). The HUD hides them.
+518. **Bursts and beams** (night choice, owner review pending; T29; PLAN 10; ADR 6.7). Both are made of particles of one new kind, `Skill`. The user sees its own effect, unlike its own hit flash (294).
+519. **The colour of an area volume** (night choice, owner review pending; T29; T31; PLAN 10). It is the colour of the skill for both teams. T31 can judge whether a player must see whose area it is.
+520. **Several tints on one player** (night choice, owner review pending; T29; PLAN 10, 14). The first one of gravity, shield and heal shows. Mend has the kind beam in PLAN 14, so its heal gives no tint.
+521. **The tint of the view slot** (night choice, owner review pending; T29; PLAN 10; replaces 290 for the colour while a tint runs). It colours the weapon view, because the player does not see its own model.
+522. **The sound of a skill** (night choice, owner review pending; T29; PLAN 10; as 315; replaces 490). It depends on the effect kind and not on the skill.
+523. **Unlock of the tests of T14, T15 and T16** (night choice, owner review pending; T29; T14, T15 and T16, unlocked by T29). Under the mode "no stops". Three enums have new values, and `SkillUse` has its sounds. The changes are in `visuals.h` of T14, commit 31c9720, in `huds.h` of T15, commit 87632ca, and in `cues.h`, `table_test.cpp` and `device_test.cpp` of T16, commit ea9c0ba. Three assertions of T16 have a new expected value, because only `Impact` has no sound now. They are still exact comparisons.
+524. **Names of T29** (night choice, owner review pending; T29; ADR 6). `ModelBox` in `sim/model_box.h`. `kMaxModelBoxes` and `CharacterRow::model`. `EffectKind`, `SkillRow::effectKind` and `SkillRow::colour`. `WeaponRow::viewBoxes`. `kTintShare`, `kDetailShade`, `PlayerModel::details`, `detailCount` and `playerColor` in `render/models.h`. `ParticleKind::Skill`, `kSkillParticleTicks`, `kSkillBurstParticles`, `kSkillBeamParticles`, `AreaVolume`, `AreaVolumes` and `areaVolumes` in `render/effects.h`. `HudElement::Shield`, `Skills` and `NameTags`, `HudTeamView::map` and `playerName(state, slot)` in `ui/hud.h`. Four `SoundId` values and `effectSound` in `audio/sounds.h`. The column is `colour`, as in PLAN 14. Other code keeps `color`.
+525. **Numbers of the effects** (night choice, owner review pending; T29; T31; PLAN 10). PLAN gives none. **[tune]**: a skill particle lives 50 ticks and is 2.5 units wide. A burst has 60 particles with 150 units per second, and 300 more toward the target point. A beam has 48. The sphere of an area has an alpha of 0.22. A tint is a share of 0.4.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 8, weapon columns: "`viewBoxes`: the boxes of the weapon view (section 10)."
+- PLAN 10, "Characters": "The box table holds the boxes that differ from character to character. They stay inside the body box and outside the head box. An enemy has a name tag only in line of sight."
+- PLAN 10, "HUD": "The shield shows only above 0. A cooldown icon shows the category as a glyph in the colour of the skill, and the seconds that are left. With `skillsOn` false the icons are hidden."
+- PLAN 10, "Effects": "A tint also colours the weapon view of the player in view. With several tints on one player, the first one of gravity, shield and heal shows."
+- PLAN 10, "Weapon view": "Each weapon has its own boxes. All are the same grey and end at the same point in front."
+- ADR 6.9: presentation also reads `viewBoxes` and `radius`.
+- ADR 10, row `ui`, "Gets": "`MapData`, for the line of sight of the name tags".
+- ADR 13, the model table (T29): "and the area volumes, the skill particles and the name tags".
