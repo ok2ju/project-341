@@ -230,6 +230,22 @@ UserCmd PathFollower::step(const World &world, const NavGraph &graph, glm::vec3 
     return cmd;
 }
 
+UserCmd PathFollower::stand(const World &world, const NavGraph &graph, float yaw) {
+    hasJumped = false;
+    windowCalls = 0;
+    const WorldState &state = world.state();
+    if (!canMove(state, ownSlot)) {
+        return {};
+    }
+    const PlayerState &player = playerOf(state, ownSlot);
+    isAirborne = isAirborne || !player.grounded;
+    if (isInPadFlight(graph, player)) {
+        return {};
+    }
+    ageBlocked();
+    return moveCommand(yieldDirection(state, ownSlot, humanSlot), yaw);
+}
+
 std::span<const glm::vec3> PathFollower::path() const { return std::span(waypoints).subspan(next); }
 
 // Searches when the destination is new, when the player was moved away from its goal and when it
@@ -246,10 +262,7 @@ void PathFollower::followPath(const NavGraph &graph, const PlayerState &player,
         windowCalls = 0; // the travel ends here, also when a new one starts on this call
         blocked.clear();
     }
-    ++callsSinceStuck;
-    if (callsSinceStuck > kBlockedNodesTicks) {
-        blocked.clear();
-    }
+    ageBlocked();
     const bool hasLanded = player.grounded && std::exchange(isAirborne, false);
     const bool isNew = !hasSearched || destination != lastDestination;
     const bool hasLeftGoal =
@@ -261,6 +274,15 @@ void PathFollower::followPath(const NavGraph &graph, const PlayerState &player,
         searchPath(graph, origin, destination);
     }
     removeReached(graph, origin);
+}
+
+// Counts this call. The blocked nodes are free again kBlockedNodesTicks calls after the last stuck
+// event.
+void PathFollower::ageBlocked() {
+    ++callsSinceStuck;
+    if (callsSinceStuck > kBlockedNodesTicks) {
+        blocked.clear();
+    }
 }
 
 // Searches a way around the first waypoint, which the player cannot reach. The node stays blocked

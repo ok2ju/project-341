@@ -350,6 +350,7 @@ class PathFollower {
 public:
     void    reset(int slot, int humanSlot);
     UserCmd step(const World&, const NavGraph&, glm::vec3 destination, float yaw);
+    UserCmd stand(const World&, const NavGraph&, float yaw); // in the place of step, for a player that stays where it is
     std::span<const glm::vec3> path() const;                // the waypoints still ahead
     int     stuckEvents() const;
 };
@@ -360,6 +361,7 @@ public:
 - A `BotTeam` holds the round plan, the claimed positions and the "in a fight" state of its members. `update` draws the plan at the start of each round (section 9, rule 8). `lane`, `claim`, `inFight` and `escortSlot` let tests read that data. A slot is in a fight for 2 s after it deals or takes damage (PLAN 9).
 - A `Belief` holds an enemy's slot, the believed position, its age in ticks and whether the enemy was seen or heard. A `BotGoal` holds the goal kind and its target. Tests read both.
 - `PathFollower::step` returns a command with only the movement part set: `forward`, `right`, jump and crouch, for a player that looks along `yaw`. It contains the avoidance and the stuck rule. Every `Bot` uses one; tests of bot movement drive it directly. `path()` shows the current path, so a test can see that a stuck event picked a new one.
+- `PathFollower::stand` returns a command that only yields to the human. A caller calls `step` or `stand` once per tick, so the follower also sees a jump pad flight and a landing of a player that stands (decision 395).
 
 `BotTeam` with its four accessors, the accessors of `Bot` and `PathFollower` are new in this version.
 
