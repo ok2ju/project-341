@@ -35,8 +35,9 @@ TEST_CASE("device: with no open device the audio takes events and starts no soun
           "before init and Fail)") {
     const WorldState state = placedState();
     const std::vector<GameEvent> events = oneEventPerType();
-    // The events are not silent by themselves: every one but the Impact gives a cue.
-    REQUIRE(cueCount(events, state) == static_cast<std::int64_t>(events.size()) - 1);
+    // The events are not silent by themselves: every one but the Impact and the SkillUse
+    // gives a cue.
+    REQUIRE(cueCount(events, state) == static_cast<std::int64_t>(events.size()) - 2);
 
     struct Row {
         std::string name;
@@ -73,7 +74,7 @@ TEST_CASE("device: with the null device the audio starts one sound per cue") {
     const WorldState state = placedState();
     const std::vector<GameEvent> events = oneEventPerType();
     const std::int64_t cues = cueCount(events, state);
-    REQUIRE(cues == static_cast<std::int64_t>(events.size()) - 1);
+    REQUIRE(cues == static_cast<std::int64_t>(events.size()) - 2);
     REQUIRE(cues <= kMaxVoices); // a test stays inside the voice pool (plan.md, Interface)
 
     Audio audio;
