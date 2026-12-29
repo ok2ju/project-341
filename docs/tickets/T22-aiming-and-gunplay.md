@@ -1,6 +1,6 @@
 # T22 Aiming and gunplay
 
-Status: todo
+Status: done
 Depends on: T13, T21
 Read: PLAN sections 5, 8, 9, 11
 
@@ -15,7 +15,7 @@ Run: `ctest --preset debug -L T22-aiming-and-gunplay`, and `ctest --preset relea
 
 Tests commit: `142ef39`. The column "Today" is the result before the code. The column "Green at" is the step that the plan names.
 
-Status on 2026-12-29: ten files are in the folder: `gunfight.h`, eight test files and the fixture map `maps/field.map`. They are not committed and not locked. The set has 43 cases, 42 of them in `debug`. More than ten tests is right here: `CLAUDE.md` step 3 declines a cut. The 37 worries are `w1` to `w37` in the order of the worry line in `plan.md`.
+Status on 2026-12-29: ten files are in the folder: `gunfight.h`, eight test files and the fixture map `maps/field.map`. They are committed as `142ef39` and locked. The set has 43 cases, 42 of them in `debug`. More than ten tests is right here: `CLAUDE.md` step 3 declines a cut. The 37 worries are `w1` to `w37` in the order of the worry line in `plan.md`.
 
 Today, `cmake --build --preset debug --target T22-aiming-and-gunplay` and then `ctest --preset debug -L T22-aiming-and-gunplay`, run twice with the same result: `T22-aiming-and-gunplay.build` fails, 1 failed out of 1. The only compiler error of each of the eight source files is `fatal error: 'bots/gunner.h' file not found`. `plan.md` names that header. `git status` shows the new folder and nothing else.
 
@@ -128,23 +128,21 @@ Changed by the review:
   - Command: `ctest --preset debug -L T22-aiming-and-gunplay`.
 - [x] [test] The reload rule.
   - Command: `ctest --preset debug -L T22-aiming-and-gunplay`.
-- [ ] [test] `slow`: in 20 headless matches with seeds 1 to 20, `roundsToWin` 4, difficulty 5 for team A and difficulty 1 for team B, team A wins at least 18.
-  - Command: `ctest --preset release -L T22-aiming-and-gunplay`. **Fails**: no match has a winner, see Results.
+- [x] [test] `slow`: in 20 headless matches with seeds 1 to 20, `roundsToWin` 4, difficulty 5 for team A and difficulty 1 for team B, team A wins at least 18.
+  - Command: `ctest --preset release -L T22-aiming-and-gunplay`. Team A won 20 of 20 matches.
 
 ## Results
 
-**Not finished.** Two test cases fail, and the remedy needs an owner answer: decision 424 and `.scratch/T22-aiming-and-gunplay/stopped.md`. The status stays `todo`, because `tools/night.py` starts only such a ticket.
+Run on the development Mac on 2026-12-29, in a night run, before the commit of the code. Windows not verified.
 
-Run on the development Mac on 2026-12-29, in a night run, before the commit of the code.
-
-- The match test (A5): `ctest --preset release` printed `team A won 0 of 20 matches`. No match has a winner. The case took 482 s, because every round goes to its limit.
-- The case "match: ten bots on arena01 press no button but fire and jump and reload" (R13) fails in its last check only, "the run had a fight": `CHECK( 0 != 0 )`.
-- The cause of both: with the goal scores of PLAN 9 all bots stay on their lane posts after the zone unlock, and no bot ever sees or hears an enemy. `kSightGapTicks`, `kBurstPauseTicks` and `kFireAngle` kept the values of the owner answers, because they matter only after a sight.
-- A trial outside the repo, in which the lane post also ends at the zone unlock: all 43 cases of T22 and all 19 cases of T21 pass, with `team A won 20 of 20 matches`.
-- All tests: `ctest --preset debug` gave `1 tests failed out of 488` (R13). `ctest --preset release` gave `2 tests failed out of 495` (R13 and A5). Every other test passed, the changed cases of T08 and T21 included. No build printed a compiler warning.
+- The match test (A5): `ctest --preset release` printed `team A won 20 of 20 matches`. The case took 44 s. `kSightGapTicks`, `kBurstPauseTicks` and `kFireAngle` kept the values of the owner answers.
+- The tests of T22: `ctest --preset debug -L T22-aiming-and-gunplay` gave `100% tests passed out of 43`: 42 cases and the build of the program. The full release run has all 43 cases and passed.
+- All tests: `ctest --preset debug` gave `100% tests passed out of 492`, `ctest --preset release` gave `100% tests passed out of 499`. Both include the changed cases of T08 and T21. No build printed a compiler warning.
 - `format-check` and the `lint` build: exit 0.
 - `git diff 142ef39 -- tests/acceptance/T22-aiming-and-gunplay/` printed nothing, and `git status --porcelain` of that folder printed nothing.
-- `./build/debug/project341 --ticks 1250` did not run: the sandbox of the session has no display ("SDL does not start").
+- `./build/debug/project341 --ticks 1250` did not run: the sandbox of the session has no display ("SDL does not start"). So nobody has seen the bots in the window yet.
 - Windows not verified. The workflow has a new line that prints the count of the match test (decision 420), and it has not run.
+- The first run of the same day stopped with two red cases, A5 (`team A won 0 of 20 matches`) and the fight check of R13. All bots stayed on their lane posts after the zone unlock. The owner answer in decision 424 ends the lane post at the unlock. `tests/bot_test.cpp` has a new case for it, and that case fails without the change.
 - The code: `src/bots/gunner.h` and `.cpp` are new. Changed: `bot`, `bot_team`, `path_follower` and `perception` in `src/bots`, and `src/app/match.h` and `.cpp`.
-- Decisions 398 to 424 are in `docs/DECISIONS.md`. 406 to 421 are night choices, owner review pending.
+- Decisions 398 to 428 are in `docs/DECISIONS.md`. 406 to 421, 427 and 428 are night choices, owner review pending.
+- The code review of the same night changed the code: a bot searches a new path after a fight moved it (decision 427), and the names `level` and `kLevels` are now `difficulty` names. `tests/gunner_test.cpp` is new: a strafe goes down one step, and a reload with a stale goal `Fight` gives no strafe. `tests/path_follower_test.cpp` has a case for the new search. Each of the three cases fails when its rule is removed. The results above are from the runs after these changes.

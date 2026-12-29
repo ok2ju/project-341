@@ -20,7 +20,7 @@ namespace {
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
 
 // The difficulty table of PLAN 9. Every value is [tune].
-constexpr std::array<DifficultyRow, kMaxDifficulty> kLevels{
+constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
     {
         {
             .reactionTicks = 75, // 600 ms
@@ -139,8 +139,8 @@ bool hasDrop(const World &world, const PlayerState &player, glm::vec3 direction)
 } // namespace
 
 const DifficultyRow &difficultyRow(int difficulty) {
-    return kLevels[static_cast<std::size_t>(std::clamp(difficulty, kMinDifficulty, kMaxDifficulty) -
-                                            kMinDifficulty)];
+    return kDifficultyRows[static_cast<std::size_t>(
+        std::clamp(difficulty, kMinDifficulty, kMaxDifficulty) - kMinDifficulty)];
 }
 
 // The Box-Muller transform: a random direction with a length of the right distribution.
@@ -170,14 +170,14 @@ void Gunner::reset(int newSlot) {
     slot = newSlot;
 }
 
-Footwork Gunner::plan(const World &world, const WeaponRow &row, const DifficultyRow &level,
+Footwork Gunner::plan(const World &world, const WeaponRow &row, const DifficultyRow &difficulty,
                       std::span<const Belief> beliefs, int fightSlot, Pcg32 &rng) {
     const PlayerState &player = world.state().players[static_cast<std::size_t>(slot)];
     updateSights(beliefs);
     countShots(world);
-    const Belief *target = chooseTarget(player, level, beliefs, fightSlot);
+    const Belief *target = chooseTarget(player, difficulty, beliefs, fightSlot);
     targetSlot = target == nullptr ? -1 : target->slot;
-    turnLimit = level.turnSpeed * kTickSeconds;
+    turnLimit = difficulty.turnSpeed * kTickSeconds;
 
     const int32_t shots = player.magazine[0];
     const bool isReloading = player.reloadTimer > 0;
@@ -193,19 +193,19 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
     if (!hasBurst) {
         hasBurst = true;
         shotsOfBurst = 0;
-        isHeadBurst = drawHeadAim(rng, level.headAim);
+        isHeadBurst = drawHeadAim(rng, difficulty.headAim);
     }
-    moveError(level.aimError, rng);
+    moveError(difficulty.aimError, rng);
     const ViewAngles aim = viewToPoint(player, aimPoint(*target, isHeadBurst));
     const RecoilOffset recoil = player.recoilOffset;
     wanted = {
-        .yaw = aim.yaw + error.x - (level.recoilCompensation * recoil.yaw),
-        .pitch = std::clamp(aim.pitch + error.y - (level.recoilCompensation * recoil.pitch),
+        .yaw = aim.yaw + error.x - (difficulty.recoilCompensation * recoil.yaw),
+        .pitch = std::clamp(aim.pitch + error.y - (difficulty.recoilCompensation * recoil.pitch),
                             -kMaxPitch, kMaxPitch),
     };
     const bool hasReload = isReloading || wantsReload;
-    canFire =
-        world.state().phase == MatchPhase::Playing && !hasReload && shotsOfBurst < level.burstShots;
+    canFire = world.state().phase == MatchPhase::Playing && !hasReload &&
+              shotsOfBurst < difficulty.burstShots;
 
     if (fightSlot != -1 && player.grounded && (hasReload || !mustStop)) {
         planStrafe(world, player, rng);
@@ -261,12 +261,13 @@ void Gunner::updateSights(std::span<const Belief> beliefs) {
     }
 }
 
-const Belief *Gunner::chooseTarget(const PlayerState &player, const DifficultyRow &level,
+const Belief *Gunner::chooseTarget(const PlayerState &player, const DifficultyRow &difficulty,
                                    std::span<const Belief> beliefs, int fightSlot) const {
     const Belief *nearest = nullptr;
     float smallest = std::numeric_limits<float>::infinity();
     for (const Belief &belief : beliefs) { // in slot order, so the lowest slot wins on a tie
-        if (!isVisible(belief) || sights[indexOf(belief.slot)].reactionAge < level.reactionTicks) {
+        if (!isVisible(belief) ||
+            sights[indexOf(belief.slot)].reactionAge < difficulty.reactionTicks) {
             continue;
         }
         if (int{belief.slot} == fightSlot) {

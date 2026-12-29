@@ -134,9 +134,10 @@ std::optional<ScoredGoal> helpGoal(const World &world, const NavGraph &graph, co
     };
 }
 
-std::optional<ScoredGoal> lanePostGoal(const BotTeam &team, int slot, bool hadContact) {
+std::optional<ScoredGoal> lanePostGoal(const World &world, const BotTeam &team, int slot,
+                                       bool hadContact) {
     const std::optional<glm::vec3> post = team.post(slot);
-    if (!post || hadContact) {
+    if (!post || hadContact || world.state().zoneUnlocked) {
         return std::nullopt;
     }
     return ScoredGoal{
@@ -242,7 +243,7 @@ void Bot::decide(const World &world, const NavGraph &graph, BotTeam &team) {
         fightGoal(beliefs(), player),
         zoneGoal(world, slot),
         helpGoal(world, graph, team, livingTeammates(world, slot), times),
-        lanePostGoal(team, slot, hadContact),
+        lanePostGoal(world, team, slot, hadContact),
         followGoal(world, team, slot),
         chaseGoal(beliefs()),
         ScoredGoal{.goal = holdGoal(player), .score = kHoldScore},

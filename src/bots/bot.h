@@ -38,7 +38,7 @@ enum class GoalKind : uint8_t {
     Fight,    // a visible enemy
     Zone,     // go to the zone
     Help,     // a teammate in a fight
-    LanePost, // take the post of the lane, until the first contact of the round
+    LanePost, // take the post of the lane, until the first contact or the zone unlock
     Follow,   // the human. Only the escort has it, in the place of LanePost
     Chase,    // a remembered enemy
     Hold,     // stay

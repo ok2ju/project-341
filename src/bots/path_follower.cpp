@@ -246,9 +246,10 @@ UserCmd PathFollower::stand(const World &world, const NavGraph &graph, float yaw
 
 std::span<const glm::vec3> PathFollower::path() const { return std::span(waypoints).subspan(next); }
 
-// Searches when the destination is new, when the player was moved away from its goal and when it
-// lands. Then removes the waypoints behind the player. A search that found nothing is not repeated
-// before the next landing.
+// Searches when the destination is new, when the player was moved away from its goal, when it lands
+// and when it was moved since the last call: a bot strafes and slides between two calls. Then
+// removes the waypoints behind the player. A search that found nothing is not repeated before the
+// next landing or move.
 //
 // A player can land far from its path: it slid from a ramp, dropped at full speed or touched a jump
 // pad on its way. The straight line back to the old waypoint can then end under it or cross the pad
@@ -265,7 +266,10 @@ void PathFollower::followPath(const NavGraph &graph, const PlayerState &player,
     const bool isNew = !hasSearched || destination != lastDestination;
     const bool hasLeftGoal =
         hasFoundPath && path().empty() && !hasReached(origin, waypoints.back());
-    if (isNew || hasLeftGoal || hasLanded) {
+    const bool wasMoved =
+        player.grounded && horizontalDistance(origin, lastOrigin) > kPathArriveDistance;
+    lastOrigin = origin;
+    if (isNew || hasLeftGoal || hasLanded || wasMoved) {
         if (isNew) {
             blocked.clear();
         }

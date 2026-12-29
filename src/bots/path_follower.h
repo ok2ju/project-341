@@ -45,11 +45,13 @@ class PathFollower {
     // The command of the next tick, for a player that looks along `yaw`. Call `step` or `stand`
     // once per tick, before World::tick, with the same graph until the next `reset`. The command is
     // empty when the player cannot move, flies from a jump pad, has reached its goal or has no
-    // path. Each new `destination` and each landing cost a search.
+    // path. Each new `destination`, each landing and a move of the player between two calls of
+    // `step` cost a search.
     UserCmd step(const World &world, const NavGraph &graph, glm::vec3 destination, float yaw);
 
-    // The same for a player that stays where it is: the command only yields to the human. The path
-    // stays for the next `step`, which searches a new one when the player has left the ground.
+    // The same for a player that does not travel: the command only yields to the human. The path
+    // stays for the next `step`, which searches a new one when the player has left the ground or
+    // is more than kPathArriveDistance away from its place in the last `step`.
     UserCmd stand(const World &world, const NavGraph &graph, float yaw);
 
     // The waypoints still ahead, the goal last. Valid until the next `step` or `reset`.
@@ -87,6 +89,7 @@ class PathFollower {
     bool hasSearched = false;
     bool hasFoundPath = false;
     glm::vec3 lastDestination{0.0f};
+    glm::vec3 lastOrigin{0.0f}; // of the player in the last call of `followPath`
     std::vector<int> nodes;
     std::vector<glm::vec3> waypoints;
     std::size_t next = 0;

@@ -44,7 +44,7 @@ class BotTeam {
     // slot of this team, such as -1, means no human. The bots of the team read `newDifficulty`.
     void reset(int newTeam, int newDifficulty, uint64_t seed, int newHumanSlot);
 
-    int difficulty() const { return level; } // of `reset`
+    int difficulty() const { return teamDifficulty; } // of `reset`
 
     // Reads the events of the last tick. Call it once per tick, before the bots of the team think.
     // On a round start it ends every fight and every claim and draws the round plan (PLAN 9).
@@ -93,7 +93,7 @@ class BotTeam {
     std::array<std::optional<glm::vec3>, kLaneCount> posts;
     Pcg32 rng;
     int team = -1; // -1: no `reset` yet
-    int level = 0; // the difficulty
+    int teamDifficulty = 0;
     int human = -1;
     int escort = -1;
 };

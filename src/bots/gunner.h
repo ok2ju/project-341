@@ -70,7 +70,7 @@ class Gunner {
     // The target is that enemy when the bot sees it, else the nearest visible one. An enemy is a
     // target only after its reaction: `reactionTicks` calls from its first sight, and again after
     // kSightGapTicks calls without sight.
-    Footwork plan(const World &world, const WeaponRow &row, const DifficultyRow &level,
+    Footwork plan(const World &world, const WeaponRow &row, const DifficultyRow &difficulty,
                   std::span<const Belief> beliefs, int fightSlot, Pcg32 &rng);
 
     // The command of the next tick. `movement` is the command of the PathFollower for the current
@@ -91,7 +91,7 @@ class Gunner {
     };
 
     void updateSights(std::span<const Belief> beliefs);
-    const Belief *chooseTarget(const PlayerState &player, const DifficultyRow &level,
+    const Belief *chooseTarget(const PlayerState &player, const DifficultyRow &difficulty,
                                std::span<const Belief> beliefs, int fightSlot) const;
     void moveError(float deviation, Pcg32 &rng);
     void countShots(const World &world);

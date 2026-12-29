@@ -97,7 +97,7 @@ bool isRoundStartTick(const World &world) {
 void BotTeam::reset(int newTeam, int newDifficulty, uint64_t seed, int newHumanSlot) {
     *this = BotTeam{};
     team = newTeam;
-    level = newDifficulty;
+    teamDifficulty = newDifficulty;
     human = hasSlot(newHumanSlot) ? newHumanSlot : -1;
     rng = pcg32Seed(seed, kFirstTeamStream + static_cast<uint64_t>(newTeam));
     lanes.fill(-1);
