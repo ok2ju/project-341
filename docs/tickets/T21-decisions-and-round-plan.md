@@ -79,7 +79,7 @@ What the tests fix beyond the words of the plan:
 
 ## Results
 
-Run on the development Mac on 2026-12-29, before the commit of the code.
+Run on the development Mac on 2026-12-29, before the commit of the code. Windows: CI run on pull request #41, see below.
 
 - The tests of T21: `ctest --preset debug -L T21-decisions-and-round-plan` gave `100% tests passed out of 20`: the 19 cases and the build of the program. They passed in release too, as part of the full run.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 445`, `ctest --preset release` gave `100% tests passed out of 451`. Both include `T20-perception` and `check_includes`. No build printed a compiler warning.
@@ -88,4 +88,5 @@ Run on the development Mac on 2026-12-29, before the commit of the code.
 - The code: `src/bots/bot.h` and `.cpp`, `src/bots/bot_team.h` and `.cpp`, `src/bots/path_follower.h` and `.cpp`. The new tests: `tests/bot_test.cpp` with its entry in `tests/CMakeLists.txt`, and three cases and one table row in `tests/path_follower_test.cpp`. The decisions 376 to 395 are in `docs/DECISIONS.md`.
 - Changes from the plan of T21: a round start resets the `PathFollower` of the bot (decision 392), and `zoneCentre` is a new public name (decision 390). After the review, the escort walks to the nearest node that it can reach (decision 393), a standing bot yields to the human (decision 394), and `PathFollower` has the new function `stand` (decision 395). ADR 6.8 lists `stand`.
 - No check covers these: "decisions read no enemy from `WorldState`", which the review checks, and the cost of a decision, which T23 measures.
-- Windows not verified.
+- Windows CI: the run of pull request #41 on commit c8cf34a is green, `windows-debug` and `windows-release` (https://github.com/ok2ju/project-341/actions/runs/52512110759). It builds the program and runs the tests.
+- Commit: c8cf34a on branch `T21-decisions-and-round-plan`, after the tests commit 403780e. Merged to `main` as 6c6acaa (#41).
