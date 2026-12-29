@@ -376,9 +376,10 @@ void addHitMarker(LayoutBuilder &builder, HitZone zone) {
 
 void addAmmo(LayoutBuilder &builder, const PlayerState &viewer) {
     builder.begin(HudElement::Ammo);
-    std::string text = std::to_string(viewer.magazine[0]);
-    if (viewer.reserve[0] != kInfiniteReserve) {
-        text += " / " + std::to_string(viewer.reserve[0]);
+    const auto index = static_cast<std::size_t>(viewer.weaponSlot - kBaseSlot);
+    std::string text = std::to_string(viewer.magazine[index]);
+    if (viewer.reserve[index] != kInfiniteReserve) {
+        text += " / " + std::to_string(viewer.reserve[index]);
     }
     builder.label(kAmmoPlace, std::move(text), kWhite);
 }

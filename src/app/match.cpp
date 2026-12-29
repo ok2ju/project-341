@@ -1,12 +1,15 @@
 #include "app/match.h"
 
 #include "core/log.h"
+#include "sim/character.h"
+#include "sim/draft.h"
 #include "sim/limits.h"
 
 #include <algorithm>
 #include <array>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace p341 {
 
@@ -16,6 +19,23 @@ namespace {
 int playerCount(const WorldState &state) {
     return static_cast<int>(std::ranges::count_if(
         state.players, [](const PlayerState &player) { return player.active; }));
+}
+
+// Gives each active slot its character: the list of its team in the options, or else the picks of
+// the auto-draft, which runs for both teams in every match (PLAN 15).
+void fillCharacters(const Options &options, uint64_t seed, MatchConfig &config) {
+    const DraftState draft = autoDraft(seed, config.teamSize, config.bansPerTeam, characterTable());
+    const int activeSlots = config.solo ? 1 : kMaxPlayers;
+    for (int slot = 0; slot < activeSlots; ++slot) {
+        const auto team = static_cast<std::size_t>(teamOf(slot));
+        const auto index = static_cast<std::size_t>(slot % kMaxTeamSize);
+        const std::vector<uint8_t> &list = team == 0 ? options.charactersA : options.charactersB;
+        if (list.empty()) {
+            config.characters[slot] = draft.picks[team][index];
+        } else if (index < list.size()) {
+            config.characters[slot] = list[index];
+        }
+    }
 }
 
 } // namespace
@@ -39,6 +59,7 @@ MatchStart Match::start(const Options &options, std::string_view assetDir, uint6
     config.teamSize = options.teamSize;
     config.solo = options.solo;
     config.roundsToWin = options.roundsToWin;
+    fillCharacters(options, seed, config);
     LoadResult result = matchWorld.load(map, config, seed);
     if (!result.ok) {
         return {.ok = false, .message = std::move(result.message)};

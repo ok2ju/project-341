@@ -27,8 +27,12 @@ inline constexpr glm::vec3 kHeadMins{-7.0f, -7.0f, 18.0f};
 inline constexpr glm::vec3 kHeadMaxs{7.0f, 7.0f, kPlayerMaxs.z};
 inline constexpr float kLegSplitZ = -2.0f;
 
-inline constexpr int kWeaponSlots = 2;  // PLAN 8, the weapons that every character carries
-inline constexpr int kFullHealth = 100; // PLAN 8, the health of every character
+inline constexpr int kWeaponSlots = 2; // PLAN 8, the weapons that every character carries
+// The values of `UserCmd::weapon` and `PlayerState::weaponSlot`. Slot n has the index n - 1 in
+// `magazine` and `reserve`.
+inline constexpr uint8_t kBaseSlot = 1;
+inline constexpr uint8_t kSignatureSlot = 2;
+inline constexpr int kFullHealth = 100;           // PLAN 8, the health of every character
 inline constexpr float kFootstepDistance = 96.0f; // [tune], ground travel per Footstep event
 
 enum class MatchPhase : uint8_t { Freeze, Playing, RoundEnd, MatchEnd };
@@ -61,6 +65,7 @@ struct PlayerState {
     int32_t shield = 0;                           // absorbs damage before health
     int32_t refireTimer = 0;                      // ticks until the next shot is allowed
     int32_t reloadTimer = 0;                      // ticks until the reload ends, 0 = no reload runs
+    int32_t switchTimer = 0;                      // ticks until the switch ends, 0 = no switch runs
     std::array<int32_t, kWeaponSlots> magazine{}; // shots in it. Index 0 is weapon slot 1
     std::array<int32_t, kWeaponSlots> reserve{};  // spare shots, kInfiniteReserve = infinite
     RecoilOffset recoilOffset;
@@ -72,7 +77,10 @@ struct PlayerState {
     bool crouched = false;
     bool onJumpPad = false;            // the player box overlapped a jump pad after the last tick
     bool alive = false;                // a dead player does not move and blocks nobody
-    std::array<uint8_t, 1> reserved{}; // always zero. Fills the struct up to 4-byte alignment
+    uint8_t character = kNone;         // the ID, kNone = no character
+    uint8_t weaponSlot = kBaseSlot;    // in hand. It changes when a switch ends
+    uint8_t pendingSlot = 0;           // the slot that the running switch brings, 0 = none runs
+    std::array<uint8_t, 2> reserved{}; // always zero. Fills the struct up to 4-byte alignment
 };
 
 struct WorldState {

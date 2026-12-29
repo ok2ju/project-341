@@ -97,6 +97,13 @@ def rise(start, end, seconds):
     return mix((0.0, body), (0.0, air))
 
 
+def click(cutoff, pitch):
+    """A metal part that snaps in place: a short crack and a high tone."""
+    crack = scaled(decay(noise(0.06, cutoff, cutoff / 4.0), 0.01), 0.7)
+    ring = scaled(decay(tone(0.06, pitch, pitch * 0.9, 0.5), 0.012), 0.3)
+    return mix((0.0, crack), (0.0, ring))
+
+
 def chime(notes, step, ring):
     """A signal: `notes` one after the other, `step` seconds apart. Each rings for `ring` seconds."""
     return mix(*((index * step, decay(tone(ring, note, note, 0.25), ring / 4.0))
@@ -109,6 +116,9 @@ SOUNDS = [
     ("land", 0.40, thud(130.0, 55.0, 900.0, 0.18)),
     ("footstep", 0.25, thud(120.0, 70.0, 1400.0, 0.09)),
     ("jump_pad", 0.45, rise(180.0, 760.0, 0.45)),
+    # The old weapon goes away and the new one snaps in.
+    ("weapon_switch", 0.30, mix((0.0, scaled(click(3500.0, 900.0), 0.6)),
+                                (0.12, click(5500.0, 1300.0)))),
     # One fire sound per weapon kind, varied by pitch, filter and length.
     ("fire_hitscan", 0.60, fire(130.0, 7000.0, 0.22)),
     ("fire_penetrating", 0.65, fire(80.0, 9000.0, 0.45)),

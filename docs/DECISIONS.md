@@ -777,3 +777,31 @@ Proposed text for PLAN and the ADR, for the owner:
 
 460. **Gates in the mode "no stops"** (owner answer; T25, T31, T33, T35 and every ticket after them). An open OWNER CHECK does not hold up later tickets. The gate keeps the status `needs-owner-check` until the owner plays.
 461. **Blocked tickets in the mode "no stops"** (owner answer to "run all the rest, do not stop"; T32, T34). Claude drafts the missing rows and rules in the ticket, another session reviews them, and the ticket is built. PLAN 8 and 14 stay unchanged until the owner has reviewed the draft.
+
+## 2026-12-29: T26 characters and loadout
+
+Decisions 462 to 475 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+462. **A request for the old weapon during a switch** (night choice, owner review pending; T26; PLAN 8). It starts a new switch of the full 50 ticks back to the old weapon. A press of a key gives a request for one tick, so a press that the switch ignores would be lost.
+463. **Columns of the tables** (night choice, owner review pending; T26; T27, T28, T29, T30; as 254). `WeaponRow` gets no new column, and `CharacterRow` has only the columns that T26 reads. `pelletCount`, `zoomFov` and `spreadZoomed` come with T27, the skills with T28, the box table with T29 and the bot ranges with T30. Until T27 the scatter gun fires one trace, and the long rifle has no zoom.
+464. **No reload starts during a switch** (night choice, owner review pending; T26; PLAN 8). A reload key that is still held starts the reload of the new weapon when the switch ends.
+465. **When the weapon in hand changes** (night choice, owner review pending; T26; PLAN 8). The new weapon is in hand from the end of the switch. The recoil and the reload of the old weapon end at its start.
+466. **A switch outside `Playing`** (night choice, owner review pending; T26; ADR 8; as 275). A switch works in `RoundEnd`, like a reload. In `Freeze` a request does nothing.
+467. **An unknown character ID** (night choice, owner review pending; T26; PLAN 15; ADR 6.4). `World::load` returns an error when an active slot has an ID with no row. "Any character IDs" means any row, and a wrong ID would read past the table. The ID of an inactive slot is ignored.
+468. **The lists of the command line** (night choice, owner review pending; T26; PLAN 11). A code name must match exactly, also in the case of its letters: `bolt` is an error. With `--bots 0` one player is active, so `--chars-a` takes one name and `--chars-b` is an error.
+469. **The generator of the auto-draft** (night choice, owner review pending; T26; ADR 6.10). It is stream 13 of the match seed. The world has stream 0, the bots have 1 to 10 and the teams have 11 and 12. So the draft does not change the numbers of the world.
+470. **`DraftState` in T26** (night choice, owner review pending; T26; T36; ADR 6.10). It has the picks only. T36 adds the seed, the turns and the bans.
+471. **The event `WeaponSwitch` and its sound** (night choice, owner review pending; T26; T16; ADR 6.7). T26 adds both, because the ADR names the event and T16 leaves its sound to the ticket that adds it. The event also has `pos`, the origin of the player, because the sound needs a place.
+472. **Names on the HUD** (night choice, owner review pending; T26; T29; PLAN 10). They stay `Player 1` to `Player 10` until T29 builds the name tags.
+473. **Unlock of the tests of T08, T12 and T16** (night choice under the mode "no stops", owner review pending; T26; T08, T12 and T16, unlocked by T26). The reference world of `tests/acceptance/T08-world-rendering-and-camera/match_test.cpp` gets the characters of the match, because `Match::start` now draws them: commit 1057313. The new event type and its sound go into `tests/acceptance/T12-base-weapon-and-damage/shots.h`, commit 09f5a82, and into `tests/acceptance/T16-sound/cues.h` and `table_test.cpp`, commit 4b950c8. No assertion became weaker.
+474. **Names of T26** (night choice, owner review pending; T26; ADR 6). `kBaseSlot`, `kSignatureSlot`, `PlayerState::character`, `weaponSlot`, `pendingSlot` and `switchTimer` in `sim/world_state.h`, `kSwitchTicks` and `weaponInSlot` in `sim/weapon.h`, `CharacterRow` and `characterTable` in `sim/character.h`, `DraftState` and `autoDraft` in `sim/draft.h`, and `Options::charactersA` and `charactersB` in `app/options.h`.
+475. **The neutral value of `characters`** (night choice, owner review pending; T26; PLAN 11). `neutralMatchConfig()` has no line for it, because the default is already `kNone` in each slot. A test of T26 checks it.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 8, "Loadout": "The new weapon is in hand when the switch ends. The reload and the recoil of the old weapon end when it starts. A request for the old weapon during a switch starts a new switch. No reload starts during a switch."
+- PLAN 11, `--chars-a`: "The case of the letters must match. With `--bots 0`, `--chars-a` takes one name and `--chars-b` is an error."
+- PLAN 15 and ADR 6.4: "any character IDs that have a row" instead of "any character IDs".
+- ADR 6.5, `load`: "It also returns an error when an active slot has a character ID with no row."
+- ADR 6.7, row `WeaponSwitch`, "Fields": "`player`, `param` = new weapon, `pos`".
+- ADR 8, row `RoundEnd`: "Players can switch and reload."

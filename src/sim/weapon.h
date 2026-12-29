@@ -36,6 +36,7 @@ struct WeaponRow {
 inline constexpr uint8_t kBaseWeapon = 0;    // the ID of row 0
 inline constexpr float kShotRange = 8192.0f; // of every trace
 inline constexpr int32_t kInfiniteReserve = -1;
+inline constexpr int32_t kSwitchTicks = 50;        // [tune], for every weapon
 inline constexpr float kSpreadSpeedMin = 80.0f;    // no penalty for movement up to this speed
 inline constexpr float kSpreadSpeedMax = 320.0f;   // the full penalty from this speed on
 inline constexpr float kCrouchSpreadFactor = 0.8f; // [tune], crouched and on the ground
@@ -43,12 +44,17 @@ inline constexpr float kCrouchSpreadFactor = 0.8f; // [tune], crouched and on th
 // The weapons. The ID of a weapon is its index here.
 std::span<const WeaponRow> weaponTable();
 
+// The ID of the weapon that `player` carries in `weaponSlot` (1 or 2). kNone: it carries none
+// there.
+uint8_t weaponInSlot(const PlayerState &player, int weaponSlot);
+
 // Damage step 1 of PLAN 8 for a trace: the damage of a hit in `zone` at `distance` from the eye,
 // with falloff and the zone multiplier, rounded down.
 int32_t traceDamage(const WeaponRow &row, float distance, HitZone zone);
 
-// The spread of the next shot of the player of `slot` (PLAN 8), for its horizontal speed and its
-// stance. Times the distance, it is the radius of the disc that the shot can hit.
+// The spread of the next shot of the player of `slot` (PLAN 8) with the weapon in hand, for its
+// horizontal speed and its stance. Times the distance, it is the radius of the disc that the shot
+// can hit.
 float currentSpread(const WorldState &state, int slot);
 
 // A random point of a disc of `radius` around (0, 0), uniform over the area. Draws two numbers.
@@ -57,17 +63,20 @@ glm::vec2 spreadOffset(Pcg32 &rng, float radius);
 // The four functions below are internal to `sim`: tests and other modules go through World. The
 // caller makes sure that the player is active and alive.
 
-// The round start: a full magazine and the reserve of the row.
+// The round start: a full magazine and the reserve of the row for each weapon that the player
+// carries.
 void refillWeapons(PlayerState &player);
 
-// Counts the refire timer and the reload timer down by one tick. A reload whose timer gets to 0
-// ends here, so the player can shoot on the same tick.
+// Counts the refire, the switch and the reload timer down by one tick. A switch or a reload whose
+// timer gets to 0 ends here, so the player can shoot on the same tick.
 void advanceWeaponTimers(PlayerState &player);
 
 // The weapon step of the player of `slot` (PLAN 8), after its move, because a shot starts at the
-// eye. It starts a reload when the command holds the key, or fire with an empty magazine. If no
-// reload runs, it fires when the command holds fire, the refire timer is 0 and the magazine has a
-// shot. It fires, and starts a reload by itself, in `Playing` only. Returns true when it fired.
+// eye. A request for the other weapon starts a switch, and nothing else happens until it ends. With
+// no switch, a reload starts when the command holds the key, or fire with an empty magazine. If no
+// reload runs, the player fires when the command holds fire, the refire timer is 0 and the magazine
+// has a shot. Shots, and reloads without the key, come in `Playing` only. Returns true when it
+// fired.
 bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
                   EventList &events);
 

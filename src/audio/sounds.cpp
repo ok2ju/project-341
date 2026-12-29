@@ -16,6 +16,7 @@ constexpr std::array<SoundRow, kSoundCount> kSoundTable{
         {.id = SoundId::Land, .file = "sounds/land.wav"},
         {.id = SoundId::Footstep, .file = "sounds/footstep.wav"},
         {.id = SoundId::JumpPad, .file = "sounds/jump_pad.wav"},
+        {.id = SoundId::WeaponSwitch, .file = "sounds/weapon_switch.wav"},
         {.id = SoundId::FireHitscan, .file = "sounds/fire_hitscan.wav"},
         {.id = SoundId::FirePenetrating, .file = "sounds/fire_penetrating.wav"},
         {.id = SoundId::FireProjectile, .file = "sounds/fire_projectile.wav"},
@@ -29,12 +30,13 @@ constexpr std::array<SoundRow, kSoundCount> kSoundTable{
     },
 };
 
-constexpr std::array<EventSoundRow, 10> kEventSoundTable{
+constexpr std::array<EventSoundRow, 11> kEventSoundTable{
     {
         {.type = EventType::Jump, .reason = ""},
         {.type = EventType::Land, .reason = ""},
         {.type = EventType::Footstep, .reason = ""},
         {.type = EventType::JumpPad, .reason = ""},
+        {.type = EventType::WeaponSwitch, .reason = ""},
         {.type = EventType::WeaponFire, .reason = ""},
         {.type = EventType::Impact, .reason = "no weapon has splash yet"},
         {.type = EventType::Damage, .reason = ""},
@@ -124,6 +126,8 @@ std::optional<SoundCue> soundCue(const GameEvent &event, const WorldState &state
         return playerCue(SoundId::Footstep, event.player, event.pos, viewSlot);
     case EventType::JumpPad:
         return playerCue(SoundId::JumpPad, event.player, event.pos, viewSlot);
+    case EventType::WeaponSwitch:
+        return playerCue(SoundId::WeaponSwitch, event.player, event.pos, viewSlot);
     case EventType::WeaponFire:
         return fireCue(event, viewSlot);
     case EventType::Impact:

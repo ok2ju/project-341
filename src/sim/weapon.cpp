@@ -1,5 +1,6 @@
 #include "sim/weapon.h"
 
+#include "sim/character.h"
 #include "sim/limits.h"
 #include "sim/trace.h"
 #include "sim/view.h"
@@ -16,12 +17,9 @@ namespace p341 {
 
 namespace {
 
-// The index of the base weapon in `magazine` and `reserve`: weapon slot 1 of PLAN 8.
-constexpr std::size_t kBaseSlot = 0;
-
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
 
-// The weapon table of PLAN 8. Every value is [tune].
+// The weapon table of PLAN 8 and PLAN 14. Every value is [tune].
 constexpr std::array kWeapons{
     WeaponRow{
         .kind = WeaponKind::Hitscan,
@@ -43,9 +41,62 @@ constexpr std::array kWeapons{
         .recoilMax = 5.0f,
         .recoilRecover = 5.0f,
     },
+    WeaponRow{
+        // The scatter gun of Bolt.
+        .kind = WeaponKind::Hitscan,
+        .damage = 13,
+        .fireInterval = 100,
+        .falloffStart = 256.0f,
+        .falloffEnd = 768.0f,
+        .falloffMin = 0.25f,
+        .headMultiplier = 1.5f,
+        .legMultiplier = 0.85f,
+        .magazine = 5,
+        .reloadTicks = 300,
+        .reserve = 10,
+        .spreadStill = 0.05f,
+        .spreadMove = 0.01f,
+        .spreadAir = 0.02f,
+        .recoilPitch = 3.0f,
+        .recoilYaw = 0.5f,
+        .recoilMax = 6.0f,
+        .recoilRecover = 8.0f,
+    },
+    WeaponRow{
+        // The long rifle of Mast.
+        .kind = WeaponKind::Hitscan,
+        .damage = 80,
+        .fireInterval = 150,
+        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,
+        .falloffMin = 1.0f,
+        .headMultiplier = 2.0f,
+        .legMultiplier = 0.85f,
+        .magazine = 5,
+        .reloadTicks = 375,
+        .reserve = 10,
+        .spreadStill = 0.02f,
+        .spreadMove = 0.08f,
+        .spreadAir = 0.12f,
+        .recoilPitch = 4.0f,
+        .recoilYaw = 1.0f,
+        .recoilMax = 8.0f,
+        .recoilRecover = 10.0f,
+    },
 };
 
 // NOLINTEND(readability-magic-numbers): the end of the table
+
+// The ID of the weapon in hand. Never kNone: only a switch changes `weaponSlot`, and it brings only
+// a weapon that the player carries.
+uint8_t weaponInHand(const PlayerState &player) { return weaponInSlot(player, player.weaponSlot); }
+
+const WeaponRow &rowInHand(const PlayerState &player) { return kWeapons[weaponInHand(player)]; }
+
+// The index of the weapon in hand in `magazine` and `reserve`.
+std::size_t indexInHand(const PlayerState &player) {
+    return static_cast<std::size_t>(player.weaponSlot - kBaseSlot);
+}
 
 // 1 up to `falloffStart`, then a straight line down to `falloffMin` at `falloffEnd`. A row whose
 // end is not greater than its start has no falloff.
@@ -76,8 +127,8 @@ float zoneMultiplier(const WeaponRow &row, HitZone zone) {
 // Damage steps 5 and 6 of PLAN 8: the shield absorbs first and health takes the rest. At health 0
 // the victim dies and both counts gain 1. Damage steps 2 to 4 come with the first weapon or effect
 // that uses them.
-void damagePlayer(int attacker, const ShotTrace &shot, int32_t damage, WorldState &state,
-                  EventList &events) {
+void damagePlayer(int attacker, uint8_t weapon, const ShotTrace &shot, int32_t damage,
+                  WorldState &state, EventList &events) {
     PlayerState &victim = state.players[shot.player];
     const int32_t absorbed = std::min(victim.shield, damage);
     victim.shield -= absorbed;
@@ -101,7 +152,7 @@ void damagePlayer(int attacker, const ShotTrace &shot, int32_t damage, WorldStat
         .type = EventType::Death,
         .player = shot.player,
         .other = other,
-        .param = kBaseWeapon,
+        .param = weapon,
         .zone = shot.zone,
     });
 }
@@ -109,9 +160,9 @@ void damagePlayer(int attacker, const ShotTrace &shot, int32_t damage, WorldStat
 // The end of a reload: the shots left in the magazine return to the reserve, and the magazine fills
 // from the reserve as far as it can.
 void finishReload(PlayerState &player) {
-    int32_t &magazine = player.magazine[kBaseSlot];
-    int32_t &reserve = player.reserve[kBaseSlot];
-    const int32_t full = kWeapons[kBaseWeapon].magazine;
+    int32_t &magazine = player.magazine[indexInHand(player)];
+    int32_t &reserve = player.reserve[indexInHand(player)];
+    const int32_t full = rowInHand(player).magazine;
     if (reserve == kInfiniteReserve) {
         magazine = full;
         return;
@@ -132,13 +183,35 @@ float towardZero(float value, float step) {
     return value > 0.0f ? std::max(value - step, 0.0f) : std::min(value + step, 0.0f);
 }
 
+// A request for `wanted`, the slot of `UserCmd::weapon`. It starts a switch when the player carries
+// a weapon there that is not in hand and not on its way. A request for the slot in hand during a
+// switch is the way back, and it takes the full time too. A reload loses its progress.
+void requestSwitch(int slot, uint8_t wanted, PlayerState &player, EventList &events) {
+    const uint8_t current = player.switchTimer > 0 ? player.pendingSlot : player.weaponSlot;
+    const uint8_t weapon = weaponInSlot(player, wanted);
+    if (wanted == current || weapon == kNone) {
+        return;
+    }
+    player.pendingSlot = wanted;
+    player.switchTimer = kSwitchTicks;
+    player.reloadTimer = 0;
+    player.recoilOffset = {};
+    events.push({
+        .type = EventType::WeaponSwitch,
+        .player = static_cast<uint8_t>(slot),
+        .param = weapon,
+        .pos = player.origin,
+    });
+}
+
 // One shot of the kind `Hitscan`, the only kind in the table: one trace that hits the first enemy
 // or the map. Draws three numbers: two for the spread, then one for the recoil.
 void fireShot(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
               EventList &events) {
     PlayerState &shooter = state.players[static_cast<std::size_t>(slot)];
-    const WeaponRow &row = kWeapons[kBaseWeapon];
-    --shooter.magazine[kBaseSlot];
+    const uint8_t weapon = weaponInHand(shooter);
+    const WeaponRow &row = kWeapons[weapon];
+    --shooter.magazine[indexInHand(shooter)];
     shooter.refireTimer = row.fireInterval;
 
     const auto player = static_cast<uint8_t>(slot);
@@ -152,25 +225,37 @@ void fireShot(const MapData &map, const UserCmd &cmd, int slot, WorldState &stat
     addRecoil(row, state.rng, shooter.recoilOffset);
 
     const ShotTrace shot = traceShot(map, state, slot, eye, end);
-    events.push(
-        {.type = EventType::WeaponFire, .player = player, .param = kBaseWeapon, .pos = eye});
+    events.push({.type = EventType::WeaponFire, .player = player, .param = weapon, .pos = eye});
     events.push({
         .type = EventType::Impact,
         .player = player,
         .other = shot.player,
-        .param = kBaseWeapon,
+        .param = weapon,
         .pos = eye,
         .pos2 = shot.trace.end,
     });
     if (shot.player != kNone) {
         const float distance = glm::distance(eye, shot.trace.end);
-        damagePlayer(slot, shot, traceDamage(row, distance, shot.zone), state, events);
+        damagePlayer(slot, weapon, shot, traceDamage(row, distance, shot.zone), state, events);
     }
 }
 
 } // namespace
 
 std::span<const WeaponRow> weaponTable() { return kWeapons; }
+
+uint8_t weaponInSlot(const PlayerState &player, int weaponSlot) {
+    const std::span<const CharacterRow> characters = characterTable();
+    switch (weaponSlot) {
+    case kBaseSlot:
+        return kBaseWeapon;
+    case kSignatureSlot:
+        return player.character < characters.size() ? characters[player.character].signatureWeapon
+                                                    : kNone;
+    default:
+        return kNone;
+    }
+}
 
 int32_t traceDamage(const WeaponRow &row, float distance, HitZone zone) {
     return static_cast<int32_t>(std::floor(
@@ -179,7 +264,7 @@ int32_t traceDamage(const WeaponRow &row, float distance, HitZone zone) {
 
 float currentSpread(const WorldState &state, int slot) {
     const PlayerState &player = state.players[static_cast<std::size_t>(slot)];
-    const WeaponRow &row = kWeapons[kBaseWeapon];
+    const WeaponRow &row = rowInHand(player);
     const float speed = glm::length(glm::vec2(player.velocity));
     const float penalty =
         std::clamp((speed - kSpreadSpeedMin) / (kSpreadSpeedMax - kSpreadSpeedMin), 0.0f, 1.0f);
@@ -198,30 +283,47 @@ glm::vec2 spreadOffset(Pcg32 &rng, float radius) {
 }
 
 void refillWeapons(PlayerState &player) {
-    player.magazine[kBaseSlot] = kWeapons[kBaseWeapon].magazine;
-    player.reserve[kBaseSlot] = kWeapons[kBaseWeapon].reserve;
+    for (int weaponSlot = kBaseSlot; weaponSlot <= kWeaponSlots; ++weaponSlot) {
+        const uint8_t weapon = weaponInSlot(player, weaponSlot);
+        const bool hasWeapon = weapon != kNone;
+        const auto index = static_cast<std::size_t>(weaponSlot - 1);
+        player.magazine[index] = hasWeapon ? kWeapons[weapon].magazine : 0;
+        player.reserve[index] = hasWeapon ? kWeapons[weapon].reserve : 0;
+    }
 }
 
 void advanceWeaponTimers(PlayerState &player) {
     player.refireTimer = std::max(player.refireTimer - 1, 0);
-    if (player.reloadTimer == 0) {
-        return;
+    // A switch and a reload never run together.
+    if (player.switchTimer > 0) {
+        --player.switchTimer;
+        if (player.switchTimer == 0) {
+            player.weaponSlot = player.pendingSlot;
+            player.pendingSlot = 0;
+        }
     }
-    --player.reloadTimer;
-    if (player.reloadTimer == 0) {
-        finishReload(player);
+    if (player.reloadTimer > 0) {
+        --player.reloadTimer;
+        if (player.reloadTimer == 0) {
+            finishReload(player);
+        }
     }
 }
 
 bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
                   EventList &events) {
     PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+    requestSwitch(slot, cmd.weapon, player, events);
+    if (player.switchTimer > 0) {
+        return false;
+    }
+    const WeaponRow &row = rowInHand(player);
     const bool isFiring = state.phase == MatchPhase::Playing && (cmd.buttons & kButtonFire) != 0;
-    const int32_t shots = player.magazine[kBaseSlot];
+    const int32_t shots = player.magazine[indexInHand(player)];
     const bool wantsReload = (cmd.buttons & kButtonReload) != 0 || (isFiring && shots == 0);
-    if (wantsReload && player.reloadTimer == 0 && shots < kWeapons[kBaseWeapon].magazine &&
-        player.reserve[kBaseSlot] != 0) {
-        player.reloadTimer = kWeapons[kBaseWeapon].reloadTicks;
+    if (wantsReload && player.reloadTimer == 0 && shots < row.magazine &&
+        player.reserve[indexInHand(player)] != 0) {
+        player.reloadTimer = row.reloadTicks;
     }
     if (!isFiring || player.reloadTimer > 0 || player.refireTimer > 0 || shots == 0) {
         return false;
@@ -231,7 +333,7 @@ bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &
 }
 
 void recoverRecoil(PlayerState &player) {
-    const float step = kWeapons[kBaseWeapon].recoilRecover * kTickSeconds;
+    const float step = rowInHand(player).recoilRecover * kTickSeconds;
     player.recoilOffset.pitch = towardZero(player.recoilOffset.pitch, step);
     player.recoilOffset.yaw = towardZero(player.recoilOffset.yaw, step);
 }

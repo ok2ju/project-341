@@ -100,8 +100,8 @@ struct HudLayout {
     std::array<HudItems, kHudElementCount> elements{}; // the index is the value of HudElement
 };
 
-// Everything that the HUD shows of `view`. The weapon values are those of the base weapon until T26
-// adds the weapon in hand.
+// Everything that the HUD shows of `view`. The weapon values are those of the weapon in hand, which
+// during a switch is still the old one.
 HudLayout hudLayout(const HudView &view, const HudState &hud, const Font &font);
 
 // The radius in pixels of the disc that a shot with `spread` can hit (PLAN 8), for the horizontal

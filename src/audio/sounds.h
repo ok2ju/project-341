@@ -21,6 +21,7 @@ enum class SoundId : uint8_t {
     Land,
     Footstep,
     JumpPad,
+    WeaponSwitch,
     FireHitscan,
     FirePenetrating,
     FireProjectile,
@@ -32,7 +33,7 @@ enum class SoundId : uint8_t {
     RoundStart,
     RoundEnd,
 };
-inline constexpr int kSoundCount = 14;
+inline constexpr int kSoundCount = 15;
 
 struct SoundRow {
     SoundId id;

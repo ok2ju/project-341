@@ -1,5 +1,6 @@
 #include "app/options.h"
 
+#include "sim/character.h"
 #include "sim/limits.h"
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace p341 {
 
@@ -68,6 +70,43 @@ std::optional<ScreenSize> parseSize(std::string_view text) {
     return ScreenSize{.width = *width, .height = *height};
 }
 
+// Reads code names separated by commas into their character IDs. Returns false on a name that is
+// not in the roster, and an empty name never is.
+bool readCharacters(std::string_view text, std::vector<uint8_t> &target) {
+    const std::span<const CharacterRow> roster = characterTable();
+    target.clear();
+    while (true) {
+        const std::size_t comma = text.find(',');
+        const auto row = std::ranges::find(roster, text.substr(0, comma), &CharacterRow::codeName);
+        if (row == roster.end()) {
+            return false;
+        }
+        target.push_back(static_cast<uint8_t>(row - roster.begin()));
+        if (comma == std::string_view::npos) {
+            return true;
+        }
+        text.remove_prefix(comma + 1);
+    }
+}
+
+// Returns why the lists of characters do not fit the teams, or an empty text.
+std::string charactersError(const Options &options) {
+    if (options.solo && !options.charactersB.empty()) {
+        return "--chars-b does not go with --bots 0, which has no team B";
+    }
+    const std::size_t teamSize = options.solo ? 1 : static_cast<std::size_t>(options.teamSize);
+    for (const auto &[flag, characters] : {
+             std::pair("--chars-a", &options.charactersA),
+             std::pair("--chars-b", &options.charactersB),
+         }) {
+        if (!characters->empty() && characters->size() != teamSize) {
+            return std::string(flag) + " needs one name for each player of the team, " +
+                   std::to_string(teamSize) + ", not " + std::to_string(characters->size());
+        }
+    }
+    return {};
+}
+
 struct Flag {
     std::string_view name;
     std::string_view expected; // completes the error message "<name> needs ..."
@@ -124,6 +163,18 @@ constexpr Flag kFlags[] = {
             [](std::string_view value, Parsed &parsed) {
                 return readNumber(value, kMinDifficulty, kMaxDifficulty, parsed.difficultyB);
             },
+    },
+    {
+        .name = "--chars-a",
+        .expected = "code names of characters separated by commas",
+        .read = [](std::string_view value,
+                   Parsed &parsed) { return readCharacters(value, parsed.options.charactersA); },
+    },
+    {
+        .name = "--chars-b",
+        .expected = "code names of characters separated by commas",
+        .read = [](std::string_view value,
+                   Parsed &parsed) { return readCharacters(value, parsed.options.charactersB); },
     },
     {
         .name = "--rounds",
@@ -227,6 +278,10 @@ ParseResult parseArgs(std::span<const std::string_view> args) {
     if (parsed.options.screenshot.has_value() != parsed.options.size.has_value()) {
         return parseError(parsed.options.size ? "--size needs the flag --screenshot"
                                               : "--screenshot needs the flag --size");
+    }
+
+    if (std::string error = charactersError(parsed.options); !error.empty()) {
+        return parseError(std::move(error));
     }
 
     Options options = std::move(parsed.options);

@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace p341 {
 
@@ -29,6 +30,8 @@ struct Options {
     int difficultyA = kDefaultDifficulty;
     int difficultyB = kDefaultDifficulty;
     int roundsToWin = kDefaultRoundsToWin;
+    // The character IDs of a team in slot order. Empty: the auto-draft gives them.
+    std::vector<uint8_t> charactersA, charactersB;
     std::optional<uint64_t> seed;   // empty: from the clock when the match starts
     std::optional<int64_t> ticks;   // empty: no limit
     std::optional<Quality> quality; // empty: the setting decides
