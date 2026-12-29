@@ -2,6 +2,7 @@
 
 #include "sim/character.h"
 #include "sim/limits.h"
+#include "sim/skill.h"
 #include "sim/trace.h"
 #include "sim/view.h"
 
@@ -140,8 +141,8 @@ void stopZoom(PlayerState &player) {
 }
 
 // Damage steps 5 and 6 of PLAN 8: the shield absorbs first and health takes the rest. At health 0
-// the victim dies and both counts gain 1. Damage steps 2 to 4 come with the first weapon or effect
-// that uses them.
+// the victim dies, its timed effects end and both counts gain 1. Damage steps 2 to 4 come with the
+// first weapon or effect that uses them.
 void damagePlayer(int attacker, uint8_t weapon, const ShotTrace &shot, int32_t damage,
                   WorldState &state, EventList &events) {
     PlayerState &victim = state.players[shot.player];
@@ -162,6 +163,7 @@ void damagePlayer(int attacker, uint8_t weapon, const ShotTrace &shot, int32_t d
     }
     victim.alive = false;
     stopZoom(victim); // the camera can stay on a dead player
+    endEffects(victim);
     ++victim.deaths;
     ++state.players[other].kills;
     events.push({

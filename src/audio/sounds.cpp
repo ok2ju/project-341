@@ -30,7 +30,7 @@ constexpr std::array<SoundRow, kSoundCount> kSoundTable{
     },
 };
 
-constexpr std::array<EventSoundRow, 11> kEventSoundTable{
+constexpr std::array<EventSoundRow, 12> kEventSoundTable{
     {
         {.type = EventType::Jump, .reason = ""},
         {.type = EventType::Land, .reason = ""},
@@ -41,6 +41,7 @@ constexpr std::array<EventSoundRow, 11> kEventSoundTable{
         {.type = EventType::Impact, .reason = "no weapon has splash yet"},
         {.type = EventType::Damage, .reason = ""},
         {.type = EventType::Death, .reason = ""},
+        {.type = EventType::SkillUse, .reason = "T29 adds the sounds of the skills"},
         {.type = EventType::ZoneUnlock, .reason = ""},
         {.type = EventType::MatchPhase, .reason = ""},
     },
@@ -131,6 +132,7 @@ std::optional<SoundCue> soundCue(const GameEvent &event, const WorldState &state
     case EventType::WeaponFire:
         return fireCue(event, viewSlot);
     case EventType::Impact:
+    case EventType::SkillUse:
         return std::nullopt; // `kEventSoundTable` gives the reason
     case EventType::Damage:
         return hitCue(event, viewSlot);

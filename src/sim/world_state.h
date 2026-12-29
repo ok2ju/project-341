@@ -32,6 +32,7 @@ inline constexpr int kWeaponSlots = 2; // PLAN 8, the weapons that every charact
 // `magazine` and `reserve`.
 inline constexpr uint8_t kBaseSlot = 1;
 inline constexpr uint8_t kSignatureSlot = 2;
+inline constexpr int kSkillsPerCharacter = 3;     // PLAN 14, one per `SkillCategory`
 inline constexpr int kFullHealth = 100;           // PLAN 8, the health of every character
 inline constexpr float kFootstepDistance = 96.0f; // [tune], ground travel per Footstep event
 
@@ -55,6 +56,22 @@ struct RecoilOffset {
     float yaw = 0.0f;
 };
 
+// A timed effect of a skill on one player (PLAN 14). {} = none runs.
+struct TimedEffect {
+    int32_t ticksLeft = 0;
+    uint8_t skill = kNone;             // the skill ID
+    std::array<uint8_t, 3> reserved{}; // always zero
+};
+
+// An area of a skill (PLAN 14), a sphere with the radius of the row. {} = a free place.
+struct Area {
+    glm::vec3 origin{0.0f};            // the centre
+    int32_t ticksLeft = 0;             // above 0 = active
+    uint8_t owner = kNone;             // the slot of the user
+    uint8_t skill = kNone;             // the skill ID
+    std::array<uint8_t, 2> reserved{}; // always zero
+};
+
 struct PlayerState {
     glm::vec3 origin{0.0f};
     glm::vec3 velocity{0.0f};
@@ -70,6 +87,11 @@ struct PlayerState {
     std::array<int32_t, kWeaponSlots> magazine{}; // shots in it. Index 0 is weapon slot 1
     std::array<int32_t, kWeaponSlots> reserve{};  // spare shots, kInfiniteReserve = infinite
     RecoilOffset recoilOffset;
+    // Ticks until each skill is ready. The index is the `SkillCategory`.
+    std::array<int32_t, kSkillsPerCharacter> cooldowns{};
+    TimedEffect gravityEffect;
+    TimedEffect shieldEffect; // its end takes the shield. A shield without it does not expire
+    TimedEffect healEffect;
     int32_t kills = 0;        // of the match, a round start keeps them
     int32_t deaths = 0;       // of the match, a round start keeps them
     uint16_t lastButtons = 0; // the buttons of the last command
@@ -102,6 +124,7 @@ struct WorldState {
     // Always zero. With the five bytes above it fills 8 bytes, the alignment of the struct.
     std::array<uint8_t, 3> reserved{};
     std::array<PlayerState, kMaxPlayers> players{};
+    std::array<Area, kMaxAreas> areas{};
 };
 
 #ifdef _MSC_VER

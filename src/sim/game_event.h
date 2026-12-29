@@ -23,6 +23,7 @@ enum class EventType : uint8_t {
     Impact,
     Damage,
     Death,
+    SkillUse, // `param` is the skill
     ZoneUnlock,
     MatchPhase,
 };

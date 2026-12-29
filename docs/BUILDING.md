@@ -80,6 +80,8 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 
 The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom.
 
+Q, E and F use the movement, the control and the protect skill of the character. Until T29 a skill has no picture and no sound, and until T30 the bots use none.
+
 While the human is dead, two keys of PLAN 4 do something else. The left mouse button moves the view to the next living teammate, and Space starts and ends the fast-forward: the match runs at four times the speed until the round ends.
 
 On macOS the mouse movement has the pointer acceleration of the system, so a fast movement turns the view further than a slow one over the same distance. Before a play session, switch it off: System Settings > Mouse > Advanced > Pointer acceleration.
@@ -120,7 +122,7 @@ A headless run plays N ticks as fast as it can. When a match ends before that, t
 
 ```
 ticks=75000
-hash=70ff385854711942
+hash=9d5cec7373dc54ae
 matches=1
 winners=b
 rounds_a=3

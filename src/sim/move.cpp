@@ -1,6 +1,7 @@
 #include "sim/move.h"
 
 #include "sim/limits.h"
+#include "sim/skill.h"
 #include "sim/trace.h"
 
 #include <algorithm>
@@ -343,9 +344,12 @@ void updateGrounded(const MapData &map, const MoveTuning &tuning, PlayerState &p
     checkGround({.map = map, .maxs = playerMaxs(player.crouched)}, tuning, player);
 }
 
-void movePlayer(const MapData &map, const MoveTuning &tuning, const UserCmd &cmd, int slot,
+void movePlayer(const MapData &map, const MoveTuning &base, const UserCmd &cmd, int slot,
                 WorldState &state, EventList &events) {
     PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+    MoveTuning tuning = base;
+    tuning.gravity *= gravityFactor(player);
+    const float slow = slowFactor(state, slot); // where the move starts
     const bool startsGrounded = player.grounded;
     updateCrouch(map, cmd, slot, state);
     const Collider collider{
@@ -366,6 +370,7 @@ void movePlayer(const MapData &map, const MoveTuning &tuning, const UserCmd &cmd
     }
 
     Wish wish = wishOf(cmd, tuning);
+    wish.speed *= slow; // not `maxSpeed`, which also sets the speed limit of the footsteps
     bool makesFootsteps = false;
     if (ground) {
         const bool isWalking = (cmd.buttons & kButtonWalk) != 0;
