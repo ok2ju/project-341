@@ -76,6 +76,52 @@ constexpr auto kLanceView = std::to_array<ModelBox>({
     {.mins = {3.4f, -6.0f, -10.0f}, .maxs = {4.2f, -4.8f, -8.5f}},
 });
 
+// The body, the thin barrel and the two coils of the coil gun.
+constexpr auto kCoilGunView = std::to_array<ModelBox>({
+    {.mins = {3.1f, -4.6f, -12.0f}, .maxs = {4.5f, -2.8f, -4.5f}},
+    {.mins = {3.5f, -3.9f, -20.0f}, .maxs = {4.1f, -3.3f, -12.0f}},
+    {.mins = {3.0f, -4.4f, -15.0f}, .maxs = {4.6f, -2.8f, -13.5f}},
+    {.mins = {3.0f, -4.4f, -18.5f}, .maxs = {4.6f, -2.8f, -17.0f}},
+});
+
+// The body, the short barrel, the long magazine and the grip of the stinger.
+constexpr auto kStingerView = std::to_array<ModelBox>({
+    {.mins = {3.0f, -4.4f, -14.0f}, .maxs = {4.6f, -2.8f, -7.0f}},
+    {.mins = {3.5f, -3.8f, -20.0f}, .maxs = {4.1f, -3.2f, -14.0f}},
+    {.mins = {3.4f, -7.0f, -11.5f}, .maxs = {4.2f, -4.4f, -10.0f}},
+    {.mins = {3.3f, -5.6f, -8.5f}, .maxs = {4.3f, -4.4f, -7.0f}},
+});
+
+// The slide, the thick barrel and the grip of the hand cannon.
+constexpr auto kHandCannonView = std::to_array<ModelBox>({
+    {.mins = {3.1f, -4.4f, -13.0f}, .maxs = {4.5f, -2.6f, -8.5f}},
+    {.mins = {3.3f, -3.8f, -20.0f}, .maxs = {4.3f, -2.7f, -13.0f}},
+    {.mins = {3.3f, -6.4f, -10.0f}, .maxs = {4.3f, -4.4f, -8.0f}},
+});
+
+// The body, the thin barrel, the dart box on top and the grip of the dart gun.
+constexpr auto kDartGunView = std::to_array<ModelBox>({
+    {.mins = {3.2f, -4.2f, -14.0f}, .maxs = {4.4f, -3.0f, -5.0f}},
+    {.mins = {3.6f, -3.8f, -20.0f}, .maxs = {4.0f, -3.4f, -14.0f}},
+    {.mins = {3.3f, -3.0f, -13.0f}, .maxs = {4.3f, -2.0f, -8.0f}},
+    {.mins = {3.4f, -5.6f, -9.0f}, .maxs = {4.2f, -4.2f, -7.5f}},
+});
+
+// The body, the two barrels and the grip of the choke gun.
+constexpr auto kChokeGunView = std::to_array<ModelBox>({
+    {.mins = {2.9f, -4.6f, -13.0f}, .maxs = {4.7f, -2.6f, -6.0f}},
+    {.mins = {2.9f, -3.6f, -20.0f}, .maxs = {3.7f, -2.8f, -13.0f}},
+    {.mins = {3.9f, -3.6f, -20.0f}, .maxs = {4.7f, -2.8f, -13.0f}},
+    {.mins = {3.3f, -5.8f, -10.0f}, .maxs = {4.3f, -4.6f, -8.0f}},
+});
+
+// The wide drum in front, the stock and the grip of the thumper.
+constexpr auto kThumperView = std::to_array<ModelBox>({
+    {.mins = {2.4f, -5.0f, -20.0f}, .maxs = {5.2f, -2.2f, -14.0f}},
+    {.mins = {3.1f, -4.4f, -14.0f}, .maxs = {4.5f, -2.8f, -4.5f}},
+    {.mins = {3.4f, -6.0f, -12.0f}, .maxs = {4.2f, -4.4f, -10.0f}},
+});
+
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
 
 // The weapon table of PLAN 8 and PLAN 14. Every value is [tune].
@@ -107,6 +153,7 @@ constexpr std::array kWeapons{
         .splashRadius = 0.0f,
         .knockback = 0.0f,
         .beamRange = 0.0f,
+        .chargeTicks = 0,
         .botRangeMin = 0.0f,
         .botRangeMax = 0.0f,
         .viewBoxes = kBaseView,
@@ -139,6 +186,7 @@ constexpr std::array kWeapons{
         .splashRadius = 0.0f,
         .knockback = 0.0f,
         .beamRange = 0.0f,
+        .chargeTicks = 0,
         .botRangeMin = 0.0f,
         .botRangeMax = 400.0f,
         .viewBoxes = kScatterGunView,
@@ -171,6 +219,7 @@ constexpr std::array kWeapons{
         .splashRadius = 0.0f,
         .knockback = 0.0f,
         .beamRange = 0.0f,
+        .chargeTicks = 0,
         .botRangeMin = 900.0f,
         .botRangeMax = 8192.0f,
         .viewBoxes = kLongRifleView,
@@ -203,6 +252,7 @@ constexpr std::array kWeapons{
         .splashRadius = 0.0f,
         .knockback = 0.0f,
         .beamRange = 0.0f,
+        .chargeTicks = 0,
         .botRangeMin = 1000.0f,
         .botRangeMax = 8192.0f,
         .viewBoxes = kRailView,
@@ -235,6 +285,7 @@ constexpr std::array kWeapons{
         .splashRadius = 140.0f,
         .knockback = 2.5f,
         .beamRange = 0.0f,
+        .chargeTicks = 0,
         .botRangeMin = 250.0f,
         .botRangeMax = 1000.0f,
         .viewBoxes = kLauncherView,
@@ -267,27 +318,201 @@ constexpr std::array kWeapons{
         .splashRadius = 180.0f,
         .knockback = 2.5f,
         .beamRange = 0.0f,
+        .chargeTicks = 0,
         .botRangeMin = 300.0f,
         .botRangeMax = 800.0f,
         .viewBoxes = kLobberView,
     },
     WeaponRow{
         // The lance of Moss.
-        .kind = WeaponKind::Beam, .damage = 3,
-        .fireInterval = 1,        .falloffStart = 8192.0f,
-        .falloffEnd = 8192.0f,    .falloffMin = 1.0f,
-        .headMultiplier = 1.0f,   .legMultiplier = 1.0f,
-        .magazine = 100,          .reloadTicks = 300,
-        .reserve = 300,           .spreadStill = 0.0f,
-        .spreadMove = 0.0f,       .spreadAir = 0.0f,
-        .recoilPitch = 0.0f,      .recoilYaw = 0.0f,
-        .recoilMax = 0.0f,        .recoilRecover = 0.0f,
-        .pelletCount = 1,         .zoomFov = 0.0f,
-        .spreadZoomed = 0.0f,     .projectileSpeed = 0.0f,
-        .gravity = false,         .splashRadius = 0.0f,
-        .knockback = 0.0f,        .beamRange = 320.0f,
-        .botRangeMin = 0.0f,      .botRangeMax = 300.0f,
-        .viewBoxes = kLanceView,
+        .kind = WeaponKind::Beam, .damage = 3,           .fireInterval = 1,
+        .falloffStart = 8192.0f,  .falloffEnd = 8192.0f, .falloffMin = 1.0f,
+        .headMultiplier = 1.0f,   .legMultiplier = 1.0f, .magazine = 100,
+        .reloadTicks = 300,       .reserve = 300,        .spreadStill = 0.0f,
+        .spreadMove = 0.0f,       .spreadAir = 0.0f,     .recoilPitch = 0.0f,
+        .recoilYaw = 0.0f,        .recoilMax = 0.0f,     .recoilRecover = 0.0f,
+        .pelletCount = 1,         .zoomFov = 0.0f,       .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,  .gravity = false,      .splashRadius = 0.0f,
+        .knockback = 0.0f,        .beamRange = 320.0f,   .chargeTicks = 0,
+        .botRangeMin = 0.0f,      .botRangeMax = 300.0f, .viewBoxes = kLanceView,
+    },
+    WeaponRow{
+        // The coil gun of Pike.
+        .kind = WeaponKind::Charge, .damage = 90,           .fireInterval = 15,
+        .falloffStart = 8192.0f,    .falloffEnd = 8192.0f,  .falloffMin = 1.0f,
+        .headMultiplier = 1.0f,     .legMultiplier = 1.0f,  .magazine = 4,
+        .reloadTicks = 375,         .reserve = 8,           .spreadStill = 0.04f,
+        .spreadMove = 0.06f,        .spreadAir = 0.1f,      .recoilPitch = 4.0f,
+        .recoilYaw = 0.5f,          .recoilMax = 8.0f,      .recoilRecover = 10.0f,
+        .pelletCount = 1,           .zoomFov = 0.0f,        .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,    .gravity = false,       .splashRadius = 0.0f,
+        .knockback = 0.0f,          .beamRange = 0.0f,      .chargeTicks = 60,
+        .botRangeMin = 1000.0f,     .botRangeMax = 8192.0f, .viewBoxes = kCoilGunView,
+    },
+    WeaponRow{
+        // The stinger of Dune.
+        .kind = WeaponKind::Hitscan,
+        .damage = 10,
+        .fireInterval = 4,
+        .falloffStart = 512.0f,
+        .falloffEnd = 1024.0f,
+        .falloffMin = 0.4f,
+        .headMultiplier = 1.5f,
+        .legMultiplier = 0.85f,
+        .magazine = 50,
+        .reloadTicks = 275,
+        .reserve = 100,
+        .spreadStill = 0.01f,
+        .spreadMove = 0.015f,
+        .spreadAir = 0.03f,
+        .recoilPitch = 0.25f,
+        .recoilYaw = 0.25f,
+        .recoilMax = 4.0f,
+        .recoilRecover = 6.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
+        .chargeTicks = 0,
+        .botRangeMin = 0.0f,
+        .botRangeMax = 550.0f,
+        .viewBoxes = kStingerView,
+    },
+    WeaponRow{
+        // The hand cannon of Rook.
+        .kind = WeaponKind::Hitscan,
+        .damage = 40,
+        .fireInterval = 40,
+        .falloffStart = 900.0f,
+        .falloffEnd = 1800.0f,
+        .falloffMin = 0.5f,
+        .headMultiplier = 2.5f,
+        .legMultiplier = 0.85f,
+        .magazine = 6,
+        .reloadTicks = 300,
+        .reserve = 12,
+        .spreadStill = 0.002f,
+        .spreadMove = 0.05f,
+        .spreadAir = 0.08f,
+        .recoilPitch = 3.5f,
+        .recoilYaw = 0.6f,
+        .recoilMax = 7.0f,
+        .recoilRecover = 9.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
+        .chargeTicks = 0,
+        .botRangeMin = 350.0f,
+        .botRangeMax = 900.0f,
+        .viewBoxes = kHandCannonView,
+    },
+    WeaponRow{
+        // The dart gun of Vale.
+        .kind = WeaponKind::Projectile,
+        .damage = 35,
+        .fireInterval = 20,
+        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,
+        .falloffMin = 1.0f,
+        .headMultiplier = 1.5f,
+        .legMultiplier = 0.85f,
+        .magazine = 15,
+        .reloadTicks = 275,
+        .reserve = 30,
+        .spreadStill = 0.0f,
+        .spreadMove = 0.01f,
+        .spreadAir = 0.02f,
+        .recoilPitch = 1.0f,
+        .recoilYaw = 0.3f,
+        .recoilMax = 4.0f,
+        .recoilRecover = 8.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 2200.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
+        .chargeTicks = 0,
+        .botRangeMin = 250.0f,
+        .botRangeMax = 1000.0f,
+        .viewBoxes = kDartGunView,
+    },
+    WeaponRow{
+        // The choke gun of Ember.
+        .kind = WeaponKind::Hitscan,
+        .damage = 10,
+        .fireInterval = 40,
+        .falloffStart = 800.0f,
+        .falloffEnd = 1600.0f,
+        .falloffMin = 0.5f,
+        .headMultiplier = 1.5f,
+        .legMultiplier = 0.85f,
+        .magazine = 6,
+        .reloadTicks = 300,
+        .reserve = 12,
+        .spreadStill = 0.015f,
+        .spreadMove = 0.01f,
+        .spreadAir = 0.02f,
+        .recoilPitch = 2.5f,
+        .recoilYaw = 0.4f,
+        .recoilMax = 5.0f,
+        .recoilRecover = 8.0f,
+        .pelletCount = 6,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
+        .chargeTicks = 0,
+        .botRangeMin = 0.0f,
+        .botRangeMax = 900.0f,
+        .viewBoxes = kChokeGunView,
+    },
+    WeaponRow{
+        // The thumper of Quill.
+        .kind = WeaponKind::Projectile,
+        .damage = 50,
+        .fireInterval = 100,
+        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,
+        .falloffMin = 1.0f,
+        .headMultiplier = 1.0f,
+        .legMultiplier = 1.0f,
+        .magazine = 5,
+        .reloadTicks = 300,
+        .reserve = 10,
+        .spreadStill = 0.0f,
+        .spreadMove = 0.01f,
+        .spreadAir = 0.02f,
+        .recoilPitch = 2.0f,
+        .recoilYaw = 0.5f,
+        .recoilMax = 5.0f,
+        .recoilRecover = 8.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 1000.0f,
+        .gravity = false,
+        .splashRadius = 220.0f,
+        .knockback = 4.8f,
+        .beamRange = 0.0f,
+        .chargeTicks = 0,
+        .botRangeMin = 300.0f,
+        .botRangeMax = 600.0f,
+        .viewBoxes = kThumperView,
     },
 };
 
@@ -395,6 +620,21 @@ void updateZoom(const UserCmd &cmd, PlayerState &player) {
     }
 }
 
+// The charge of a weapon of the kind `Charge` on one tick: held fire makes it grow, and a tick on
+// which the player cannot shoot or a release too early ends it. Returns true on the release of a
+// full charge, which `fireShot` then uses.
+bool advanceCharge(const WeaponRow &row, bool canShoot, bool isFiring, PlayerState &player) {
+    if (canShoot && isFiring) {
+        player.chargeTimer = std::min(player.chargeTimer + 1, row.chargeTicks);
+        return false;
+    }
+    if (canShoot && player.chargeTimer == row.chargeTicks) {
+        return true;
+    }
+    player.chargeTimer = 0;
+    return false;
+}
+
 // The line of one trace of a shot.
 struct ShotLine {
     int slot;
@@ -430,7 +670,7 @@ void hitPlayer(const ShotLine &line, const ShotTrace &shot, WorldState &state, E
         state, events);
 }
 
-// `Hitscan` and `Beam`: the first enemy or the map.
+// `Hitscan`, `Beam` and `Charge`: the first enemy or the map.
 void shootFirst(const MapData &map, const ShotLine &line, WorldState &state, EventList &events) {
     const ShotTrace shot = traceShot(map, state, line.slot, line.eye, line.end);
     emitImpact(line, shot.player, shot.trace.end, events);
@@ -453,10 +693,10 @@ void shootThrough(const MapData &map, const ShotLine &line, WorldState &state, E
 
 // One shot of the weapon in hand. `Hitscan` has `pelletCount` traces and every other kind has one.
 // The pellets apply in order, so one after a death passes through the dead player. Draws two
-// numbers for the spread of each trace, then one for the recoil. The shot uses the zoom and ends
-// it. `beamShots` are the shots of the running beam before this one: a beam has a WeaponFire only
-// every `kBeamEventTicks`, so that its sound, the hearing and the bursts of bots count it like the
-// base weapon.
+// numbers for the spread of each trace, then one for the recoil. The shot uses the zoom and the
+// charge and ends both. `beamShots` are the shots of the running beam before this one: a beam has a
+// WeaponFire only every `kBeamEventTicks`, so that its sound, the hearing and the bursts of bots
+// count it like the base weapon.
 void fireShot(const MapData &map, const UserCmd &cmd, int slot, int32_t beamShots,
               WorldState &state, EventList &events) {
     PlayerState &shooter = state.players[static_cast<std::size_t>(slot)];
@@ -489,6 +729,7 @@ void fireShot(const MapData &map, const UserCmd &cmd, int slot, int32_t beamShot
         switch (row.kind) {
         case WeaponKind::Hitscan:
         case WeaponKind::Beam:
+        case WeaponKind::Charge:
             shootFirst(map, line, state, events);
             break;
         case WeaponKind::Penetrating:
@@ -497,12 +738,11 @@ void fireShot(const MapData &map, const UserCmd &cmd, int slot, int32_t beamShot
         case WeaponKind::Projectile:
             launchProjectile(map, slot, weapon, eye, glm::normalize(end - eye), state, events);
             break;
-        case WeaponKind::Charge: // no row has it yet
-            break;
         }
     }
     addRecoil(row, state.rng, shooter.recoilOffset);
     stopZoom(shooter);
+    shooter.chargeTimer = 0;
 }
 
 } // namespace
@@ -561,6 +801,7 @@ void damagePlayer(const WeaponHit &hit, WorldState &state, EventList &events) {
     victim.alive = false;
     stopZoom(victim); // the camera can stay on a dead player
     victim.beamShots = 0;
+    victim.chargeTimer = 0;
     endEffects(victim);
     ++victim.deaths;
     if (!isOwn) {
@@ -581,7 +822,11 @@ float currentSpread(const WorldState &state, int slot) {
     const float speed = glm::length(glm::vec2(player.velocity));
     const float penalty =
         std::clamp((speed - kSpreadSpeedMin) / (kSpreadSpeedMax - kSpreadSpeedMin), 0.0f, 1.0f);
-    const float still = player.zoomed ? row.spreadZoomed : row.spreadStill;
+    float still = player.zoomed ? row.spreadZoomed : row.spreadStill;
+    if (row.kind == WeaponKind::Charge) {
+        still *=
+            1.0f - (static_cast<float>(player.chargeTimer) / static_cast<float>(row.chargeTicks));
+    }
     const float spread = still + (row.spreadMove * penalty);
     if (!player.grounded) {
         return spread + row.spreadAir;
@@ -635,6 +880,7 @@ bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &
     requestSwitch(slot, cmd.weapon, player, events);
     if (player.switchTimer > 0) {
         stopZoom(player);
+        player.chargeTimer = 0;
         return false;
     }
     const WeaponRow &row = rowInHand(player);
@@ -646,7 +892,11 @@ bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &
         player.reloadTimer = row.reloadTicks;
     }
     updateZoom(cmd, player);
-    if (!isFiring || player.reloadTimer > 0 || player.refireTimer > 0 || shots == 0) {
+    const bool canShoot = state.phase == MatchPhase::Playing && player.reloadTimer == 0 &&
+                          player.refireTimer == 0 && shots > 0;
+    const bool shoots =
+        row.kind == WeaponKind::Charge ? advanceCharge(row, canShoot, isFiring, player) : isFiring;
+    if (!canShoot || !shoots) {
         return false;
     }
     if (row.kind == WeaponKind::Projectile && !hasFreeProjectile(state)) {

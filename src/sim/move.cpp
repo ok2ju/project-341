@@ -112,15 +112,12 @@ std::optional<glm::vec3> checkGround(const Collider &collider, const MoveTuning 
 // --- Velocity ------------------------------------------------------------------------------------
 
 Wish wishOf(const UserCmd &cmd, const MoveTuning &tuning) {
-    const float yaw = glm::radians(cmd.yaw);
-    const glm::vec3 forward(std::cos(yaw), std::sin(yaw), 0.0f);
-    const glm::vec3 right(forward.y, -forward.x, 0.0f);
-    const glm::vec3 wish = (forward * cmd.forward) + (right * cmd.right);
-    if (wish == glm::vec3(0.0f)) {
+    const glm::vec3 direction = wishDirection(cmd);
+    if (direction == glm::vec3(0.0f)) {
         return {};
     }
     return {
-        .direction = glm::normalize(wish),
+        .direction = direction,
         .speed = tuning.maxSpeed * std::max(std::abs(cmd.forward), std::abs(cmd.right)),
     };
 }
@@ -340,6 +337,14 @@ void touchJumpPads(const Collider &collider, const MoveTuning &tuning, int slot,
 
 } // namespace
 
+glm::vec3 wishDirection(const UserCmd &cmd) {
+    const float yaw = glm::radians(cmd.yaw);
+    const glm::vec3 forward(std::cos(yaw), std::sin(yaw), 0.0f);
+    const glm::vec3 right(forward.y, -forward.x, 0.0f);
+    const glm::vec3 wish = (forward * cmd.forward) + (right * cmd.right);
+    return wish == glm::vec3(0.0f) ? wish : glm::normalize(wish);
+}
+
 void updateGrounded(const MapData &map, const MoveTuning &tuning, PlayerState &player) {
     checkGround({.map = map, .maxs = playerMaxs(player.crouched)}, tuning, player);
 }
@@ -349,7 +354,8 @@ void movePlayer(const MapData &map, const MoveTuning &base, const UserCmd &cmd, 
     PlayerState &player = state.players[static_cast<std::size_t>(slot)];
     MoveTuning tuning = base;
     tuning.gravity *= gravityFactor(player);
-    tuning.maxSpeed *= speedFactor(player);     // so the speed limit of the footsteps follows it
+    tuning.maxSpeed *= speedFactor(player); // so the speed limit of the footsteps follows it
+    tuning.airAccel *= airFactor(player);
     const float slow = slowFactor(state, slot); // where the move starts
     const bool startsGrounded = player.grounded;
     pullTether(player);

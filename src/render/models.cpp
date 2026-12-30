@@ -55,6 +55,7 @@ glm::vec3 withTint(glm::vec3 color, const PlayerState &player) {
              player.healEffect,
              player.reductionEffect,
              player.speedEffect,
+             player.airEffect,
          }) {
         if (effect.ticksLeft > 0 && effect.skill < skills.size() &&
             skills[effect.skill].effectKind == EffectKind::Tint) {

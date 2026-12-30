@@ -40,6 +40,7 @@ struct WeaponRow {
     float splashRadius;    // units, 0: no splash
     float knockback;       // speed that a hit adds for each point of damage
     float beamRange;       // units of the trace, Beam only
+    int32_t chargeTicks;   // ticks of held fire for a full charge, Charge only
     // A bot uses a signature weapon for a target from the first to the second distance, in units
     // (PLAN 9). 0 and 0 in the base weapon.
     float botRangeMin, botRangeMax;
@@ -77,8 +78,8 @@ int32_t traceDamage(const WeaponRow &row, float distance, HitZone zone);
 int32_t splashDamage(const WeaponRow &row, float distance);
 
 // The spread of the next shot of the player of `slot` (PLAN 8) with the weapon in hand, for its
-// horizontal speed, its stance and its zoom. Times the distance, it is the radius of the disc that
-// each pellet of the shot can hit.
+// horizontal speed, its stance, its zoom and its charge: a full charge takes `spreadStill` away.
+// Times the distance, it is the radius of the disc that each pellet of the shot can hit.
 float currentSpread(const WorldState &state, int slot);
 
 // A random point of a disc of `radius` around (0, 0), uniform over the area. Draws two numbers.
@@ -119,8 +120,10 @@ void advanceWeaponTimers(PlayerState &player);
 // the zoom starts, goes on or ends: it needs a weapon with a `zoomFov`, the zoom button, no reload
 // and a refire timer of 0. If no reload runs, the player fires when the command holds fire, the
 // refire timer is 0, the magazine has a shot and, for the kind `Projectile`, a projectile has a
-// free place. Shots, and reloads without the key, come in `Playing` only. Returns true when it
-// fired.
+// free place. The kind `Charge` counts `chargeTimer` up in place of the shot, and fires on the
+// first tick without fire when the charge is full. A tick on which it could not fire, or a release
+// before that, ends the charge. Shots, and reloads without the key, come in `Playing` only. Returns
+// true when it fired.
 bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
                   EventList &events);
 

@@ -19,7 +19,18 @@ namespace p341 {
 enum class SkillCategory : uint8_t { Movement, Control, Protect };
 
 // Where a skill goes. A ticket adds the deliveries of PLAN 14 that its skills use.
-enum class SkillDelivery : uint8_t { Self, View, AimPoint, AimAlly, Cone, Up, Back, AroundSelf };
+enum class SkillDelivery : uint8_t {
+    Self,
+    View,
+    AimPoint,
+    AimAlly,
+    Cone,
+    Up,
+    Back,
+    AroundSelf,
+    Move,
+    Line, // a strip from the user along the yaw
+};
 
 // What a skill does. A ticket adds the effects of PLAN 14 that its skills use.
 enum class SkillEffect : uint8_t {
@@ -35,6 +46,9 @@ enum class SkillEffect : uint8_t {
     Pull,
     SlowTrigger,
     DamageReduction,
+    AirFactor,
+    Teleport,
+    KnockbackTrigger,
 };
 
 // When a bot uses a skill (PLAN 9). A ticket adds the triggers that its skills use. `bots` reads
@@ -42,14 +56,18 @@ enum class SkillEffect : uint8_t {
 enum class BotTrigger : uint8_t {
     None,         // never. No skill of the table has it
     Engage,       // a visible enemy is `t1` to `t2` units away
-    EnemyGroup,   // at least `t1` known enemies are within `t2` units of one of them
+    EnemyGroup,   // at least `t1` known enemies, for `Cone` visible ones, are within `t2` units of
+                  // one of them
     CoverRetreat, // health is under `t1` and a visible enemy is within `t2` units
     AllyLow,      // a teammate in sight within `t2` units has health under `t1`
     FightStart,   // the bot starts a fight with an enemy within `t1` units
-    Traverse,     // no enemy is known, the path is longer than `t1` and free for `t2` units
-    Escape,       // health is under `t1` and an enemy is visible
+    Traverse,     // no enemy is known, the path is longer than `t1` and free for `t2` units. For
+                  // `AimAlly`: a teammate in sight is `t2` units nearer to its end
+    Escape,       // health is under `t1` and an enemy is visible. For `AimPoint` the way back is
+                  // free for `t2` units, and for `AimAlly` a teammate in sight is `t2` units away
     ZoneDeny,     // the enemy holds the zone, whose centre is within `t1` units
     AllyInFight,  // a teammate in sight within `t1` units is in a fight
+    SelfLow,      // health is under `t1`
 };
 
 // How a skill looks and sounds (PLAN 10). The simulation does not read it.
@@ -62,14 +80,14 @@ struct SkillRow {
     SkillDelivery delivery;
     SkillEffect effect;
     int32_t cooldownTicks;
-    int32_t durationTicks; // 0: the effect happens at once. SlowTrigger: how long it waits
+    int32_t durationTicks; // 0: the effect happens at once. A trigger: how long it waits
     int32_t triggerTicks;  // SlowTrigger only: how long the slow lasts
-    float range;           // units from the eye of the user
-    float radius;          // units, of an area
+    float range;           // units from the eye of the user. Line and Back: from its origin
+    float radius;          // units, of an area. Line: to each side of the strip, up and down
     float angle;           // degrees to each side of the view
-    // Impulse, Knockback, Pull and Tether: units per second. GravityFactor, SpeedFactor, SlowArea
-    // and SlowTrigger: a factor. DamageReduction: the share of the damage that it takes away.
-    // Shield and HealOverTime: points, a whole number.
+    // Impulse, Knockback, KnockbackTrigger, Pull and Tether: units per second. GravityFactor,
+    // SpeedFactor, AirFactor, SlowArea and SlowTrigger: a factor. DamageReduction: the share of the
+    // damage that it takes away. Shield and HealOverTime: points, a whole number.
     float amount;
     BotTrigger botTrigger;
     float t1, t2; // the thresholds of `botTrigger`. `t2` is 0 when the trigger does not use it
@@ -83,6 +101,8 @@ inline constexpr int32_t kShieldCap = 50; // PLAN 8 [tune], a skill lifts no shi
 inline constexpr float kTetherArriveDistance = 48.0f;
 // A push or a pull acts on the origin of a player raised by this much (PLAN 8, 14).
 inline constexpr float kPushHeight = 24.0f;
+// From an aim point to the origin of a player that teleports there: its feet are on the point.
+inline constexpr float kTeleportRise = 24.0f;
 
 // The skills. The ID of a skill is its index here.
 std::span<const SkillRow> skillTable();
@@ -102,8 +122,11 @@ float gravityFactor(const PlayerState &player);
 // The factor of the max speed of the player. 1 with no effect.
 float speedFactor(const PlayerState &player);
 
+// The factor of the air acceleration of the player. 1 with no effect.
+float airFactor(const PlayerState &player);
+
 // The factor of the wish speed of the player of `slot`: the smallest of the slow of a trigger on it
-// and of all enemy slow areas that hold its origin. 1 with no slow.
+// and of all enemy slow areas, spheres and strips, that hold its origin. 1 with no slow.
 float slowFactor(const WorldState &state, int slot);
 
 // The tether of the player before its move: it ends near its point, or it sets the velocity.
@@ -121,9 +144,9 @@ void endEffects(PlayerState &player);
 void advanceSkills(WorldState &state);
 
 // Uses each skill of the player of `slot` whose button goes down with this command, when every
-// condition of PLAN 14 holds. The order is Movement, Control, Protect. Comes before the move and
-// reads the buttons of the tick before from `lastButtons`. The caller makes sure that the player is
-// active and alive.
+// condition of PLAN 14 holds. The order is Movement, Control, Protect, and each one starts where
+// the one before left the user. Comes before the move and reads the buttons of the tick before from
+// `lastButtons`. The caller makes sure that the player is active and alive.
 void useSkills(const MapData &map, const MatchConfig &config, const UserCmd &cmd, int slot,
                WorldState &state, EventList &events);
 

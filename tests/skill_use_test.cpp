@@ -11,6 +11,7 @@
 
 #include "acceptance/T30-bot-skill-and-weapon-use/botskills.h"
 #include "acceptance/T32-characters-3-to-6/roster.h"
+#include "acceptance/T34-characters-7-to-12/newcomers.h"
 
 #include <glm/glm.hpp>
 
@@ -23,7 +24,7 @@
 using namespace p341;
 using namespace botskills;
 
-// The rules of `skillAim` and `SkillUser` that no acceptance test of T30 and T32 covers.
+// The rules of `skillAim` and `SkillUser` that no acceptance test of T30, T32 and T34 covers.
 
 namespace {
 
@@ -178,5 +179,53 @@ TEST_CASE("skill use: a skill around the bot has no aim point (table: 2 skills)"
         const auto aim = skillAim(scene.world, kBot, row, {.beliefs = beliefs, .newFight = {}});
         REQUIRE(aim.has_value());
         CHECK_FALSE(aim->point.has_value());
+    }
+}
+
+// T34, "Bots": the same for a skill along the movement. The bot looks away from its target.
+TEST_CASE("skill use: a skill along the movement has no aim point") {
+    const SkillRow row = newcomers::slip().row();
+    REQUIRE(row.delivery == SkillDelivery::Move);
+    REQUIRE(row.botTrigger == BotTrigger::Engage);
+    const Scene scene(skills::arena(), newcomers::slip().character);
+    const std::vector<Belief> beliefs{
+        beliefAt(kEnemy, east((row.t1 + row.t2) * 0.5f), BeliefSource::Seen)};
+    const auto aim = skillAim(scene.world, kBot, row, {.beliefs = beliefs, .newFight = {}});
+    REQUIRE(aim.has_value());
+    CHECK_FALSE(aim->point.has_value());
+}
+
+// Decision 564, change 1. The wait counts each known enemy, but only a visible one starts it. The
+// acceptance test sets `isWaiting` itself, so it does not see when `SkillUser` sets it.
+TEST_CASE("skill use: only a visible enemy starts an escape that turns away (table: 2 skills)") {
+    constexpr float kMargin = 50.0f;
+    for (const Skill &skill : {newcomers::blink(), newcomers::cord()}) {
+        CAPTURE(skill.name);
+        const SkillRow row = skill.row();
+        REQUIRE(row.botTrigger == BotTrigger::Escape);
+        Scene scene(skills::arena(), skill.character);
+        players::placeOnGround(scene.world, kMate, east(row.t2 + kMargin));
+        setHealth(scene.world, kBot, row.t1 - 1.0f);
+        const Belief seen = beliefAt(kEnemy, east(-kMargin), BeliefSource::Seen);
+        Belief remembered = seen;
+        remembered.age = 1;
+        struct Row {
+            std::string name;
+            Belief belief;
+            bool isUse;
+        };
+        for (const Row &test :
+             {Row{"seen", seen, true}, Row{"remembered", remembered, false},
+              Row{"heard", beliefAt(kEnemy, east(-kMargin), BeliefSource::Heard), false}}) {
+            CAPTURE(test.name);
+            const std::vector<Belief> beliefs{test.belief};
+            Pcg32 rng{};
+            SkillUser user;
+            const SkillCommand command =
+                user.update(scene.world, kBot, sureRow(kAnyTurn),
+                            {.beliefs = beliefs, .newFight = {}}, true, rng);
+            CHECK(((command.buttons & kButtonSkillMovement) != 0) == test.isUse);
+            CHECK(command.view.has_value() == test.isUse);
+        }
     }
 }

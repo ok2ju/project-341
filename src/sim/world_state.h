@@ -63,13 +63,16 @@ struct TimedEffect {
     std::array<uint8_t, 3> reserved{}; // always zero
 };
 
-// An area of a skill (PLAN 14), a sphere with the radius of the row. {} = a free place.
+// An area of a skill (PLAN 14), a sphere with the radius of the row. With the delivery `Line` it is
+// a strip: a box around the line from `origin` to `origin` + `way`, as far as the radius to each
+// side, up and down. {} = a free place.
 struct Area {
-    glm::vec3 origin{0.0f};            // the centre
+    glm::vec3 origin{0.0f};            // the centre of a sphere, the start of a strip
     int32_t ticksLeft = 0;             // above 0 = active
     uint8_t owner = kNone;             // the slot of the user
     uint8_t skill = kNone;             // the skill ID
     std::array<uint8_t, 2> reserved{}; // always zero
+    glm::vec3 way{0.0f};               // of a strip, level, to its far end. Zero for a sphere
 };
 
 // A shot of the kind `Projectile` in flight (PLAN 8). {} = a free place.
@@ -105,9 +108,11 @@ struct PlayerState {
     TimedEffect tetherEffect;
     TimedEffect speedEffect;
     TimedEffect reductionEffect;
-    TimedEffect slowEffect;      // of a trigger. A slow area has no field here
+    TimedEffect slowEffect; // of a trigger. A slow area has no field here
+    TimedEffect airEffect;
     glm::vec3 tetherPoint{0.0f}; // where a running tether pulls to
     int32_t beamShots = 0;    // of the running beam. A tick without a shot of a beam sets it to 0
+    int32_t chargeTimer = 0;  // of the weapon in hand, 0 to `chargeTicks`. Charge only
     int32_t kills = 0;        // of the match, a round start keeps them
     int32_t deaths = 0;       // of the match, a round start keeps them
     uint16_t lastButtons = 0; // the buttons of the last command

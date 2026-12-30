@@ -78,7 +78,7 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 | Tab       | Shows the scoreboard while it is held. The scoreboard hides the rest of the HUD            |
 | Alt+Enter | Switches between the window and fullscreen                                                 |
 
-The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom. The six characters are Bolt, Mast, Kite, Wren, Flint and Moss.
+The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom. The coil gun of Pike shoots when you release the fire button after a full charge: hold the button for about half a second. At rest the crosshair is then closed. While you run or jump, it stays partly open. The twelve characters are Bolt, Mast, Kite, Wren, Flint, Moss, Pike, Dune, Rook, Vale, Ember and Quill.
 
 Q, E and F use the movement, the control and the protect skill of the character. The three icons at the bottom centre show them in this order, each with the seconds until the skill is ready.
 
@@ -122,19 +122,19 @@ A headless run plays N ticks as fast as it can. When a match ends before that, t
 
 ```
 ticks=75000
-hash=2e8440620867ca46
+hash=b4082bfe0cd84cff
 matches=1
-winners=a
-rounds_a=8
-rounds_b=4
+winners=b
+rounds_a=4
+rounds_b=7
 draws=0
-kills_a=45
-kills_b=29
-stuck=6
+kills_a=34
+kills_b=46
+stuck=13
 invalid=0
 tick_ms_p50=0.01
-tick_ms_p99=0.37
-tick_ms_max=0.95
+tick_ms_p99=0.39
+tick_ms_max=0.86
 ```
 
 - `hash` is the hash of the world after the last tick. The same build gives the same hash for the same flags. Another compiler can give another one.

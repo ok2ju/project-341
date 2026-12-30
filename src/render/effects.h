@@ -80,12 +80,13 @@ struct Effects {
 // the tick that made `state`. From the state it reads only where the victim of a Death stands.
 void tickEffects(Effects &effects, std::span<const GameEvent> events, const WorldState &state);
 
-// A sphere for an area of a skill.
+// An area of a skill: a sphere, or a strip when `way` is not zero.
 struct AreaVolume {
-    glm::vec3 center{0.0f};
+    glm::vec3 center{0.0f}; // of a strip: its start
     float radius = 0.0f;
     glm::vec3 color{1.0f};
     bool isOpaque = false; // a vision cloud. Every other area is translucent
+    glm::vec3 way{0.0f};   // of a strip, from its start to its far end
 };
 
 struct AreaVolumes {
@@ -95,6 +96,9 @@ struct AreaVolumes {
 
 // The active areas whose skill has the kind AreaVolume, in the order of `WorldState::areas`.
 AreaVolumes areaVolumes(const WorldState &state);
+
+// For a strip: the transform of the box from (0, 0, 0) to (1, 1, 1) to its volume.
+glm::mat4 stripTransform(const AreaVolume &volume);
 
 // The colour that fills the whole view when `eye` is inside a vision cloud. Empty when it is not.
 std::optional<glm::vec3> cloudColorAt(const WorldState &state, glm::vec3 eye);

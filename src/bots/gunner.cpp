@@ -122,6 +122,10 @@ std::optional<float> projectilePitch(const WeaponRow &row, glm::vec3 eye, glm::v
     return glm::degrees(std::atan((square - std::sqrt(root)) / fall));
 }
 
+bool hasFullCharge(const PlayerState &player, const WeaponRow &row) {
+    return row.kind == WeaponKind::Charge && player.chargeTimer == row.chargeTicks;
+}
+
 // True when the splash of a projectile at `aim` reaches the bot itself. Without gravity the map can
 // stop the projectile before.
 bool isSplashOnSelf(const World &world, const PlayerState &player, const WeaponRow &row,
@@ -168,6 +172,14 @@ bool hasDrop(const World &world, const PlayerState &player, glm::vec3 direction)
 const DifficultyRow &difficultyRow(int difficulty) {
     return kDifficultyRows[static_cast<std::size_t>(
         std::clamp(difficulty, kMinDifficulty, kMaxDifficulty) - kMinDifficulty)];
+}
+
+int burstShots(const WeaponRow &row, const DifficultyRow &difficulty) {
+    if (row.kind == WeaponKind::Beam) { // its WeaponFire events already count like the base weapon
+        return difficulty.burstShots;
+    }
+    const int factor = weaponTable()[kBaseWeapon].fireInterval / row.fireInterval;
+    return difficulty.burstShots * std::max(factor, 1);
 }
 
 // The Box-Muller transform: a random direction with a length of the right distribution.
@@ -273,6 +285,10 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
     wantsReload = !isReloading && !isSwitching && player.reserve[index] != 0 &&
                   (shots == 0 || (!seesEnemy && 2 * shots < row.magazine));
     mustStop = row.spreadMove > kStopSpreadMove;
+    const bool hasReload = isReloading || wantsReload;
+    isCharging = row.kind == WeaponKind::Charge;
+    isCharged = hasFullCharge(player, row);
+    keepsCharge = !hasReload && !isSwitching;
     canFire = false;
     canZoom = false;
     strafe = 0.0f;
@@ -299,9 +315,8 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
         .pitch = std::clamp(aim.pitch + error.y - (difficulty.recoilCompensation * recoil.pitch),
                             -kMaxPitch, kMaxPitch),
     };
-    const bool hasReload = isReloading || wantsReload;
     canFire = world.state().phase == MatchPhase::Playing && !hasReload && !isSwitching &&
-              !isBlocked && shotsOfBurst < difficulty.burstShots;
+              !isBlocked && shotsOfBurst < burstShots(row, difficulty);
     canZoom = row.zoomFov > 0.0f && distance > kZoomDistance && !hasReload && !isSwitching;
 
     if (fightSlot != -1 && player.grounded && (hasReload || !mustStop)) {
@@ -347,8 +362,15 @@ UserCmd Gunner::act(const World &world, const UserCmd &movement, ViewAngles idle
         cmd.buttons |= kButtonZoom;
     }
     // A shot ends the zoom, so the bot waits for it again before the next shot.
-    if (canFire && (isStill || !mustStop) && (!isZooming || player.zoomed) &&
-        glm::length(turnBetween(view, wanted)) <= kFireAngle) {
+    const bool shoots = canFire && (isStill || !mustStop) && (!isZooming || player.zoomed) &&
+                        glm::length(turnBetween(view, wanted)) <= kFireAngle;
+    bool holdsFire = shoots;
+    if (isCharged) {
+        holdsFire = keepsCharge && !shoots; // the release is the shot
+    } else if (isCharging) {
+        holdsFire = canFire;
+    }
+    if (holdsFire) {
         cmd.buttons |= kButtonFire;
     }
     return cmd;

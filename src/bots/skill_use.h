@@ -34,6 +34,9 @@ struct SkillSituation {
     // NOLINTNEXTLINE(readability-redundant-member-init): without it, a caller must name the field
     std::span<const glm::vec3> path{};
     std::array<bool, kMaxTeamSize> matesInFight{}; // by slot % kMaxTeamSize, the human included
+    // This skill waits for its aim. An `Escape` that turns the bot away from the enemy then counts
+    // each belief, because the bot loses sight of the enemy. `SkillUser` sets it for each skill.
+    bool isWaiting = false;
 };
 
 struct SkillAim {
@@ -41,7 +44,8 @@ struct SkillAim {
 };
 
 // The aim of the skill `row` for the player of `slot`, or nothing when its trigger is false or its
-// aim point is out of its range. An `AimPoint` skill also needs a way: its ray may stop at most
+// aim point is out of its range. For `Back` the range is the length of the way and has no part in
+// this. An `AimPoint` skill also needs a way: its ray may stop at most
 // `radius` before the floor under the aim point, or `kTetherArriveDistance` for a row with no
 // radius. It does not check the cooldown.
 std::optional<SkillAim> skillAim(const World &world, int slot, const SkillRow &row,

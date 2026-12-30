@@ -30,7 +30,7 @@ constexpr glm::vec3 kGroundColor{0.26f, 0.25f, 0.24f};
 constexpr glm::vec4 kNoTint{1.0f};
 constexpr glm::vec4 kZoneTint{1.0f, 1.0f, 1.0f, 0.35f};
 
-constexpr float kAreaAlpha = 0.22f; // of the sphere of a skill area [tune]
+constexpr float kAreaAlpha = 0.22f; // of a skill area [tune]
 
 constexpr GLsizei kVerticesPerBox = 36;
 // The unit sphere: rings from the bottom to the top, and sectors around the Z axis.
@@ -470,23 +470,25 @@ void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {
     }
 }
 
-// A sphere for each skill area that is opaque, or for each that is translucent. A translucent one
-// shows its far side too, so a player inside sees it.
+// A sphere or a strip for each skill area that is opaque, or for each that is translucent. A
+// translucent one shows its far side too, so a player inside sees it.
 void Renderer::drawAreas(const WorldState &state, bool opaque) const {
     const AreaVolumes areas = areaVolumes(state);
-    glBindVertexArray(sphere.vertexArray);
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
     for (int index = 0; index < areas.count; ++index) {
         const AreaVolume &area = areas.volumes[static_cast<std::size_t>(index)];
         if (area.isOpaque != opaque) {
             continue;
         }
-        const glm::mat4 model =
-            glm::scale(glm::translate(glm::mat4(1.0f), area.center), glm::vec3(area.radius));
+        const bool isStrip = area.way != glm::vec3(0.0f);
+        const glm::mat4 model = isStrip ? stripTransform(area)
+                                        : glm::scale(glm::translate(glm::mat4(1.0f), area.center),
+                                                     glm::vec3(area.radius));
+        glBindVertexArray(isStrip ? box.vertexArray : sphere.vertexArray);
         glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
         glUniform4fv(worldUniforms.tint, 1,
                      glm::value_ptr(glm::vec4(area.color, opaque ? 1.0f : kAreaAlpha)));
-        glDrawArrays(GL_TRIANGLES, 0, kVerticesPerSphere);
+        glDrawArrays(GL_TRIANGLES, 0, isStrip ? kVerticesPerBox : kVerticesPerSphere);
     }
 }
 
