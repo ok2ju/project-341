@@ -7,6 +7,9 @@
 #include "app/match.h"
 #include "app/options.h"
 #include "bots/bot_team.h"
+#include "sim/character.h"
+#include "sim/draft.h"
+#include "sim/match_config.h"
 #include "sim/user_cmd.h"
 
 #include "acceptance/T10-teams-spawns-and-rounds/rounds.h"
@@ -48,6 +51,11 @@ TEST_CASE("match: a dead human watches living teammates up to the round end and 
     Options options;
     options.map = "field";
     options.roundsToWin = 2; // so a second round follows the first
+    // The picks from Bolt and Mast only, so a new character does not change this match.
+    const DraftState draft =
+        autoDraft(kSeed, kMaxTeamSize, MatchConfig{}.bansPerTeam, characterTable().first(2));
+    options.charactersA.assign(draft.picks[0].begin(), draft.picks[0].end());
+    options.charactersB.assign(draft.picks[1].begin(), draft.picks[1].end());
     Match match;
     const MatchStart start = match.start(options, kFieldDir, kSeed);
     INFO(start.message);
