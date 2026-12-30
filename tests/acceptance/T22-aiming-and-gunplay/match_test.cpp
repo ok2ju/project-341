@@ -237,9 +237,11 @@ TEST_CASE("headless: runHeadlessMatch stops at the end of the match and names th
 }
 
 // Criterion R13. The real map and the default config.
-TEST_CASE("match: ten bots on arena01 press no button but fire and jump and reload") {
+TEST_CASE("match: ten bots on arena01 never press walk or crouch") {
     constexpr int kRunTicks = 60 * kTickRate; // plan.md: 60 s
-    constexpr unsigned kAllowed = kButtonFire | kButtonJump | kButtonReload;
+    // PLAN 9: bots zoom and use skills from T30 on.
+    constexpr unsigned kAllowed = kButtonFire | kButtonJump | kButtonReload | kButtonZoom |
+                                  kButtonSkillMovement | kButtonSkillControl | kButtonSkillProtect;
     Options options;
     Match match;
     begin(match, options, P341_ASSET_DIR, kSeed, false);

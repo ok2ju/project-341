@@ -80,7 +80,7 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 
 The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom.
 
-Q, E and F use the movement, the control and the protect skill of the character. The three icons at the bottom centre show them in this order, each with the seconds until the skill is ready. Until T30 the bots use no skill.
+Q, E and F use the movement, the control and the protect skill of the character. The three icons at the bottom centre show them in this order, each with the seconds until the skill is ready.
 
 While the human is dead, two keys of PLAN 4 do something else. The left mouse button moves the view to the next living teammate, and Space starts and ends the fast-forward: the match runs at four times the speed until the round ends.
 
@@ -122,19 +122,19 @@ A headless run plays N ticks as fast as it can. When a match ends before that, t
 
 ```
 ticks=75000
-hash=9d5cec7373dc54ae
+hash=2e8440620867ca46
 matches=1
-winners=b
-rounds_a=3
-rounds_b=9
+winners=a
+rounds_a=8
+rounds_b=4
 draws=0
-kills_a=38
-kills_b=51
-stuck=5
+kills_a=45
+kills_b=29
+stuck=6
 invalid=0
 tick_ms_p50=0.01
 tick_ms_p99=0.37
-tick_ms_max=0.85
+tick_ms_max=0.95
 ```
 
 - `hash` is the hash of the world after the last tick. The same build gives the same hash for the same flags. Another compiler can give another one.

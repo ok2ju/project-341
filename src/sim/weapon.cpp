@@ -69,6 +69,8 @@ constexpr std::array kWeapons{
         .pelletCount = 1,
         .zoomFov = 0.0f,
         .spreadZoomed = 0.0f,
+        .botRangeMin = 0.0f,
+        .botRangeMax = 0.0f,
         .viewBoxes = kBaseView,
     },
     WeaponRow{
@@ -94,6 +96,8 @@ constexpr std::array kWeapons{
         .pelletCount = 8,
         .zoomFov = 0.0f,
         .spreadZoomed = 0.0f,
+        .botRangeMin = 0.0f,
+        .botRangeMax = 400.0f,
         .viewBoxes = kScatterGunView,
     },
     WeaponRow{
@@ -119,6 +123,8 @@ constexpr std::array kWeapons{
         .pelletCount = 1,
         .zoomFov = 30.0f,
         .spreadZoomed = 0.0f,
+        .botRangeMin = 900.0f,
+        .botRangeMax = 8192.0f,
         .viewBoxes = kLongRifleView,
     },
 };

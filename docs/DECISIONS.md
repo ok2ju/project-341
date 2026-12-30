@@ -907,3 +907,44 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 6.9: presentation also reads `viewBoxes` and `radius`.
 - ADR 10, row `ui`, "Gets": "`MapData`, for the line of sight of the name tags".
 - ADR 13, the model table (T29): "and the area volumes, the skill particles and the name tags".
+
+## 2026-12-30: T30 bot skill and weapon use
+
+Decisions 526 to 547 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text for the rules of play is at the end of this section.
+
+526. **The triggers of T30** (night choice, owner review pending; T30; T32, T34; PLAN 9; as 489). `BotTrigger` names only the five triggers of Bolt and Mast, and `None`. The delivery `back`, and `aim_ally` with a trigger that names no teammate, come with the first skill that uses them.
+527. **What `enemy_group` counts** (night choice, owner review pending; T30; PLAN 9). Every belief counts, also a heard or a remembered one, and the enemy in the middle counts itself. So `t1` = 2 is a pair.
+528. **Skills and the reaction** (night choice, owner review pending; T30; PLAN 9; as 398 and 408). A visible enemy counts for each trigger but `fight_start` only after its reaction, because PLAN 9 defines the reaction as the delay before aiming. `fight_start` is true in one decision only, which can come before the reaction ends.
+529. **The wait for the aim** (night choice, owner review pending; T30; T31; PLAN 9). A bot turns to the aim point of a skill for at most `kSkillAimTicks`, 1 s **[tune]**, because a turn has a speed limit. It presses when its view arrives. The trigger must stay true meanwhile. The view goes to the skill before the weapon.
+530. **No aim error for a skill** (night choice, owner review pending; T30; PLAN 9). PLAN 9 gives the error for the weapon.
+531. **Two hurt teammates** (night choice, owner review pending; T30; PLAN 9). `ally_low` names the one with the lowest health.
+532. **`engage` with several enemies** (night choice, owner review pending; T30; PLAN 9). The nearest of the visible enemies between `t1` and `t2` counts. A nearer enemy under `t1` does not stop the use, because PLAN 9 asks for "a visible enemy". No acceptance test decides it, but `tests/skill_use_test.cpp` does.
+533. **The weapon with no target** (night choice, owner review pending; T30; PLAN 9). The bot keeps the weapon in hand. PLAN 9 gives a rule for a target only, and a change to the base weapon would cost two switches each time an enemy hides.
+534. **Ammunition** (night choice, owner review pending; T30; PLAN 9). It is the magazine plus the reserve. So a bot reloads its signature weapon in a fight.
+535. **The zoom before a shot** (night choice, owner review pending; T30; PLAN 9). A bot that zooms fires only when the zoom is active. Otherwise each shot after the first would have no zoom, because a shot ends it.
+536. **The teammate of `Retreat`** (night choice, owner review pending; T30; PLAN 9; as 378). Every Protect delivery but `self` works on allies. The nearest teammate is the one with the shortest travel time, as for "Help".
+537. **A bot that retreats walks on** (night choice, owner review pending; T30; PLAN 9; limits 406). It does not stop to shoot.
+538. **The smoke test of milestone 5** (night choice, owner review pending; T30; PLAN 12). The seeds 1, 2 and 3 together use each skill once, not each seed alone.
+539. **Float on the ground** (open point for T31, no change made; night choice, owner review pending; T30). Float does nothing for a bot that stays on the ground, because a bot does not jump for it. In the smoke test the bots use it 70 to 80 times per seed.
+540. **From `Fight` to `Retreat`** (open point for T31, no change made; night choice, owner review pending; T30). A bot with the goal "Fight" leaves it for "Retreat" only at health 13 or less, because the current goal counts 1.15 times.
+541. **Unlock of the tests of T21 and T22** (night choice, owner review pending; T30; T21 and T22, unlocked by T30). Under the mode "no stops". `GoalKind` has the new value `Retreat`, so `name` in `decide.h` of T21 has one more case, commit 2bd04a5. PLAN 9 lets bots zoom and use skills, so the case of criterion R13 in `match_test.cpp` of T22 allows those four buttons too, commit 07ae105. Walk and crouch stay forbidden. No other assertion changed.
+542. **Names of T30** (night choice, owner review pending; T30; ADR 6). `BotTrigger`, `SkillRow::botTrigger`, `t1`, `t2`. `WeaponRow::botRangeMin`, `botRangeMax`. `DifficultyRow::skillUse`. `kSkillUseRadius` and `isVisible` in `bots/perception.h`. `kZoomDistance`, `kMinViewDistance`, `turnBetween`, `chooseWeaponSlot`, `weaponSlotInUse`, `Gunner::hasReacted` and the parameter `skillView` of `Gunner::act` in `bots/gunner.h`. `kSkillAimTicks`, `drawSkillUse`, `SkillSituation`, `SkillAim`, `skillAim`, `SkillCommand` and `SkillUser` in `bots/skill_use.h`. `GoalKind::Retreat`, `kRetreatScore` and `kRetreatHealth` in `bots/bot.h`.
+543. **The strafe while a skill has the view** (night choice, owner review pending; T30; PLAN 9; as 416). The strafe stays across the view of the weapon, because the bot looked for a drop on that way.
+544. **The range of a skill use** (night choice, owner review pending; T30; PLAN 9). A row with `range` 0 has no limit. The distance runs from the eye.
+545. **The tick of a request** (night choice, owner review pending; T30; PLAN 8, 9). In the command that requests a switch the bot holds no fire, reload or zoom, because the simulation starts the switch first. In the command that starts a reload it holds no zoom.
+546. **A waiting skill with a running timer** (night choice, owner review pending; T30; PLAN 9). Two skills can wait together. Movement has the view before Control, and Control before Protect. The time of each runs also while another one has the view.
+547. **The way of an `aim_point` skill** (night choice, owner review pending; T30, found by the code review; PLAN 9, 14; follows from 527). The trigger is false when the ray from the eye to the floor under the group stops more than `radius` units before that floor. A bot also counts enemies that it hears or remembers, so the group is often behind a wall. The area then lay at the wall and the cooldown was lost: in the smoke test of the first version 51 of 108 uses of Slow field were more than the radius away from the group. With the rule it is 0 of 68. A stop inside the radius is allowed, because the area still reaches the group.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 9, "Skill use": "A visible enemy counts for each trigger but `fight_start` only after the reaction. The bot turns to the aim point for at most 1 s and presses when its view arrives. The skill has no aim error."
+- PLAN 9, "Skill use", `enemy_group`: "A heard or a remembered enemy counts too, and the enemy in the middle counts itself." `engage`: "The nearest visible enemy in that range counts." `ally_low`: "With several such teammates the one with the lowest health counts."
+- PLAN 9, "Skill use": "When `range` is above 0, a trigger is false for an aim point further than `range` from the eye."
+- PLAN 9, "Skill use", `aim_point`: "The trigger is false when a wall stops the ray more than `radius` units before that point."
+- PLAN 9, "Skill use": "Several skills can wait for their aim. The view goes to Movement, then Control, then Protect, and to the weapon last. The time of each skill runs also while another one has the view."
+- PLAN 9, "Gunplay": "Ammunition is the magazine plus the reserve."
+- PLAN 9, "Gunplay": "While a skill has the view, the strafe stays across the view of the weapon. In the command that requests a switch the bot holds no fire, reload or zoom, and in the command that starts a reload it holds no zoom."
+- PLAN 9, "Decisions", `Retreat`: "The nearest teammate is the one with the shortest travel time. Every Protect delivery but `self` counts as a skill that works on allies."
+- PLAN 9, "Gunplay": "With no target the bot keeps its weapon. A bot that zooms fires only when the zoom is active."
+- PLAN 9, "Decisions": "A bot that retreats does not stop to shoot."
+- ADR 9, the four stages: "skill use" beside "aiming".

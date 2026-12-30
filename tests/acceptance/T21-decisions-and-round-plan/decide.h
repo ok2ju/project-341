@@ -62,6 +62,8 @@ inline const char *name(p341::GoalKind kind) {
     switch (kind) {
     case p341::GoalKind::Fight:
         return "Fight";
+    case p341::GoalKind::Retreat:
+        return "Retreat";
     case p341::GoalKind::Zone:
         return "Zone";
     case p341::GoalKind::Help:

@@ -24,6 +24,7 @@ inline constexpr float kFootstepRadius = 400.0f;
 inline constexpr float kLandRadius = 400.0f;
 inline constexpr float kJumpRadius = 400.0f;
 inline constexpr float kJumpPadRadius = 600.0f;
+inline constexpr float kSkillUseRadius = 600.0f;
 
 // The hearing radius of an event. 0: a bot does not hear this event.
 constexpr float hearingRadius(EventType type) {
@@ -38,6 +39,8 @@ constexpr float hearingRadius(EventType type) {
         return kJumpRadius;
     case EventType::JumpPad:
         return kJumpPadRadius;
+    case EventType::SkillUse:
+        return kSkillUseRadius;
     default:
         return 0.0f;
     }
@@ -53,6 +56,11 @@ struct Belief {
     glm::vec3 position;    // the believed origin
     bool crouched = false; // when the bot last saw it. A sound gives false
 };
+
+// True when the bot sees the enemy now.
+constexpr bool isVisible(const Belief &belief) {
+    return belief.source == BeliefSource::Seen && belief.age == 0;
+}
 
 // The first stage of a bot (ADR 9): the only code of `bots` that reads an enemy from WorldState.
 // It applies the rules of PLAN 9:

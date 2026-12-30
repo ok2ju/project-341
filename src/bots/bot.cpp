@@ -1,6 +1,7 @@
 #include "bots/bot.h"
 
 #include "sim/limits.h"
+#include "sim/skill.h"
 #include "sim/weapon.h"
 #include "sim/world_state.h"
 
@@ -57,10 +58,6 @@ int nearestReachable(const NavGraph &graph, glm::vec3 target, std::span<const fl
     return nearest;
 }
 
-bool isVisible(const Belief &belief) {
-    return belief.source == BeliefSource::Seen && belief.age == 0;
-}
-
 // Each function below gives the goal of one row of the table in PLAN 9, or nothing when its
 // condition is false. The beliefs and the teammates come in slot order, so the lowest slot wins on
 // a tie.
@@ -101,25 +98,58 @@ std::optional<ScoredGoal> zoneGoal(const World &world, int slot) {
     };
 }
 
+// The teammate with the shortest way from the bot, or -1 when no path reaches one in `mostSeconds`.
 // `times` are the travel times from the bot.
-std::optional<ScoredGoal> helpGoal(const World &world, const NavGraph &graph, const BotTeam &team,
-                                   std::span<const int> teammates, std::span<const float> times) {
-    if (graph.nodes.empty()) {
-        return std::nullopt;
-    }
+int nearestTeammate(const World &world, const NavGraph &graph, std::span<const int> teammates,
+                    std::span<const float> times, float mostSeconds) {
     int nearest = -1;
-    float smallest = std::numeric_limits<float>::infinity();
+    if (graph.nodes.empty()) {
+        return nearest;
+    }
+    float smallest = kNavUnreachable;
     for (const int teammate : teammates) {
-        if (!team.inFight(teammate)) {
-            continue;
-        }
         const int node = nearestNavNode(graph, playerOf(world, teammate).origin);
         const float seconds = times[static_cast<std::size_t>(node)];
-        if (seconds <= kHelpSeconds && seconds < smallest) {
+        if (seconds <= mostSeconds && seconds < smallest) {
             smallest = seconds;
             nearest = teammate;
         }
     }
+    return nearest;
+}
+
+// True when `player` has a Protect skill that can reach a teammate.
+bool canProtectOthers(const PlayerState &player) {
+    const uint8_t skill = skillOf(player, SkillCategory::Protect);
+    return skill != kNone && skillTable()[skill].delivery != SkillDelivery::Self;
+}
+
+std::optional<ScoredGoal> retreatGoal(const World &world, const NavGraph &graph,
+                                      const PlayerState &player, std::vector<int> teammates,
+                                      std::span<const float> times) {
+    if (player.health >= kRetreatHealth) {
+        return std::nullopt;
+    }
+    std::erase_if(teammates, [&](int other) { return !canProtectOthers(playerOf(world, other)); });
+    const int nearest = nearestTeammate(world, graph, teammates, times, kNavUnreachable);
+    if (nearest == -1) {
+        return std::nullopt;
+    }
+    return ScoredGoal{
+        .goal =
+            {
+                .kind = GoalKind::Retreat,
+                .target = playerOf(world, nearest).origin,
+                .slot = nearest,
+            },
+        .score = kRetreatScore,
+    };
+}
+
+std::optional<ScoredGoal> helpGoal(const World &world, const NavGraph &graph, const BotTeam &team,
+                                   std::vector<int> teammates, std::span<const float> times) {
+    std::erase_if(teammates, [&](int other) { return !team.inFight(other); });
+    const int nearest = nearestTeammate(world, graph, teammates, times, kHelpSeconds);
     if (nearest == -1) {
         return std::nullopt;
     }
@@ -204,18 +234,30 @@ UserCmd Bot::think(const World &world, const NavGraph &graph, BotTeam &team) {
         const auto isInFight = [&](int other) { return team.inFight(other); };
         hadContact = hadContact || !beliefs().empty() || team.inFight(slot) ||
                      std::ranges::any_of(livingTeammates(world, slot), isInFight);
-        if ((world.state().tick + static_cast<uint64_t>(slot)) % kDecisionTicks == 0) {
+        const bool isDecision =
+            (world.state().tick + static_cast<uint64_t>(slot)) % kDecisionTicks == 0;
+        const bool wasInFight = currentGoal.kind == GoalKind::Fight;
+        if (isDecision) {
             decide(world, graph, team);
         }
-        const int fightSlot = currentGoal.kind == GoalKind::Fight ? currentGoal.slot : -1;
-        const Footwork footwork =
-            gunnerStage.plan(world, weaponTable()[kBaseWeapon], difficultyRow(team.difficulty()),
-                             beliefs(), fightSlot, rng);
+        const bool isInOwnFight = currentGoal.kind == GoalKind::Fight;
+        const DifficultyRow &difficulty = difficultyRow(team.difficulty());
+        // Never kNone: only a weapon that the player carries comes into its hand.
+        const WeaponRow &weapon = weaponTable()[weaponInSlot(player, weaponSlotInUse(player))];
+        const Footwork footwork = gunnerStage.plan(world, weapon, difficulty, beliefs(),
+                                                   isInOwnFight ? currentGoal.slot : -1, rng);
+        const std::optional<glm::vec3> newFight =
+            isInOwnFight && !wasInFight ? std::optional(currentGoal.target) : std::nullopt;
+        const SkillCommand skills = useSkills(world, difficulty, newFight, isDecision);
         const UserCmd movement = move(world, graph, footwork);
-        return gunnerStage.act(world, movement, idleView(world, team, movement));
+        UserCmd cmd =
+            gunnerStage.act(world, movement, idleView(world, team, movement), skills.view);
+        cmd.buttons |= skills.buttons;
+        return cmd;
     }
     currentGoal = holdGoal(player);
     gunnerStage.reset(slot);
+    skillUser.reset();
     team.release(slot);
     // An empty command has yaw 0 and would turn the player.
     UserCmd cmd{};
@@ -230,6 +272,7 @@ void Bot::startRound(int humanSlot) {
     stuckBefore = stuckEvents();
     follower.reset(slot, humanSlot);
     gunnerStage.reset(slot);
+    skillUser.reset();
     hasStarted = true;
     hadContact = false;
 }
@@ -241,6 +284,7 @@ void Bot::decide(const World &world, const NavGraph &graph, BotTeam &team) {
     // In the order of GoalKind.
     const auto candidates = std::to_array<std::optional<ScoredGoal>>({
         fightGoal(beliefs(), player),
+        retreatGoal(world, graph, player, livingTeammates(world, slot), times),
         zoneGoal(world, slot),
         helpGoal(world, graph, team, livingTeammates(world, slot), times),
         lanePostGoal(world, team, slot, hadContact),
@@ -273,7 +317,27 @@ void Bot::decide(const World &world, const NavGraph &graph, BotTeam &team) {
         node == -1 ? currentGoal.target : graph.nodes[static_cast<std::size_t>(node)].origin;
 }
 
-// The movement to the goal. A bot that shoots or strafes only yields to the human.
+// The skill stage. The bot may act on every enemy that it knows, but on one that it sees only after
+// the reaction. `newFight` has no such limit (PLAN 9: the trigger is the change of the goal).
+SkillCommand Bot::useSkills(const World &world, const DifficultyRow &difficulty,
+                            std::optional<glm::vec3> newFight, bool isDecision) {
+    std::array<Belief, kMaxTeamSize> known{};
+    std::size_t count = 0;
+    for (const Belief &belief : beliefs()) {
+        if (!isVisible(belief) || gunnerStage.hasReacted(belief.slot)) {
+            known[count] = belief;
+            ++count;
+        }
+    }
+    const SkillSituation situation{
+        .beliefs = {known.data(), count},
+        .newFight = newFight,
+    };
+    return skillUser.update(world, slot, difficulty, situation, isDecision, rng);
+}
+
+// The movement to the goal. A bot that shoots or strafes only yields to the human, but a bot that
+// retreats walks on.
 UserCmd Bot::move(const World &world, const NavGraph &graph, Footwork footwork) {
     isTravelling = false;
     if (graph.nodes.empty()) {
@@ -283,7 +347,8 @@ UserCmd Bot::move(const World &world, const NavGraph &graph, Footwork footwork) 
     const bool isNearHuman =
         currentGoal.kind == GoalKind::Follow &&
         glm::distance(player.origin, playerOf(world, currentGoal.slot).origin) <= kEscortDistance;
-    if (footwork != Footwork::Goal || currentGoal.kind == GoalKind::Fight ||
+    const bool isRetreating = currentGoal.kind == GoalKind::Retreat;
+    if ((footwork != Footwork::Goal && !isRetreating) || currentGoal.kind == GoalKind::Fight ||
         currentGoal.kind == GoalKind::Hold || isNearHuman) {
         return follower.stand(world, graph, player.yaw);
     }

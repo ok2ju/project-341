@@ -45,7 +45,8 @@ p341_add_module(bots
     bots/nav_graph.cpp bots/nav_graph.h
     bots/nav_search.cpp
     bots/path_follower.cpp bots/path_follower.h
-    bots/perception.cpp bots/perception.h)
+    bots/perception.cpp bots/perception.h
+    bots/skill_use.cpp bots/skill_use.h)
 target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 
 p341_add_module(render

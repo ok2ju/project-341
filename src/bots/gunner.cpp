@@ -29,6 +29,7 @@ constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
             .headAim = 0.05f,
             .recoilCompensation = 0.0f,
             .burstShots = 12,
+            .skillUse = 0.3f,
         },
         {
             .reactionTicks = 57, // 450 ms
@@ -37,6 +38,7 @@ constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
             .headAim = 0.15f,
             .recoilCompensation = 0.25f,
             .burstShots = 9,
+            .skillUse = 0.5f,
         },
         {
             .reactionTicks = 40, // 320 ms
@@ -45,6 +47,7 @@ constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
             .headAim = 0.3f,
             .recoilCompensation = 0.5f,
             .burstShots = 7,
+            .skillUse = 0.7f,
         },
         {
             .reactionTicks = 29, // 230 ms
@@ -53,6 +56,7 @@ constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
             .headAim = 0.45f,
             .recoilCompensation = 0.75f,
             .burstShots = 5,
+            .skillUse = 0.85f,
         },
         {
             .reactionTicks = 20, // 160 ms
@@ -61,6 +65,7 @@ constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
             .headAim = 0.6f,
             .recoilCompensation = 0.9f,
             .burstShots = 4,
+            .skillUse = 1.0f,
         },
     },
 };
@@ -68,24 +73,14 @@ constexpr std::array<DifficultyRow, kMaxDifficulty> kDifficultyRows{
 // NOLINTEND(readability-magic-numbers): the end of the table
 
 constexpr float kFullTurn = 360.0f;
-constexpr float kMinViewDistance = 1.0f; // units, a nearer point gives no direction
-constexpr int kDropSamples = 4;          // of the drop test, up to kStrafeLookAhead
+constexpr int kDropSamples = 4; // of the drop test, up to kStrafeLookAhead
 constexpr float kDropSampleStep = kStrafeLookAhead / kDropSamples; // units
 
 ViewAngles viewOf(const PlayerState &player) { return {.yaw = player.yaw, .pitch = player.pitch}; }
 
 float speedOf(const PlayerState &player) { return glm::length(glm::vec2(player.velocity)); }
 
-bool isVisible(const Belief &belief) {
-    return belief.source == BeliefSource::Seen && belief.age == 0;
-}
-
 std::size_t indexOf(int slot) { return static_cast<std::size_t>(slot % kMaxTeamSize); }
-
-// The turn from one view to another: x yaw, the short way, and y pitch, in degrees.
-glm::vec2 turnBetween(ViewAngles from, ViewAngles to) {
-    return {std::remainder(to.yaw - from.yaw, kFullTurn), to.pitch - from.pitch};
-}
 
 // The view after a turn from `from` toward `to` by at most `limit` degrees.
 ViewAngles turnToward(ViewAngles from, ViewAngles to, float limit) {
@@ -165,6 +160,26 @@ ViewAngles viewToPoint(const PlayerState &player, glm::vec3 point) {
     };
 }
 
+glm::vec2 turnBetween(ViewAngles from, ViewAngles to) {
+    return {std::remainder(to.yaw - from.yaw, kFullTurn), to.pitch - from.pitch};
+}
+
+uint8_t chooseWeaponSlot(const PlayerState &player, float distance) {
+    const uint8_t weapon = weaponInSlot(player, kSignatureSlot);
+    if (weapon == kNone) {
+        return kBaseSlot;
+    }
+    const WeaponRow &row = weaponTable()[weapon];
+    constexpr std::size_t kIndex = kSignatureSlot - kBaseSlot;
+    const bool hasAmmo = player.magazine[kIndex] > 0 || player.reserve[kIndex] != 0;
+    const bool isInRange = distance >= row.botRangeMin && distance <= row.botRangeMax;
+    return hasAmmo && isInRange ? kSignatureSlot : kBaseSlot;
+}
+
+uint8_t weaponSlotInUse(const PlayerState &player) {
+    return player.switchTimer > 0 ? player.pendingSlot : player.weaponSlot;
+}
+
 void Gunner::reset(int newSlot) {
     *this = Gunner{};
     slot = newSlot;
@@ -175,16 +190,30 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
     const PlayerState &player = world.state().players[static_cast<std::size_t>(slot)];
     updateSights(beliefs);
     countShots(world);
-    const Belief *target = chooseTarget(player, difficulty, beliefs, fightSlot);
+    reactionTicks = difficulty.reactionTicks;
+    const Belief *target = chooseTarget(player, beliefs, fightSlot);
     targetSlot = target == nullptr ? -1 : target->slot;
     turnLimit = difficulty.turnSpeed * kTickSeconds;
 
-    const int32_t shots = player.magazine[0];
+    const uint8_t slotInUse = weaponSlotInUse(player);
+    const float distance =
+        target == nullptr ? 0.0f : glm::distance(player.origin, target->position);
+    request = 0;
+    if (target != nullptr && player.switchTimer == 0) {
+        const uint8_t best = chooseWeaponSlot(player, distance);
+        request = best == slotInUse ? uint8_t{0} : best;
+    }
+    const bool isSwitching = player.switchTimer > 0 || request != 0;
+
+    const auto index = static_cast<std::size_t>(slotInUse - kBaseSlot);
+    const int32_t shots = player.magazine[index];
     const bool isReloading = player.reloadTimer > 0;
     const bool seesEnemy = std::ranges::any_of(beliefs, isVisible);
-    wantsReload = !isReloading && (shots == 0 || (!seesEnemy && 2 * shots < row.magazine));
+    wantsReload = !isReloading && !isSwitching && player.reserve[index] != 0 &&
+                  (shots == 0 || (!seesEnemy && 2 * shots < row.magazine));
     mustStop = row.spreadMove > kStopSpreadMove;
     canFire = false;
+    canZoom = false;
     strafe = 0.0f;
     if (target == nullptr) {
         return Footwork::Goal;
@@ -204,8 +233,9 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
                             -kMaxPitch, kMaxPitch),
     };
     const bool hasReload = isReloading || wantsReload;
-    canFire = world.state().phase == MatchPhase::Playing && !hasReload &&
+    canFire = world.state().phase == MatchPhase::Playing && !hasReload && !isSwitching &&
               shotsOfBurst < difficulty.burstShots;
+    canZoom = row.zoomFov > 0.0f && distance > kZoomDistance && !hasReload && !isSwitching;
 
     if (fightSlot != -1 && player.grounded && (hasReload || !mustStop)) {
         planStrafe(world, player, rng);
@@ -214,19 +244,28 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
     return mustStop && !hasReload ? Footwork::Stand : Footwork::Goal;
 }
 
-UserCmd Gunner::act(const World &world, const UserCmd &movement, ViewAngles idleView) {
+UserCmd Gunner::act(const World &world, const UserCmd &movement, ViewAngles idleView,
+                    std::optional<ViewAngles> skillView) {
     const PlayerState &player = world.state().players[static_cast<std::size_t>(slot)];
     if (targetSlot == -1) {
         wanted = idleView;
     }
-    const ViewAngles view = turnToward(viewOf(player), wanted, turnLimit);
+    const ViewAngles weaponView = turnToward(viewOf(player), wanted, turnLimit);
+    const ViewAngles view =
+        skillView ? turnToward(viewOf(player), *skillView, turnLimit) : weaponView;
 
-    const glm::vec2 direction = (glm::vec2(viewForward(player.yaw, 0.0f)) * movement.forward) +
-                                (glm::vec2(viewRight(player.yaw)) * movement.right);
+    const bool isMoving = movement.forward != 0.0f || movement.right != 0.0f;
+    glm::vec2 direction = (glm::vec2(viewForward(player.yaw, 0.0f)) * movement.forward) +
+                          (glm::vec2(viewRight(player.yaw)) * movement.right);
+    if (!isMoving && skillView) {
+        // `planStrafe` looked for a drop across the view of the weapon, so the strafe stays there.
+        direction = glm::vec2(viewRight(weaponView.yaw)) * strafe;
+    }
     UserCmd cmd = moveCommand(direction, view.yaw);
     cmd.pitch = view.pitch;
     cmd.buttons = movement.buttons;
-    if (movement.forward == 0.0f && movement.right == 0.0f) {
+    cmd.weapon = request;
+    if (!isMoving && !skillView) {
         cmd.right = strafe;
     }
 
@@ -236,7 +275,13 @@ UserCmd Gunner::act(const World &world, const UserCmd &movement, ViewAngles idle
     // A player moves before it shoots in one tick, so a movement would speed the shot up.
     const bool isStill =
         cmd.forward == 0.0f && cmd.right == 0.0f && speedOf(player) <= kSpreadSpeedMin;
-    if (canFire && (isStill || !mustStop) && glm::length(turnBetween(view, wanted)) <= kFireAngle) {
+    const bool isZooming = canZoom && isStill;
+    if (isZooming) {
+        cmd.buttons |= kButtonZoom;
+    }
+    // A shot ends the zoom, so the bot waits for it again before the next shot.
+    if (canFire && (isStill || !mustStop) && (!isZooming || player.zoomed) &&
+        glm::length(turnBetween(view, wanted)) <= kFireAngle) {
         cmd.buttons |= kButtonFire;
     }
     return cmd;
@@ -261,13 +306,16 @@ void Gunner::updateSights(std::span<const Belief> beliefs) {
     }
 }
 
-const Belief *Gunner::chooseTarget(const PlayerState &player, const DifficultyRow &difficulty,
-                                   std::span<const Belief> beliefs, int fightSlot) const {
+bool Gunner::hasReacted(int enemySlot) const {
+    return sights[indexOf(enemySlot)].reactionAge >= reactionTicks;
+}
+
+const Belief *Gunner::chooseTarget(const PlayerState &player, std::span<const Belief> beliefs,
+                                   int fightSlot) const {
     const Belief *nearest = nullptr;
     float smallest = std::numeric_limits<float>::infinity();
     for (const Belief &belief : beliefs) { // in slot order, so the lowest slot wins on a tie
-        if (!isVisible(belief) ||
-            sights[indexOf(belief.slot)].reactionAge < difficulty.reactionTicks) {
+        if (!isVisible(belief) || !hasReacted(belief.slot)) {
             continue;
         }
         if (int{belief.slot} == fightSlot) {
