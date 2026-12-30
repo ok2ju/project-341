@@ -21,17 +21,18 @@ int playerCount(const WorldState &state) {
         state.players, [](const PlayerState &player) { return player.active; }));
 }
 
-// Gives each active slot its character: the list of its team in the options, or else the picks of
+// Gives each active slot its character: the list of its team in the options, or else its part of
 // the auto-draft, which runs for both teams in every match (PLAN 15).
 void fillCharacters(const Options &options, uint64_t seed, MatchConfig &config) {
-    const DraftState draft = autoDraft(seed, config.teamSize, config.bansPerTeam, characterTable());
+    const auto drafted = draftCharacters(
+        autoDraft(seed, config.teamSize, config.bansPerTeam, characterTable()), kNone);
     const int activeSlots = config.solo ? 1 : kMaxPlayers;
     for (int slot = 0; slot < activeSlots; ++slot) {
         const auto team = static_cast<std::size_t>(teamOf(slot));
         const auto index = static_cast<std::size_t>(slot % kMaxTeamSize);
         const std::vector<uint8_t> &list = team == 0 ? options.charactersA : options.charactersB;
         if (list.empty()) {
-            config.characters[slot] = draft.picks[team][index];
+            config.characters[slot] = drafted[static_cast<std::size_t>(slot)];
         } else if (index < list.size()) {
             config.characters[slot] = list[index];
         }

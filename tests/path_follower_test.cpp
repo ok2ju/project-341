@@ -273,6 +273,126 @@ TEST_CASE("path follower: an arrival ends the stuck window") {
     CHECK(follower.stuckEvents() == 0);
 }
 
+// Decision 582. Each way there and back takes one stuck window and ends before an arrival, so only
+// the way between the two ends of the window shows that the follower is not blocked.
+TEST_CASE("path follower: a follower that turns round is not stuck") {
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 west = nodeOrigin(graph, {-192.0f, 0.0f}, 0.0f);
+    const glm::vec3 east = nodeOrigin(graph, {192.0f, 0.0f}, 0.0f);
+    World world;
+    startWorld(world, map, neutralMatchConfig());
+    const glm::vec3 start = nodeOrigin(graph, {0.0f, 0.0f}, 0.0f);
+    players::placeOnGround(world, kSlot, start);
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    int arrivals = 0;
+    int returns = 0; // windows of the old rule that end near their start
+    glm::vec3 windowStart = start;
+    for (int call = 0; call < 10 * kStuckWindowTicks; ++call) {
+        const glm::vec3 origin = playerOf(world, kSlot).origin;
+        if (call % kStuckWindowTicks == 0) {
+            returns += call > 0 && glm::distance(origin, windowStart) < kStuckDistance ? 1 : 0;
+            windowStart = origin;
+        }
+        const glm::vec3 goal = call % kStuckWindowTicks < kStuckWindowTicks / 2 ? east : west;
+        arrivals += hasReached(playerOf(world, kSlot), goal) ? 1 : 0;
+        stepAndTick(world, follower, graph, kSlot, goal, 0.0f);
+    }
+    CHECK(arrivals == 0);
+    CHECK(returns > 5);
+    CHECK(follower.stuckEvents() == 0);
+}
+
+// Decision 582. A jump in place lifts the player more than kStuckDistance, and it is still stuck.
+// The enemy stands on the edge of the block, so no jump gets up there.
+TEST_CASE("path follower: a follower that jumps in place is stuck (table: 2 rows)") {
+    const MapData map = blockRingMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 nearGoal = nodeOrigin(graph, {256.0f, 0.0f}, 0.0f);
+    const glm::vec3 farGoal = nodeOrigin(graph, {288.0f, 0.0f}, 0.0f);
+    for (const bool movesGoal : {false, true}) {
+        CAPTURE(movesGoal);
+        World world;
+        startWorld(world, map, neutralMatchConfig());
+        players::placeOnGround(world, players::kEnemy, {150.0f, 0.0f, 64.0f});
+        players::placeOnGround(
+            world, kSlot, nodeOrigin(graph, {0.0f, 0.0f}, 0.0f) + glm::vec3(88.0f, 0.0f, 0.0f));
+        PathFollower follower;
+        follower.reset(kSlot, -1);
+        int jumps = 0;
+        for (int call = 0; call < 4 * kStuckWindowTicks && follower.stuckEvents() == 0; ++call) {
+            const bool isNear = movesGoal && call % kStuckWindowTicks >= kStuckWindowTicks / 2;
+            const UserCmd cmd =
+                stepAndTick(world, follower, graph, kSlot, isNear ? nearGoal : farGoal, 0.0f);
+            jumps += (cmd.buttons & kButtonJump) != 0 ? 1 : 0;
+        }
+        CHECK(jumps >= 1);
+        CHECK(follower.stuckEvents() == 1);
+    }
+}
+
+// Decision 582. The follower circles between a teammate that rests and an enemy that stands, in a
+// space wider than kStuckDistance. Its destination does not move, so it is stuck and gets out.
+TEST_CASE("path follower: a follower that circles in a small space is stuck") {
+    const MapData map = movement::arenaMap();
+    const NavGraph graph = buildNavGraph(map);
+    const int goal = nav::nodeAt(graph, -1824.0f, 32.0f, 0.0f);
+    REQUIRE(goal >= 0);
+    World world;
+    startWorld(world, map, twoOnEachTeam());
+    players::placeOnGround(world, 1, nodeOrigin(graph, {-64.0f, -160.0f}, 0.0f));
+    players::placeOnGround(world, players::kEnemy, nodeOrigin(graph, {0.0f, -192.0f}, 0.0f));
+    players::placeOnGround(world, kSlot, nodeOrigin(graph, {352.0f, -32.0f}, 0.0f));
+    PathFollower follower;
+    follower.reset(kSlot, -1);
+    checkArrival(travel(world, follower, graph, kSlot, goal, 30 * kTickRate));
+    CHECK(follower.stuckEvents() >= 1);
+}
+
+// Decision 582. The test moves the player away and back inside one window, and the destination
+// once. Both must be kStuckDistance, or the follower is stuck.
+TEST_CASE("path follower: how far a turn must go to be no stuck event (table: 4 rows)") {
+    struct Row {
+        float walk;
+        float goalMove;
+        int events;
+    };
+    const Row rows[] = {
+        {kStuckDistance, kStuckDistance, 0},
+        {kStuckDistance - 1.0f, kStuckDistance, 1},
+        {kStuckDistance, kStuckDistance - 1.0f, 1},
+        {kStuckDistance, 0.0f, 1},
+    };
+    const MapData map = yardMap();
+    const NavGraph graph = buildNavGraph(map);
+    const glm::vec3 start = nodeOrigin(graph, {-128.0f, 0.0f}, 0.0f);
+    const glm::vec3 goal = nodeOrigin(graph, {128.0f, 0.0f}, 0.0f);
+    for (const Row &row : rows) {
+        CAPTURE(row.walk);
+        CAPTURE(row.goalMove);
+        World world;
+        startWorld(world, map, neutralMatchConfig());
+        PathFollower follower;
+        follower.reset(kSlot, -1);
+        for (int call = 0; call <= kStuckWindowTicks; ++call) {
+            const bool isAway = call == kStuckWindowTicks / 2;
+            players::placeOnGround(world, kSlot,
+                                   start + glm::vec3(isAway ? row.walk : 0.0f, 0.0f, 0.0f));
+            const float move = call > kStuckWindowTicks / 2 ? row.goalMove : 0.0f;
+            follower.step(world, graph, goal + glm::vec3(move, 0.0f, 0.0f), 0.0f);
+        }
+        CHECK(follower.stuckEvents() == row.events);
+
+        // A turn excuses its own window only.
+        for (int call = 0; call < kStuckWindowTicks; ++call) {
+            players::placeOnGround(world, kSlot, start);
+            follower.step(world, graph, goal + glm::vec3(row.goalMove, 0.0f, 0.0f), 0.0f);
+        }
+        CHECK(follower.stuckEvents() == row.events + 1);
+    }
+}
+
 // Decision 361. At full speed the second waypoint counts too: the first one is too near to slow
 // down in time. The goal is that second waypoint, at the edge of the ledge.
 TEST_CASE("path follower: a fast follower slows down two waypoints before the edge") {

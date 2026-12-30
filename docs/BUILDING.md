@@ -122,19 +122,19 @@ A headless run plays N ticks as fast as it can. When a match ends before that, t
 
 ```
 ticks=75000
-hash=b4082bfe0cd84cff
+hash=75e7fe66d95e5935
 matches=1
-winners=b
-rounds_a=4
-rounds_b=7
+winners=a
+rounds_a=8
+rounds_b=4
 draws=0
-kills_a=34
-kills_b=46
-stuck=13
+kills_a=47
+kills_b=29
+stuck=2
 invalid=0
 tick_ms_p50=0.01
-tick_ms_p99=0.39
-tick_ms_max=0.86
+tick_ms_p99=0.37
+tick_ms_max=0.94
 ```
 
 - `hash` is the hash of the world after the last tick. The same build gives the same hash for the same flags. Another compiler can give another one.

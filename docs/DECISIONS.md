@@ -1049,3 +1049,35 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 6.6: `Area::way`, `PlayerState::airEffect` and `chargeTimer`.
 - ADR 6.7: "`Charge`: no event while it charges. The release of a full charge has the events of `Hitscan`." "For a teleport, `pos` and `pos2` of `SkillUse` are the origins before and after it."
 - ADR 6.9: `bots` also reads `fireInterval` and `chargeTicks` of a weapon.
+
+## 2026-12-30: T36 draft
+
+Decisions 574 to 583 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+574. **Several bans per team** (night choice, owner review pending; T36; T38; PLAN 15). They alternate: first, second, first, second. PLAN 15 describes one ban per team.
+575. **One turn is one character** (night choice, owner review pending; T36; PLAN 15). "Second 2" is two turns of the second team.
+576. **The limits of a draft** (night choice, owner review pending; T36; PLAN 15). A team bans at most 5 characters (`kMaxBansPerTeam`), because `DraftState` has no pointers and needs a limit. A `teamSize` or `bansPerTeam` outside its limits counts as the nearest limit.
+577. **The random numbers of the draft** (night choice, owner review pending; T36; decision 469; ADR 6.10). Each turn has its own number of stream 13: draw 0 is the coin, and draw k + 1 belongs to turn k. A choice of the human moves no later number. `DraftState` holds the seed and no generator. The small-roster rule keeps the draws of T26.
+578. **Weights of 0** (night choice, owner review pending; T36; PLAN 15). When every free character has the weight 0, the bot captain gives each one the same chance, so a draft always ends. The small-roster rule still never picks a row of weight 0.
+579. **A finished draft takes no character** (night choice, owner review pending; T36; ADR 6.10). `draftApply` is empty then too.
+580. **A wrong character of the human** (night choice, owner review pending; T36; T38; ADR 6.10). `draftCharacters` with a character that is not a pick of team A acts as with `kNone`.
+581. **Names of T36** (night choice, owner review pending; T36; ADR 6.10). `kMaxBansPerTeam`, `kMaxDraftTurns`, and the fields `seed`, `turns`, `turnCount`, `turnsDone`, `bans` and `picks` of `DraftState`. This replaces decision 470.
+582. **RULE CHANGE: a bot that turns round is not stuck** (night choice, owner review pending; T36; T19; T23; PLAN 9; decisions 357 and 430).
+    - Old rule: a stuck event compares two places 1 s apart. It counts when they are less than 32 units from each other.
+    - New rule: the same, with one exception. There is no event and no new path when, inside that second, the bot was at least 32 units away along the floor **and** its destination moved by at least 32 units. The numbers of PLAN and the limit of 20 events stay. With a destination that does not move, the new rule is exactly the old one.
+    - **This rule also defines what the stuck check counts.** So the check passes partly because it no longer counts bots that turn round. The owner should decide whether that is the meaning of "moves less than 32 units in 1 s".
+    - Why now: from T36 on, a match with no character lists has ten different characters. With the old rule the smoke test of T23 counts 11, 19 and 22 events for the seeds 1, 2 and 3, and the limit is 20.
+    - Cause, from traces of single bots: 127 of the 160 events in the seeds 1 to 12 were bots that left the 32 units and came back, often at full speed, after a new goal behind them or a moving target. Such an event also blocks a free node, so the bot takes a detour. `docs/BACKLOG.md` had this case since T32, and its entry is gone now.
+    - Trial: ten bots on `arena01`, 75,000 ticks, seeds 1 to 12. The old rule counts 11, 19, 22, 11, 6, 11, 12, 16, 14, 15, 9 and 14. The new rule counts 2, 8, 4, 2, 4, 5, 2, 2, 7, 7, 4 and 2.
+    - What the new rule can miss: a blocked bot that runs to and fro over 32 units while its destination keeps moving. In the 12 matches the exception applied to 103 of 13,919 windows. They form 96 rows at one place (within 64 units): 90 of one window, 5 of two and 1 of three. So no bot stayed at one place without an event for more than 3 s in a row through the exception.
+    - A wider rule was in the code first and the code review rejected it: a bot that gets 32 units away from a place starts a new second there, whatever its destination does. It counted 2 to 7 events, but it lost bots that are really blocked. A bot that jumps in place against a blocked ledge never counted (92 of 339 starts never arrived, and all arrive with the old and the new rule). A bot that circles between teammates and an enemy on `arena01` ran for 300 s with no event. It arrives after 17.1 s with the old and the new rule.
+    - The rule changes every match of bots, also with given lists, so the match numbers in the tickets T23 to T34 are those of the old rule.
+    - Regular tests, `tests/path_follower_test.cpp`, with four new cases: a bot that turns round, one that jumps in place, one that circles in a small space, and the two limits of 32 units with a blocked second after a turn. No older case changed.
+583. **A weaker guard in a test of T26** (open point, no change made; night choice, owner review pending; T36; T26). `match_test.cpp:127-131` looks for two seeds with different drafts and compares whole `DraftState` values. The seed is a field now, so the guard is always true. The test stays right, because the picks of the two seeds do differ. The owner can unlock the folder and compare `.picks` instead.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 9, after the stuck rule: "This rule does not apply when, inside that second, the bot was at least 32 units away along the floor and its destination moved by at least 32 units. The bot only turned round then: it picks no new path for it and counts no event."
+- PLAN 15, "Rules": "With more than one ban per team, the teams alternate. A team bans at most 5 characters."
+- PLAN 15, "Captains": "When every available character has the weight 0, each has the same chance."
+- ADR 6.10: "`draftApply` is also empty for a finished draft. Turn k uses draw k + 1 of the generator of the seed; draw 0 is the coin." "A `humanCharacter` that is not a pick of team A acts like `kNone`."
