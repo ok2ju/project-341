@@ -11,11 +11,14 @@ uniform mat4 viewProjection;
 // right, because every face of the box looks along an axis. The fragment shader normalizes them.
 uniform mat4 model;
 
+out vec3 worldPosition;
 out vec3 normal;
 out vec2 uv;
 
 void main() {
+    vec4 world = model * vec4(inPosition, 1.0);
+    worldPosition = world.xyz;
     normal = mat3(model) * inNormal;
     uv = inUv;
-    gl_Position = viewProjection * model * vec4(inPosition, 1.0);
+    gl_Position = viewProjection * world;
 }

@@ -84,6 +84,30 @@ LANES = [(0, 1216, 0), (0, -1216, 0)]  # lane 0, lane 2
 PAD = ("Jump pad", (-64, 1408, 0), (64, 1536, 8), "pad")
 PAD_TARGET = (0, 1248, 392)
 
+# (place, origin, colour, radius): the `light` entities. Each colour part is 0 to 255. [tune]
+# The list is a night design of T39 (docs/tickets/T39-lighting-pass.md) until the owner approves it.
+WARM = (255, 232, 200)
+PALE = (255, 244, 232)
+COOL = (216, 232, 255)
+LIGHTS = [
+    ("West spawn room", (-1824, 0, 256), WARM, 768),
+    ("East spawn room", (1824, 0, 256), WARM, 768),
+    ("West lobby, north", (-1440, 448, 224), WARM, 640),
+    ("West lobby, south", (-1440, -448, 224), WARM, 640),
+    ("East lobby, north", (1440, 448, 224), WARM, 640),
+    ("East lobby, south", (1440, -448, 224), WARM, 640),
+    ("Connector, north-west", (-672, 672, 224), PALE, 512),
+    ("Connector, north-east", (672, 672, 224), PALE, 512),
+    ("Connector, south-west", (-672, -672, 224), PALE, 512),
+    ("Connector, south-east", (672, -672, 224), PALE, 512),
+    ("Zone room, north-east", (160, 160, 192), COOL, 448),
+    ("Zone room, north-west", (-160, 160, 192), COOL, 448),
+    ("Zone room, south-west", (-160, -160, 192), COOL, 448),
+    ("Zone room, south-east", (160, -160, 192), COOL, 448),
+]
+MAX_LIGHTS = 16  # kMaxLights of src/map/map.h
+INTERIOR = ((-2048, -1536, 0), (2048, 1536, 640))  # the space inside the shell
+
 # --- The rules file: what the measured rules of PLAN 7 need and the map does not hold. -----------
 
 SPAWN_ROOMS = [
@@ -209,6 +233,24 @@ def check_routes():
     assert set(ZONE_DOORS) <= middles, "a zone door point is not the middle of a route"
 
 
+def check_lights():
+    """Each light is in open space inside the shell, and each side of the map has the same lights."""
+    assert len(LIGHTS) <= MAX_LIGHTS, f"more than {MAX_LIGHTS} lights"
+    solids = [(lo, hi) for _, lo, hi, _ in SHELL + FULL_HEIGHT + LOWER]
+    for name, origin, color, radius in LIGHTS:
+        assert radius > 0, f"{name}: no radius"
+        assert all(0 <= part <= 255 for part in color), f"{name}: a colour part is not 0 to 255"
+        lo, hi = INTERIOR
+        assert all(lo[i] < origin[i] < hi[i] for i in range(3)), f"{name}: outside the map"
+        for lo, hi in solids:
+            inside = all(lo[i] <= origin[i] <= hi[i] for i in range(3))
+            assert not inside, f"{name}: inside the solid {lo} {hi}"
+    # A list and not a set: a light that stands twice on one side needs two partners.
+    rows = sorted(light[1:] for light in LIGHTS)
+    turned = sorted(((-x, -y, z), color, radius) for (x, y, z), color, radius in rows)
+    assert rows == turned, "the lights of the two sides differ"
+
+
 # --- The .map text -------------------------------------------------------------------------------
 
 
@@ -273,6 +315,10 @@ def map_text():
     lines += entity(
         "target_position", [("origin", numbers(PAD_TARGET)), ("targetname", "pad_north")]
     )
+    for _, origin, color, radius in LIGHTS:
+        lines += entity(
+            "light", [("origin", numbers(origin)), ("color", numbers(color)), ("radius", radius)]
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -296,6 +342,7 @@ def main():
     check_court()
     check_spawn_rooms()
     check_routes()
+    check_lights()
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in (("arena01.map", map_text()), ("arena01.rules.toml", rules_text())):
         with open(folder / name, "w", encoding="ascii", newline="\n") as file:

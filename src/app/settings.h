@@ -39,6 +39,9 @@ struct Settings {
     bool operator==(const Settings &) const = default;
 };
 
+// The quality of this run: that of `--quality`, or that of the setting when the flag is absent.
+Quality activeQuality(const Options &options, const Settings &settings);
+
 // Reads the settings file at `path` (UTF-8) and never writes it. A missing file gives the defaults.
 // A broken file gives the defaults and one warning. A wrong value gives the default of its setting
 // and one warning with its name. `displayModes` are the sizes that `resolution` may have.

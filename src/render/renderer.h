@@ -5,6 +5,7 @@
 #include "render/debug_lines.h"
 #include "render/draw2d.h"
 #include "render/effects.h"
+#include "render/lighting.h"
 #include "render/material.h"
 #include "render/models.h"
 #include "render/world_mesh.h"
@@ -35,6 +36,7 @@ struct FrameView {
     Camera camera;       // at the eyes of `viewSlot`
     float horizontalFov; // of the world. The weapon in hand keeps `kDefaultHorizontalFov`
     std::span<const DebugLine> lines;
+    Quality quality = Quality::High; // Low: the sun casts no shadow
 };
 
 // Draws the level, the players, the weapon in hand, the effects, the skill areas and the debug
@@ -66,7 +68,8 @@ class Renderer {
     void tick(std::span<const GameEvent> events, const WorldState &state);
 
     // Clears the frame and draws into it. The size is the drawable size of the window in pixels.
-    // Needs an init that returned ok.
+    // At high quality it first draws the shadow map of the sun, then binds the framebuffer of the
+    // frame again. Needs an init that returned ok.
     void draw(const FrameView &view, int width, int height);
 
     // The font of draw2d. Needs an init that returned ok.
@@ -84,7 +87,8 @@ class Renderer {
         GlId buffer = 0;
     };
 
-    // The locations of the uniforms that change while a frame is drawn.
+    // The locations of the uniforms that change while a frame is drawn. The shadow program has no
+    // tint: OpenGL ignores a value for the location -1.
     struct WorldUniforms {
         int viewProjection = -1;
         int model = -1;
@@ -108,9 +112,10 @@ class Renderer {
         glm::vec4 color{0.0f};
     };
 
+    void drawShadowMap(const FrameView &view) const;
     void drawBatches(bool translucent) const;
-    void drawBox(const BoxPart &part, const glm::mat4 &space) const;
-    void drawPlayers(const FrameView &view) const;
+    static void drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms);
+    void drawPlayers(const FrameView &view, const WorldUniforms &uniforms) const;
     void drawWeapon(const FrameView &view) const;
     void drawProjectiles(const ProjectileShapes &projectiles) const;
     void drawAreas(const WorldState &state, bool opaque) const;
@@ -121,9 +126,12 @@ class Renderer {
     void addText(const Text2d &text);
 
     GlId worldProgram = 0;
+    GlId shadowProgram = 0; // draws the depth of the casters into the shadow map
     GlId lineProgram = 0;
     GlId flatProgram = 0;
     WorldUniforms worldUniforms;
+    WorldUniforms shadowUniforms;
+    int shadowOnUniform = -1; // of worldProgram
     LineUniforms lineUniforms;
     int viewSizeUniform = -1; // of flatProgram
 
@@ -137,6 +145,9 @@ class Renderer {
     std::array<GlId, kMaterialCount> materialTextures{};
     GlId whiteTexture = 0;
     GlId atlasTexture = 0;
+    GlId shadowTexture = 0;       // the depth of the shadow map, `kShadowMapSize` per side
+    GlId shadowFramebuffer = 0;   // has only `shadowTexture`
+    glm::mat4 shadowMatrix{1.0f}; // of the level: from the world to the shadow map
     Font textFont;
 
     Effects effects;

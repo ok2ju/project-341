@@ -1,5 +1,7 @@
 #pragma once
 
+#include "render/lighting.h"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -14,8 +16,6 @@ inline constexpr int kDefaultDifficulty = 3;
 inline constexpr int kDefaultRoundsToWin = 7;
 
 inline constexpr int kMaxScreenshotSide = 8192; // pixels
-
-enum class Quality : uint8_t { Low, High };
 
 struct ScreenSize {
     int width = 0;
