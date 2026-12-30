@@ -19,7 +19,7 @@ function(p341_add_module module)
     p341_project_target(p341_${module})
 endfunction()
 
-p341_add_module(core core/log.cpp core/log.h core/pcg32.h)
+p341_add_module(core core/config.cpp core/config.h core/log.cpp core/log.h core/pcg32.h)
 target_include_directories(p341_core PUBLIC "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlplusplus)
 
@@ -84,6 +84,7 @@ p341_add_module(app
     app/match.cpp app/match.h
     app/nav_lines.cpp app/nav_lines.h
     app/options.cpp app/options.h
+    app/settings.cpp app/settings.h
     app/spectator.cpp app/spectator.h
     app/zoom.cpp app/zoom.h)
 target_link_libraries(p341_app

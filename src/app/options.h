@@ -20,6 +20,7 @@ enum class Quality : uint8_t { Low, High };
 struct ScreenSize {
     int width = 0;
     int height = 0;
+    bool operator==(const ScreenSize &) const = default;
 };
 
 // The command line of PLAN 11.

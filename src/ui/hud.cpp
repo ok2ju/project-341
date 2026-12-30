@@ -104,8 +104,6 @@ constexpr TextPlace kSpectatorPlace{
     .size = 28.0f,
     .align = kAlignCenter,
 };
-// The keys of PLAN 4. T37 adds the key bindings and passes the names.
-constexpr std::string_view kSpectatorKeys = "   Left mouse: next player   Space: fast-forward";
 
 // A teammate marker. Its place is that of the player on the screen.
 constexpr float kMarkerSquare = 10.0f;
@@ -416,9 +414,12 @@ void addTeamHealth(LayoutBuilder &builder, const WorldState &state, int humanSlo
     }
 }
 
-void addSpectatorLine(LayoutBuilder &builder, const WorldState &state, int viewSlot) {
+void addSpectatorLine(LayoutBuilder &builder, const WorldState &state, int viewSlot,
+                      const HudTeamView &team) {
     builder.begin(HudElement::SpectatorLine);
-    builder.label(kSpectatorPlace, playerName(state, viewSlot) + std::string(kSpectatorKeys),
+    builder.label(kSpectatorPlace,
+                  playerName(state, viewSlot) + "   " + std::string(team.nextPlayerKey) +
+                      ": next player   " + std::string(team.fastForwardKey) + ": fast-forward",
                   kWhite);
 }
 
@@ -741,7 +742,7 @@ HudLayout hudLayout(const HudView &view, const HudState &hud, const Font &font) 
     if (view.team) {
         addTeamHealth(builder, state, view.team->humanSlot);
         if (view.viewSlot != view.team->humanSlot && viewer.alive) {
-            addSpectatorLine(builder, state, view.viewSlot);
+            addSpectatorLine(builder, state, view.viewSlot, *view.team);
         }
     }
     if (!view.config.solo) {

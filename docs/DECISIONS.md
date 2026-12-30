@@ -1081,3 +1081,65 @@ Proposed text for PLAN and the ADR, for the owner:
 - PLAN 15, "Rules": "With more than one ban per team, the teams alternate. A team bans at most 5 characters."
 - PLAN 15, "Captains": "When every available character has the weight 0, each has the same chance."
 - ADR 6.10: "`draftApply` is also empty for a finished draft. Turn k uses draw k + 1 of the generator of the seed; draw 0 is the coin." "A `humanCharacter` that is not a pick of team A acts like `kNone`."
+
+## 2026-12-30: T37 settings
+
+Decisions 584 to 597 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+584. **The actions with a binding** (night choice, owner review pending; T37; T38; PLAN 4 and 10; decision 447). There are 18: the 15 of the command, the scoreboard, pause and the debug overlay. Alt+Enter stays fixed, because a binding is one key and Alt+Enter is two. `actionForKey` still gives the actions of the command only.
+585. **Pause has a key and no effect** (night choice, owner review pending; T37; T38). `Escape` does nothing until T38. In a menu, Esc stays fixed.
+586. **A used key is refused** (night choice, owner review pending; T37; T38; PLAN 10). `bindAction` does not swap two keys and never leaves an action with no key.
+587. **Two actions with one key in the file** (night choice, owner review pending; T37; PLAN 10). Each of them that is not on its own default goes back to its default, with a `[warn]` line. This repeats until all keys are different. So two actions can swap their keys, and the order in the file has no effect.
+588. **The settings file** (night choice, owner review pending; T37; PLAN 10). It is `settings.toml`, with the names in `docs/BUILDING.md`, "Settings". `"desktop"` stands for the desktop mode, so the file still fits after a change of the display. A key has the name that SDL gives it on that system: the left Alt key is `Left Option` on macOS and `Left Alt` on Windows. The file belongs to one computer, so the game does not translate these names.
+589. **The game writes the first file** (night choice, owner review pending; T37). When there is no file, the game writes one with the defaults, so that the owner can edit it before T38. It never overwrites a broken file by itself.
+590. **Switches during a run** (night choice, owner review pending; T37; T38). The speed meter switch of the overlay and Alt+Enter change this run only. T38 saves a change of its settings screen.
+591. **The size of the window** (night choice, owner review pending; T37; PLAN 10). With fullscreen off it is the resolution. With the desktop mode it is 1280 x 720, because a window of the desktop size does not fit under its own title bar.
+592. **Runs that ignore the file** (night choice, owner review pending; T37; PLAN 11). A screenshot run and a headless run use the defaults, so one seed gives one picture on each machine.
+593. **Settings with no effect yet** (night choice, owner review pending; T37; T38; T39). Team size and difficulty are read and saved, and the match setup of T38 uses them. `--team-size` and `--skill` keep the defaults of PLAN 11. Quality waits for T39.
+594. **The end of a toggled zoom** (night choice, owner review pending; T37; PLAN 10). It ends with a second press, a weapon key, the release of the mouse, a change of the zoom mode and a round start.
+595. **The FPS display** (night choice, owner review pending; T37; decision 296). It is Dear ImGui text in the upper left corner, as the speed meter is. It shows the average over 60 frames.
+596. **Keys while a field of a panel takes text** (night choice, owner review pending; T37). Only the debug overlay then takes a press, so the scoreboard key no longer works there. The debug overlay can also be on a mouse button, and it then works while the mouse is free. This changes one part of decision 184: `app` now also handles the button-up events while the mouse is free. The release of the held buttons at that moment stays.
+597. **Names of T37** (night choice, owner review pending; T37; ADR 6).
+    - `core/config.h`: `ConfigEmptyTable`, `ConfigValue`, `ConfigValues`, `ConfigStatus`, `ConfigFile`, `readConfig` and `writeConfig`.
+    - `app/settings.h`: `Settings`, `loadSettings`, `saveSettings`, and the limits `kMinSensitivity`, `kMaxSensitivity`, `kMinHorizontalFov`, `kMaxHorizontalFov`, `kMinFrameLimit` and `kMaxFrameLimit`.
+    - `app/input.h`: `Scoreboard`, `Pause` and `DebugOverlay` of `Action`, `kActionCount`, `Middle`, `X1` and `X2` of `MouseButton`, `ZoomMode`, `KeyBindings`, `mouseButtonName`, `inputName`, `defaultKeyBindings`, `boundAction`, `bindAction`, and `setZoomMode`, `endToggledZoom` and `isHeld` of `InputState`. `releaseMouseButtons` takes the bindings.
+    - `ui`: `nextPlayerKey` and `fastForwardKey` of `HudTeamView`, and `drawFps`.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 10, row "Key bindings": "one SDL scancode name or mouse button per action of section 4, except Alt+Enter, which is fixed. A key that another action has is refused, and the two keys are not swapped. A key has the name that SDL gives it on that system".
+- PLAN 10, row "Resolution": "`desktop` in the file stands for the desktop mode".
+- PLAN 10, after the table: "Two actions with one key in the file: each of them that is not on its default goes back to its default. With fullscreen off the resolution is the window size, and the desktop mode gives 1280 x 720. Screenshots and headless runs ignore the file. The file is `settings.toml` in the settings folder. When there is no file, the game writes one with the defaults. It never changes a broken file by itself. Alt+Enter and the speed meter switch of the debug overlay change the current run only and not the file."
+- PLAN 10, row "Zoom mode": "A toggled zoom ends with a second press, a weapon key, the release of the mouse, a change of the zoom mode and a round start."
+- ADR 6, a new section "The settings file (module `core`)": "`app` owns the names, the ranges and the defaults of the settings. An empty table comes as a value with the name of the table, so that `app` can log it." The section starts with this block:
+
+    ```cpp
+    // A table with nothing in it. It has the name of the table, such as "keys".
+    struct ConfigEmptyTable {
+        bool operator==(const ConfigEmptyTable &) const = default;
+    };
+
+    // monostate: a value of a type that the game does not use, such as an array or a date.
+    using ConfigValue =
+        std::variant<std::monostate, bool, int64_t, double, std::string, ConfigEmptyTable>;
+    // The value `jump` of the table `keys` has the name "keys.jump".
+    using ConfigValues = std::map<std::string, ConfigValue>;
+
+    enum class ConfigStatus : uint8_t { Ok, Missing, Broken };
+
+    struct ConfigFile {
+        ConfigStatus status = ConfigStatus::Missing;
+        std::string message; // why the file is Broken. Else empty
+        ConfigValues values; // empty unless Ok
+    };
+
+    // `path` is UTF-8, as SDL returns it. Broken is also a file that cannot be read.
+    ConfigFile readConfig(const std::string &path);
+
+    // Writes a second file beside `path` and renames it, so a failed write leaves the old file as it
+    // was. Returns false on a failure. The part of a name before the first dot is its table. A
+    // monostate and an empty table are left out.
+    bool writeConfig(const std::string &path, const ConfigValues &values);
+    ```
+
+- ADR 13, in the list of functions of `app` with no window: "the settings file, the key bindings and the zoom mode (T37)".
