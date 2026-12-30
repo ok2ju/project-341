@@ -368,15 +368,18 @@ void addTeammateMarkers(LayoutBuilder &builder, const HudView &view, const HudTe
     }
 }
 
-// True when no brush is between the camera and the middle of the head box of the player of `box`.
-bool seesHead(const MapData &map, const Camera &camera, const PlayerBox &box, bool crouched) {
-    const HitVolumes volumes = hitVolumes(crouched);
+// True when no brush and no cloud is between the camera and the middle of the head box of the
+// player of `box`.
+bool seesHead(const MapData &map, const Camera &camera, const PlayerBox &box,
+              const WorldState &state) {
+    const HitVolumes volumes = hitVolumes(state.players[box.slot].crouched);
     const glm::vec3 head = box.mins - kPlayerMins + ((volumes.headMins + volumes.headMaxs) * kHalf);
-    return traceBox(map, camera.eye, head, glm::vec3(0.0f), glm::vec3(0.0f)).fraction >= 1.0f;
+    return !isCloudBetween(state, camera.eye, head) &&
+           traceBox(map, camera.eye, head, glm::vec3(0.0f), glm::vec3(0.0f)).fraction >= 1.0f;
 }
 
 // Over the head of each living enemy of the view slot that the camera sees. A tag must not show an
-// enemy through a wall (PLAN 14).
+// enemy through a wall (PLAN 14) or a cloud.
 void addNameTags(LayoutBuilder &builder, const HudView &view, const HudTeamView &team,
                  const MapData &map) {
     builder.begin(HudElement::NameTags);
@@ -384,7 +387,7 @@ void addNameTags(LayoutBuilder &builder, const HudView &view, const HudTeamView 
     for (int index = 0; index < players.count; ++index) {
         const PlayerBox &box = players.boxes[static_cast<std::size_t>(index)];
         if (teamOf(box.slot) != teamOf(view.viewSlot) &&
-            seesHead(map, team.camera, box, view.state.players[box.slot].crouched)) {
+            seesHead(map, team.camera, box, view.state)) {
             addNameMarker(builder, view, team, box);
         }
     }

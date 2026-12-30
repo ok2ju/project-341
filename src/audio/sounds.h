@@ -34,11 +34,12 @@ enum class SoundId : uint8_t {
     EffectTint,
     Hit,
     Death,
+    Explosion,
     ZoneUnlock,
     RoundStart,
     RoundEnd,
 };
-inline constexpr int kSoundCount = 19;
+inline constexpr int kSoundCount = 20;
 
 struct SoundRow {
     SoundId id;
@@ -50,7 +51,9 @@ std::span<const SoundRow> soundTable();
 
 struct EventSoundRow {
     EventType type;
-    std::string_view reason; // why the type has no sound. Empty when it has one
+    // Why the type has no sound, or why most weapons give it none. Empty for every other type, also
+    // when `soundCue` skips some of its events.
+    std::string_view reason;
 };
 
 // One row per event type, in the order of the enum. `soundCue` holds the sounds themselves.

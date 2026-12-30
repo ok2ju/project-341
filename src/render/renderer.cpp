@@ -39,14 +39,18 @@ constexpr int kSphereSectors = 32;
 constexpr GLsizei kVerticesPerSphere = kSphereRings * kSphereSectors * 6;
 constexpr GLsizei kVerticesPerLine = 2;
 
-// A tracer takes two vertices and every other particle one.
-constexpr std::size_t kMaxParticleVertices = std::size_t{kMaxParticles} * kVerticesPerLine;
+// A tracer and the trail of a projectile take two vertices, and every other particle takes one.
+constexpr std::size_t kMaxParticleVertices =
+    std::size_t{kMaxParticles + kMaxProjectiles} * kVerticesPerLine;
+
+constexpr glm::vec3 kProjectileColor{1.0f, 0.70f, 0.30f};
 
 // The widths of the particles that are drawn as points, in units [tune].
 constexpr float kSparkSize = 1.0f;
 constexpr float kHitFlashSize = 9.0f;
 constexpr float kDeathBurstSize = 3.0f;
 constexpr float kSkillSize = 2.5f;
+constexpr float kExplosionSize = 4.0f;
 
 float pointSize(ParticleKind kind) {
     switch (kind) {
@@ -58,6 +62,8 @@ float pointSize(ParticleKind kind) {
         return kDeathBurstSize;
     case ParticleKind::Skill:
         return kSkillSize;
+    case ParticleKind::Explosion:
+        return kExplosionSize;
     case ParticleKind::Tracer:
         break;
     }
@@ -337,6 +343,13 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     if (width <= 0 || height <= 0) {
         return; // a minimized window
     }
+    // From inside a cloud nothing of the world shows, and neither does the weapon.
+    const glm::vec3 eye = view.camera.eye;
+    if (const std::optional<glm::vec3> cloud = cloudColorAt(view.current, eye)) {
+        glClearColor(cloud->r, cloud->g, cloud->b, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        return;
+    }
     const glm::mat4 projection = projectionMatrix(view.horizontalFov, width, height);
     const glm::mat4 viewProjection = projection * viewMatrix(view.camera);
 
@@ -348,17 +361,23 @@ void Renderer::draw(const FrameView &view, int width, int height) {
 
     drawBatches(false);
     drawPlayers(view);
+    const ProjectileShapes projectiles = projectileShapes(view.previous, view.current, view.alpha);
+    drawProjectiles(projectiles);
+    glDisable(GL_CULL_FACE); // a translucent area shows its far side too
+    // Just outside a cloud the near plane cuts into its surface, and the players inside would show.
+    glEnable(GL_DEPTH_CLAMP);
+    drawAreas(view.current, true);
+    glDisable(GL_DEPTH_CLAMP);
 
-    // Before the zone and the skill areas, which tint what is behind it.
+    // Before the zone and the translucent areas, which tint what is behind them.
     glUseProgram(lineProgram);
     glUniformMatrix4fv(lineUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
     const float halfHeight = static_cast<float>(height) * 0.5f;
     glUniform1f(lineUniforms.pixelsPerUnit, projection[1][1] * halfHeight);
-    drawParticles(view.camera.eye, view.viewSlot);
+    drawParticles(projectiles, view);
     glUseProgram(worldProgram);
 
     // The zone hides nothing: the cover inside it stays visible, and so do its far sides.
-    glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
@@ -368,7 +387,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     glPolygonOffset(1.0f, 1.0f);
     drawBatches(true);
     glDisable(GL_POLYGON_OFFSET_FILL);
-    drawAreas(view.current);
+    drawAreas(view.current, false);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 
@@ -436,28 +455,54 @@ void Renderer::drawWeapon(const FrameView &view) const {
     }
 }
 
-// A translucent sphere for each skill area. It shows its far side too, so a player inside sees it.
-void Renderer::drawAreas(const WorldState &state) const {
+void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {
+    glBindVertexArray(box.vertexArray);
+    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    for (int index = 0; index < projectiles.count; ++index) {
+        const glm::vec3 corner = projectiles.shapes[static_cast<std::size_t>(index)].pos -
+                                 glm::vec3(kProjectileSize * 0.5f);
+        const BoxPart part{
+            .transform =
+                glm::scale(glm::translate(glm::mat4(1.0f), corner), glm::vec3(kProjectileSize)),
+            .color = kProjectileColor,
+        };
+        drawBox(part, glm::mat4(1.0f));
+    }
+}
+
+// A sphere for each skill area that is opaque, or for each that is translucent. A translucent one
+// shows its far side too, so a player inside sees it.
+void Renderer::drawAreas(const WorldState &state, bool opaque) const {
     const AreaVolumes areas = areaVolumes(state);
     glBindVertexArray(sphere.vertexArray);
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
     for (int index = 0; index < areas.count; ++index) {
         const AreaVolume &area = areas.volumes[static_cast<std::size_t>(index)];
+        if (area.isOpaque != opaque) {
+            continue;
+        }
         const glm::mat4 model =
             glm::scale(glm::translate(glm::mat4(1.0f), area.center), glm::vec3(area.radius));
         glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
-        glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(glm::vec4(area.color, kAreaAlpha)));
+        glUniform4fv(worldUniforms.tint, 1,
+                     glm::value_ptr(glm::vec4(area.color, opaque ? 1.0f : kAreaAlpha)));
         glDrawArrays(GL_TRIANGLES, 0, kVerticesPerSphere);
     }
 }
 
-// The tracers as lines, then the other particles as points. The line program is in use.
-void Renderer::drawParticles(glm::vec3 eye, int viewSlot) {
+// The tracers and the trails of the projectiles as lines, then the other particles as points. The
+// line program is in use.
+void Renderer::drawParticles(const ProjectileShapes &projectiles, const FrameView &view) {
     const std::span<const Particle> living = effects.pool.particles();
-    if (living.empty()) {
+    if (living.empty() && projectiles.count == 0) {
         return;
     }
     particleVertices.clear();
+    for (int index = 0; index < projectiles.count; ++index) {
+        const ProjectileShape &shape = projectiles.shapes[static_cast<std::size_t>(index)];
+        particleVertices.push_back({.position = shape.pos, .color = kProjectileColor});
+        particleVertices.push_back({.position = shape.trailEnd, .color = kProjectileColor});
+    }
     for (const Particle &particle : living) {
         if (particle.kind == ParticleKind::Tracer) {
             particleVertices.push_back({.position = particle.pos, .color = particle.color});
@@ -469,7 +514,8 @@ void Renderer::drawParticles(glm::vec3 eye, int viewSlot) {
         if (particle.kind == ParticleKind::Tracer) {
             continue;
         }
-        if (const std::optional<DrawnPoint> point = drawnPoint(particle, eye, viewSlot)) {
+        if (const std::optional<DrawnPoint> point =
+                drawnPoint(particle, view.current, view.camera.eye, view.viewSlot)) {
             particleVertices.push_back({
                 .position = point->pos,
                 .color = particle.color,

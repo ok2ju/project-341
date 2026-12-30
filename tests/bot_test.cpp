@@ -7,6 +7,7 @@
 #include "sim/world.h"
 
 #include "acceptance/T21-decisions-and-round-plan/decide.h"
+#include "acceptance/T32-characters-3-to-6/roster.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +18,7 @@
 using namespace p341;
 using namespace decide;
 
-// The rules of `Bot` that no acceptance test of T21 covers.
+// The rules of `Bot` that no acceptance test of T21 and T32 covers.
 
 namespace {
 
@@ -382,4 +383,55 @@ TEST_CASE("bot: a standing bot steps out of the way of the human (table: 3 rows)
         CHECK(playerOf(stage.world, kHuman).origin.x > kStandSpot.x + kYieldStripLength);
         CHECK(std::abs(playerOf(stage.world, row.slot).origin.y) > kYieldStripWidth * 0.5f);
     }
+}
+
+// Decision 551. A bot that stands keeps the path of its last way. When its enemy dies right before
+// a decision, it knows no enemy, but it does not travel yet.
+TEST_CASE("bot: traverse waits until the bot walks again after a fight") {
+    constexpr int kHuman = 0;
+    constexpr int kEscort = 1;
+    constexpr std::int32_t kLongCooldown = 1'000'000;
+    const skills::Skill sprint = roster::sprint();
+    REQUIRE(sprint.row().botTrigger == BotTrigger::Traverse);
+    MatchConfig config = plainConfig(2);
+    config.skillsOn = true;
+    config.characters[kEscort] = sprint.character;
+    Stage stage({.spawns = 2}, config, kHuman);
+    // The same round start again, with a sure skill use.
+    REQUIRE(difficultyRow(kMaxDifficulty).skillUse == 1.0f);
+    stage.squad.team.reset(rounds::kTeamA, kMaxDifficulty, kSeed, kHuman);
+    players::loadWorld(stage.world, stage.map, config, kSeed);
+    loopStill(stage);
+    const auto setCooldown = [&](std::int32_t ticks) {
+        shots::editPlayer(stage.world, kEscort, [&](PlayerState &player) {
+            player.cooldowns.fill(kLongCooldown);
+            player.cooldowns[sprint.index()] = ticks;
+        });
+    };
+    // The bot follows the human, which is more than `t1` away.
+    senses::placeLooking(stage.world, kEscort, {-600.0f, 0.0f, kFloorOriginZ}, kEast);
+    senses::placeLooking(stage.world, kHuman, {640.0f, 0.0f, kFloorOriginZ}, kEast);
+    setCooldown(kLongCooldown);
+    loopToDecision(stage, kEscort);
+    loopToDecision(stage, kEscort);
+    REQUIRE(stage.squad.bot(kEscort).goal().kind == GoalKind::Follow);
+
+    senses::placeLooking(stage.world, kEnemy, {-400.0f, 128.0f, kFloorOriginZ}, kWest);
+    loopToDecision(stage, kEscort);
+    REQUIRE(stage.squad.bot(kEscort).goal().kind == GoalKind::Fight);
+    do {
+        loopStill(stage);
+    } while (!isDecisionCall(stage.world, kEscort + 1));
+    players::kill(stage.world, kEnemy);
+    setCooldown(0);
+    const auto pressesInNextCall = [&] {
+        const players::Commands cmds = loop(stage, senses::holdStill(stage.world));
+        REQUIRE(isDecisionCall(stage.world, kEscort));
+        REQUIRE(stage.squad.bot(kEscort).beliefs().empty());
+        REQUIRE(stage.squad.bot(kEscort).goal().kind == GoalKind::Follow);
+        return (cmds[kEscort].buttons & sprint.button()) != 0;
+    };
+    CHECK_FALSE(pressesInNextCall());
+    loopStill(stage, kDecisionTicks - 1);
+    CHECK(pressesInNextCall()); // it walks
 }

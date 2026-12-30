@@ -92,7 +92,7 @@ class Bot {
   private:
     void startRound(int humanSlot);
     void decide(const World &world, const NavGraph &graph, BotTeam &team);
-    SkillCommand useSkills(const World &world, const DifficultyRow &difficulty,
+    SkillCommand useSkills(const World &world, const BotTeam &team, const DifficultyRow &difficulty,
                            std::optional<glm::vec3> newFight, bool isDecision);
     UserCmd move(const World &world, const NavGraph &graph, Footwork footwork);
     ViewAngles idleView(const World &world, const BotTeam &team, const UserCmd &movement) const;

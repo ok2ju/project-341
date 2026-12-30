@@ -26,10 +26,14 @@ inline constexpr int kSkillAimTicks = kTickRate; // [tune], 1 s: the longest wai
 // True with the probability `chance`. Draws one number.
 bool drawSkillUse(Pcg32 &rng, float chance);
 
-// What a trigger knows beside the state of the own team.
+// What a trigger knows beside the state of the own team and the zone.
 struct SkillSituation {
     std::span<const Belief> beliefs;   // the enemies that the bot may act on
     std::optional<glm::vec3> newFight; // the target, in the decision that changed the goal to Fight
+    // The waypoints still ahead. Empty: the bot does not travel or it knows an enemy.
+    // NOLINTNEXTLINE(readability-redundant-member-init): without it, a caller must name the field
+    std::span<const glm::vec3> path{};
+    std::array<bool, kMaxTeamSize> matesInFight{}; // by slot % kMaxTeamSize, the human included
 };
 
 struct SkillAim {
@@ -38,7 +42,8 @@ struct SkillAim {
 
 // The aim of the skill `row` for the player of `slot`, or nothing when its trigger is false or its
 // aim point is out of its range. An `AimPoint` skill also needs a way: its ray may stop at most
-// `radius` before the floor under the group. It does not check the cooldown.
+// `radius` before the floor under the aim point, or `kTetherArriveDistance` for a row with no
+// radius. It does not check the cooldown.
 std::optional<SkillAim> skillAim(const World &world, int slot, const SkillRow &row,
                                  const SkillSituation &situation);
 

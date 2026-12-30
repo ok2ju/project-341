@@ -349,8 +349,10 @@ void movePlayer(const MapData &map, const MoveTuning &base, const UserCmd &cmd, 
     PlayerState &player = state.players[static_cast<std::size_t>(slot)];
     MoveTuning tuning = base;
     tuning.gravity *= gravityFactor(player);
+    tuning.maxSpeed *= speedFactor(player);     // so the speed limit of the footsteps follows it
     const float slow = slowFactor(state, slot); // where the move starts
     const bool startsGrounded = player.grounded;
+    pullTether(player);
     updateCrouch(map, cmd, slot, state);
     const Collider collider{
         .map = map,

@@ -14,8 +14,11 @@
 
 namespace p341 {
 
-inline constexpr float kViewHalfAngle = 60.0f;     // degrees, PLAN 9: the view is 120 degrees
-inline constexpr float kHearingError = 64.0f;      // units, PLAN 9
+inline constexpr float kViewHalfAngle = 60.0f; // degrees, PLAN 9: the view is 120 degrees
+inline constexpr float kHearingError = 64.0f;  // units, PLAN 9
+// A cloud does not hide an enemy whose origin is this near, in units [tune]. It is a little more
+// than the distance of two player boxes that touch at their corners.
+inline constexpr float kTouchDistance = 48.0f;
 inline constexpr int kMemoryTicks = 5 * kTickRate; // PLAN 9: 5 s
 
 // How far a bot hears each sound, PLAN 9 [tune].
@@ -50,11 +53,13 @@ enum class BeliefSource : uint8_t { Seen, Heard };
 
 // What a bot believes about one enemy (ADR 6.8). Tests read it.
 struct Belief {
-    uint8_t slot;          // the enemy
-    BeliefSource source;   // of the last perception
-    int age;               // think calls since the last perception
-    glm::vec3 position;    // the believed origin
-    bool crouched = false; // when the bot last saw it. A sound gives false
+    uint8_t slot;             // the enemy
+    BeliefSource source;      // of the last perception
+    int age;                  // think calls since the last perception
+    glm::vec3 position;       // the believed origin
+    bool crouched = false;    // when the bot last saw it. A sound gives false
+    glm::vec3 velocity{0.0f}; // when the bot last saw it. A sound gives zero
+    bool grounded = true;     // when the bot last saw it. A sound gives true
 };
 
 // True when the bot sees the enemy now.
@@ -65,7 +70,8 @@ constexpr bool isVisible(const Belief &belief) {
 // The first stage of a bot (ADR 9): the only code of `bots` that reads an enemy from WorldState.
 // It applies the rules of PLAN 9:
 // - Sight: the angle between the view direction and the line from the eye to the enemy origin is
-//   at most kViewHalfAngle, in 3D, and a ray on that line meets no brush. Players do not stop it.
+//   at most kViewHalfAngle, in 3D, and that line meets no brush and no cloud. Players do not stop
+//   it. A cloud does not hide an enemy within kTouchDistance.
 // - Hearing: the enemy is the player of a sound event and its origin is at most the radius of the
 //   event from the origin of the bot. Walls and the view do not count. The believed position is
 //   the enemy origin plus a horizontal offset shorter than kHearingError.

@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "sim/character.h"
 #include "sim/move.h"
+#include "sim/projectile.h"
 #include "sim/skill.h"
 #include "sim/trace.h"
 #include "sim/weapon.h"
@@ -105,6 +106,7 @@ void startRound(const MapData &map, const MatchConfig &config, WorldState &state
     state.zoneUnlocked = false;
     state.zoneHolder = kNone;
     state.areas = {};
+    state.projectiles = {};
     for (int slot = 0; slot < kMaxPlayers; ++slot) {
         PlayerState &player = state.players[static_cast<std::size_t>(slot)];
         if (!player.active) {
@@ -310,6 +312,7 @@ void World::tick(std::span<const UserCmd> cmds) {
         }
         player.lastButtons = cmd.buttons;
     }
+    advanceProjectiles(*mapData, worldState, eventList);
     updateZone(*mapData, matchConfig, worldState, eventList);
     decideRound(matchConfig, worldState, eventList);
     if (eventList.dropped() > 0) {

@@ -2,6 +2,7 @@
 
 #include "sim/character.h"
 #include "sim/limits.h"
+#include "sim/projectile.h"
 #include "sim/skill.h"
 #include "sim/trace.h"
 #include "sim/view.h"
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <utility>
 
 namespace p341 {
 
@@ -43,6 +45,37 @@ constexpr auto kLongRifleView = std::to_array<ModelBox>({
     {.mins = {3.4f, -5.4f, -9.5f}, .maxs = {4.2f, -4.2f, -8.0f}},
 });
 
+// The body, the two rails and the grip of the rail.
+constexpr auto kRailView = std::to_array<ModelBox>({
+    {.mins = {3.2f, -4.4f, -12.0f}, .maxs = {4.4f, -2.6f, -4.5f}},
+    {.mins = {3.3f, -4.0f, -20.0f}, .maxs = {4.3f, -3.6f, -12.0f}},
+    {.mins = {3.3f, -3.2f, -20.0f}, .maxs = {4.3f, -2.8f, -12.0f}},
+    {.mins = {3.4f, -5.6f, -9.5f}, .maxs = {4.2f, -4.4f, -8.0f}},
+});
+
+// The wide tube, the stock and the grip of the launcher.
+constexpr auto kLauncherView = std::to_array<ModelBox>({
+    {.mins = {2.6f, -4.8f, -20.0f}, .maxs = {5.0f, -2.4f, -9.0f}},
+    {.mins = {3.0f, -4.4f, -9.0f}, .maxs = {4.6f, -2.8f, -4.5f}},
+    {.mins = {3.4f, -6.2f, -13.0f}, .maxs = {4.2f, -4.8f, -11.0f}},
+});
+
+// The drum, the barrel, the stock and the grip of the lobber.
+constexpr auto kLobberView = std::to_array<ModelBox>({
+    {.mins = {2.6f, -5.2f, -12.0f}, .maxs = {5.0f, -2.6f, -8.0f}},
+    {.mins = {3.0f, -4.4f, -20.0f}, .maxs = {4.6f, -2.8f, -12.0f}},
+    {.mins = {3.3f, -4.4f, -8.0f}, .maxs = {4.3f, -3.2f, -4.5f}},
+    {.mins = {3.4f, -6.4f, -11.0f}, .maxs = {4.2f, -5.2f, -9.0f}},
+});
+
+// The body, the two prongs and the grip of the lance.
+constexpr auto kLanceView = std::to_array<ModelBox>({
+    {.mins = {3.0f, -4.8f, -13.0f}, .maxs = {4.6f, -2.8f, -5.0f}},
+    {.mins = {2.6f, -4.0f, -20.0f}, .maxs = {3.1f, -3.4f, -13.0f}},
+    {.mins = {4.5f, -4.0f, -20.0f}, .maxs = {5.0f, -3.4f, -13.0f}},
+    {.mins = {3.4f, -6.0f, -10.0f}, .maxs = {4.2f, -4.8f, -8.5f}},
+});
+
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
 
 // The weapon table of PLAN 8 and PLAN 14. Every value is [tune].
@@ -69,6 +102,11 @@ constexpr std::array kWeapons{
         .pelletCount = 1,
         .zoomFov = 0.0f,
         .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
         .botRangeMin = 0.0f,
         .botRangeMax = 0.0f,
         .viewBoxes = kBaseView,
@@ -96,6 +134,11 @@ constexpr std::array kWeapons{
         .pelletCount = 8,
         .zoomFov = 0.0f,
         .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
         .botRangeMin = 0.0f,
         .botRangeMax = 400.0f,
         .viewBoxes = kScatterGunView,
@@ -123,9 +166,128 @@ constexpr std::array kWeapons{
         .pelletCount = 1,
         .zoomFov = 30.0f,
         .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
         .botRangeMin = 900.0f,
         .botRangeMax = 8192.0f,
         .viewBoxes = kLongRifleView,
+    },
+    WeaponRow{
+        // The rail of Kite.
+        .kind = WeaponKind::Penetrating,
+        .damage = 55,
+        .fireInterval = 60,
+        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,
+        .falloffMin = 1.0f,
+        .headMultiplier = 1.5f,
+        .legMultiplier = 0.85f,
+        .magazine = 6,
+        .reloadTicks = 300,
+        .reserve = 12,
+        .spreadStill = 0.0f,
+        .spreadMove = 0.04f,
+        .spreadAir = 0.08f,
+        .recoilPitch = 3.0f,
+        .recoilYaw = 0.5f,
+        .recoilMax = 6.0f,
+        .recoilRecover = 8.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 0.0f,
+        .gravity = false,
+        .splashRadius = 0.0f,
+        .knockback = 0.0f,
+        .beamRange = 0.0f,
+        .botRangeMin = 1000.0f,
+        .botRangeMax = 8192.0f,
+        .viewBoxes = kRailView,
+    },
+    WeaponRow{
+        // The launcher of Wren.
+        .kind = WeaponKind::Projectile,
+        .damage = 60,
+        .fireInterval = 45,
+        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,
+        .falloffMin = 1.0f,
+        .headMultiplier = 1.0f,
+        .legMultiplier = 1.0f,
+        .magazine = 5,
+        .reloadTicks = 300,
+        .reserve = 10,
+        .spreadStill = 0.0f,
+        .spreadMove = 0.01f,
+        .spreadAir = 0.02f,
+        .recoilPitch = 2.0f,
+        .recoilYaw = 0.5f,
+        .recoilMax = 5.0f,
+        .recoilRecover = 8.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 1100.0f,
+        .gravity = false,
+        .splashRadius = 140.0f,
+        .knockback = 2.5f,
+        .beamRange = 0.0f,
+        .botRangeMin = 250.0f,
+        .botRangeMax = 1000.0f,
+        .viewBoxes = kLauncherView,
+    },
+    WeaponRow{
+        // The lobber of Flint.
+        .kind = WeaponKind::Projectile,
+        .damage = 80,
+        .fireInterval = 90,
+        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,
+        .falloffMin = 1.0f,
+        .headMultiplier = 1.0f,
+        .legMultiplier = 1.0f,
+        .magazine = 4,
+        .reloadTicks = 300,
+        .reserve = 8,
+        .spreadStill = 0.0f,
+        .spreadMove = 0.01f,
+        .spreadAir = 0.02f,
+        .recoilPitch = 3.0f,
+        .recoilYaw = 0.5f,
+        .recoilMax = 6.0f,
+        .recoilRecover = 8.0f,
+        .pelletCount = 1,
+        .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,
+        .projectileSpeed = 950.0f,
+        .gravity = true,
+        .splashRadius = 180.0f,
+        .knockback = 2.5f,
+        .beamRange = 0.0f,
+        .botRangeMin = 300.0f,
+        .botRangeMax = 800.0f,
+        .viewBoxes = kLobberView,
+    },
+    WeaponRow{
+        // The lance of Moss.
+        .kind = WeaponKind::Beam, .damage = 3,
+        .fireInterval = 1,        .falloffStart = 8192.0f,
+        .falloffEnd = 8192.0f,    .falloffMin = 1.0f,
+        .headMultiplier = 1.0f,   .legMultiplier = 1.0f,
+        .magazine = 100,          .reloadTicks = 300,
+        .reserve = 300,           .spreadStill = 0.0f,
+        .spreadMove = 0.0f,       .spreadAir = 0.0f,
+        .recoilPitch = 0.0f,      .recoilYaw = 0.0f,
+        .recoilMax = 0.0f,        .recoilRecover = 0.0f,
+        .pelletCount = 1,         .zoomFov = 0.0f,
+        .spreadZoomed = 0.0f,     .projectileSpeed = 0.0f,
+        .gravity = false,         .splashRadius = 0.0f,
+        .knockback = 0.0f,        .beamRange = 320.0f,
+        .botRangeMin = 0.0f,      .botRangeMax = 300.0f,
+        .viewBoxes = kLanceView,
     },
 };
 
@@ -172,41 +334,6 @@ float zoneMultiplier(const WeaponRow &row, HitZone zone) {
 void stopZoom(PlayerState &player) {
     player.zoomTimer = 0;
     player.zoomed = false;
-}
-
-// Damage steps 5 and 6 of PLAN 8: the shield absorbs first and health takes the rest. At health 0
-// the victim dies, its timed effects end and both counts gain 1. Damage steps 2 to 4 come with the
-// first weapon or effect that uses them.
-void damagePlayer(int attacker, uint8_t weapon, const ShotTrace &shot, int32_t damage,
-                  WorldState &state, EventList &events) {
-    PlayerState &victim = state.players[shot.player];
-    const int32_t absorbed = std::min(victim.shield, damage);
-    victim.shield -= absorbed;
-    victim.health = std::max(victim.health - (damage - absorbed), 0);
-    const auto other = static_cast<uint8_t>(attacker);
-    events.push({
-        .type = EventType::Damage,
-        .player = shot.player,
-        .other = other,
-        .zone = shot.zone,
-        .amount = static_cast<float>(damage),
-        .pos = shot.trace.end,
-    });
-    if (victim.health > 0) {
-        return;
-    }
-    victim.alive = false;
-    stopZoom(victim); // the camera can stay on a dead player
-    endEffects(victim);
-    ++victim.deaths;
-    ++state.players[other].kills;
-    events.push({
-        .type = EventType::Death,
-        .player = shot.player,
-        .other = other,
-        .param = weapon,
-        .zone = shot.zone,
-    });
 }
 
 // The end of a reload: the shots left in the magazine return to the reserve, and the magazine fills
@@ -268,41 +395,110 @@ void updateZoom(const UserCmd &cmd, PlayerState &player) {
     }
 }
 
-// One shot of the kind `Hitscan`, the only kind in the table: `pelletCount` traces, and each hits
-// the first enemy or the map. The pellets apply in order, so one after a death passes through the
-// dead player. Draws two numbers for the spread of each pellet, then one for the recoil. The shot
-// uses the zoom and ends it.
-void fireShot(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
-              EventList &events) {
+// The line of one trace of a shot.
+struct ShotLine {
+    int slot;
+    uint8_t weapon;
+    glm::vec3 eye;
+    glm::vec3 end;
+};
+
+void emitImpact(const ShotLine &line, uint8_t player, glm::vec3 end, EventList &events) {
+    events.push({
+        .type = EventType::Impact,
+        .player = static_cast<uint8_t>(line.slot),
+        .other = player,
+        .param = line.weapon,
+        .pos = line.eye,
+        .pos2 = end,
+    });
+}
+
+// The damage of a trace that hit an enemy.
+void hitPlayer(const ShotLine &line, const ShotTrace &shot, WorldState &state, EventList &events) {
+    const float distance = glm::distance(line.eye, shot.trace.end);
+    damagePlayer(
+        {
+            .attacker = static_cast<uint8_t>(line.slot),
+            .victim = shot.player,
+            .weapon = line.weapon,
+            .zone = shot.zone,
+            .damage = traceDamage(kWeapons[line.weapon], distance, shot.zone),
+            .pos = shot.trace.end,
+            .direction = glm::normalize(line.end - line.eye),
+        },
+        state, events);
+}
+
+// `Hitscan` and `Beam`: the first enemy or the map.
+void shootFirst(const MapData &map, const ShotLine &line, WorldState &state, EventList &events) {
+    const ShotTrace shot = traceShot(map, state, line.slot, line.eye, line.end);
+    emitImpact(line, shot.player, shot.trace.end, events);
+    if (shot.player != kNone) {
+        hitPlayer(line, shot, state, events);
+    }
+}
+
+// `Penetrating`: every enemy in front of the map hit, in slot order, each with the full damage.
+void shootThrough(const MapData &map, const ShotLine &line, WorldState &state, EventList &events) {
+    const glm::vec3 end = traceBox(map, line.eye, line.end, glm::vec3(0.0f), glm::vec3(0.0f)).end;
+    emitImpact(line, kNone, end, events);
+    for (int other = 0; other < kMaxPlayers; ++other) {
+        const ShotTrace shot = traceEnemy(state, line.slot, other, line.eye, end);
+        if (shot.player != kNone) {
+            hitPlayer(line, shot, state, events);
+        }
+    }
+}
+
+// One shot of the weapon in hand. `Hitscan` has `pelletCount` traces and every other kind has one.
+// The pellets apply in order, so one after a death passes through the dead player. Draws two
+// numbers for the spread of each trace, then one for the recoil. The shot uses the zoom and ends
+// it. `beamShots` are the shots of the running beam before this one: a beam has a WeaponFire only
+// every `kBeamEventTicks`, so that its sound, the hearing and the bursts of bots count it like the
+// base weapon.
+void fireShot(const MapData &map, const UserCmd &cmd, int slot, int32_t beamShots,
+              WorldState &state, EventList &events) {
     PlayerState &shooter = state.players[static_cast<std::size_t>(slot)];
     const uint8_t weapon = weaponInHand(shooter);
     const WeaponRow &row = kWeapons[weapon];
+    const bool isBeam = row.kind == WeaponKind::Beam;
     --shooter.magazine[indexInHand(shooter)];
     shooter.refireTimer = row.fireInterval;
+    shooter.beamShots = isBeam ? beamShots + 1 : 0;
 
-    const auto player = static_cast<uint8_t>(slot);
     const glm::vec3 eye = shooter.origin + glm::vec3(0.0f, 0.0f, eyeHeight(shooter.crouched));
     const ViewAngles aim = recoiledView({.yaw = cmd.yaw, .pitch = cmd.pitch}, shooter.recoilOffset);
     const glm::vec3 forward = viewForward(aim.yaw, aim.pitch);
     const glm::vec3 right = viewRight(aim.yaw);
     const glm::vec3 up = glm::cross(right, forward);
-    const float radius = currentSpread(state, slot) * kShotRange;
-    events.push({.type = EventType::WeaponFire, .player = player, .param = weapon, .pos = eye});
-    for (int32_t pellet = 0; pellet < row.pelletCount; ++pellet) {
-        const glm::vec2 offset = spreadOffset(state.rng, radius);
-        const glm::vec3 end = eye + (forward * kShotRange) + (right * offset.x) + (up * offset.y);
-        const ShotTrace shot = traceShot(map, state, slot, eye, end);
+    const float range = isBeam ? row.beamRange : kShotRange;
+    const float radius = currentSpread(state, slot) * range;
+    if (!isBeam || beamShots % kBeamEventTicks == 0) {
         events.push({
-            .type = EventType::Impact,
-            .player = player,
-            .other = shot.player,
+            .type = EventType::WeaponFire,
+            .player = static_cast<uint8_t>(slot),
             .param = weapon,
             .pos = eye,
-            .pos2 = shot.trace.end,
         });
-        if (shot.player != kNone) {
-            const float distance = glm::distance(eye, shot.trace.end);
-            damagePlayer(slot, weapon, shot, traceDamage(row, distance, shot.zone), state, events);
+    }
+    for (int32_t pellet = 0; pellet < row.pelletCount; ++pellet) {
+        const glm::vec2 offset = spreadOffset(state.rng, radius);
+        const glm::vec3 end = eye + (forward * range) + (right * offset.x) + (up * offset.y);
+        const ShotLine line{.slot = slot, .weapon = weapon, .eye = eye, .end = end};
+        switch (row.kind) {
+        case WeaponKind::Hitscan:
+        case WeaponKind::Beam:
+            shootFirst(map, line, state, events);
+            break;
+        case WeaponKind::Penetrating:
+            shootThrough(map, line, state, events);
+            break;
+        case WeaponKind::Projectile:
+            launchProjectile(map, slot, weapon, eye, glm::normalize(end - eye), state, events);
+            break;
+        case WeaponKind::Charge: // no row has it yet
+            break;
         }
     }
     addRecoil(row, state.rng, shooter.recoilOffset);
@@ -329,6 +525,54 @@ uint8_t weaponInSlot(const PlayerState &player, int weaponSlot) {
 int32_t traceDamage(const WeaponRow &row, float distance, HitZone zone) {
     return static_cast<int32_t>(std::floor(
         static_cast<float>(row.damage) * falloffFactor(row, distance) * zoneMultiplier(row, zone)));
+}
+
+int32_t splashDamage(const WeaponRow &row, float distance) {
+    if (distance >= row.splashRadius) { // also for a row with no splash
+        return 0;
+    }
+    return static_cast<int32_t>(
+        std::floor(static_cast<float>(row.damage) * (1.0f - (distance / row.splashRadius))));
+}
+
+void damagePlayer(const WeaponHit &hit, WorldState &state, EventList &events) {
+    PlayerState &victim = state.players[hit.victim];
+    const bool isOwn = hit.attacker == hit.victim;
+    victim.velocity +=
+        hit.direction * (kWeapons[hit.weapon].knockback * static_cast<float>(hit.damage));
+    const int32_t damage = reducedDamage(victim, isOwn ? hit.damage / 2 : hit.damage);
+    if (damage == 0) {
+        return;
+    }
+    const int32_t absorbed = std::min(victim.shield, damage);
+    victim.shield -= absorbed;
+    victim.health = std::max(victim.health - (damage - absorbed), 0);
+    events.push({
+        .type = EventType::Damage,
+        .player = hit.victim,
+        .other = hit.attacker,
+        .zone = hit.zone,
+        .amount = static_cast<float>(damage),
+        .pos = hit.pos,
+    });
+    if (victim.health > 0) {
+        return;
+    }
+    victim.alive = false;
+    stopZoom(victim); // the camera can stay on a dead player
+    victim.beamShots = 0;
+    endEffects(victim);
+    ++victim.deaths;
+    if (!isOwn) {
+        ++state.players[hit.attacker].kills;
+    }
+    events.push({
+        .type = EventType::Death,
+        .player = hit.victim,
+        .other = hit.attacker,
+        .param = hit.weapon,
+        .zone = hit.zone,
+    });
 }
 
 float currentSpread(const WorldState &state, int slot) {
@@ -387,6 +631,7 @@ void advanceWeaponTimers(PlayerState &player) {
 bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
                   EventList &events) {
     PlayerState &player = state.players[static_cast<std::size_t>(slot)];
+    const int32_t beamShots = std::exchange(player.beamShots, 0); // a shot of a beam counts on
     requestSwitch(slot, cmd.weapon, player, events);
     if (player.switchTimer > 0) {
         stopZoom(player);
@@ -404,7 +649,10 @@ bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &
     if (!isFiring || player.reloadTimer > 0 || player.refireTimer > 0 || shots == 0) {
         return false;
     }
-    fireShot(map, cmd, slot, state, events);
+    if (row.kind == WeaponKind::Projectile && !hasFreeProjectile(state)) {
+        return false;
+    }
+    fireShot(map, cmd, slot, beamShots, state, events);
     return true;
 }
 

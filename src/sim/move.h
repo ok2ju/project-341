@@ -17,9 +17,9 @@ namespace p341 {
 void updateGrounded(const MapData &map, const MoveTuning &tuning, PlayerState &player);
 
 // Moves the player of `slot` by one tick, against the map and the current positions of the other
-// living players, and adds its events. The skills that act on the player change its gravity and its
-// wish speed, on top of `base` (PLAN 14). Reads the buttons of the tick before from `lastButtons`
-// and does not store the new ones.
+// living players, and adds its events. The skills that act on the player change its gravity, its
+// max speed and its wish speed, on top of `base`, and a tether sets its velocity first (PLAN 14).
+// Reads the buttons of the tick before from `lastButtons` and does not store the new ones.
 void movePlayer(const MapData &map, const MoveTuning &base, const UserCmd &cmd, int slot,
                 WorldState &state, EventList &events);
 

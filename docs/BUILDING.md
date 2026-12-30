@@ -78,7 +78,7 @@ The program opens a window of 1280 x 720 and starts a match on the map. The huma
 | Tab       | Shows the scoreboard while it is held. The scoreboard hides the rest of the HUD            |
 | Alt+Enter | Switches between the window and fullscreen                                                 |
 
-The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom.
+The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom. The six characters are Bolt, Mast, Kite, Wren, Flint and Moss.
 
 Q, E and F use the movement, the control and the protect skill of the character. The three icons at the bottom centre show them in this order, each with the seconds until the skill is ready.
 
@@ -95,7 +95,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--bots 0`                 | solo: no bots and no rounds. No other value is allowed             |
 | `--skill K`                | the difficulty of both teams, 1 to 5. Default 3                    |
 | `--skill-a K`, `--skill-b K` | the difficulty of one team. Each wins over `--skill`, in any order |
-| `--chars-a LIST`, `--chars-b LIST` | the characters of one team in slot order: code names separated by commas, as in `Bolt,Mast`, one for each player of the team. A name must have the same upper and lower case letters as in the roster: `Bolt`, not `bolt`. Duplicates are allowed. With `--bots 0`, `--chars-a` takes one name and `--chars-b` is not allowed. Default: a random draft from the match seed |
+| `--chars-a LIST`, `--chars-b LIST` | the characters of one team in slot order: code names separated by commas, as in `Bolt,Mast` or `Kite,Wren,Flint,Moss,Bolt`, one for each player of the team. A name must have the same upper and lower case letters as in the roster: `Bolt`, not `bolt`. Duplicates are allowed. With `--bots 0`, `--chars-a` takes one name and `--chars-b` is not allowed. Default: a random draft from the match seed |
 | `--rounds N`               | the rounds a team needs to win, 1 or more. Default 7               |
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s |
@@ -168,7 +168,7 @@ The script checks its tables first and ends with an `AssertionError` when a rule
 The WAV files in `assets/sounds` are the output of a script and are committed. Do not edit them by hand: change the script, then run it. It needs only the standard library of Python 3 (last run with 3.14.8).
 
 ```
-python3 tools/gen_sounds.py             # writes the 19 files to assets/sounds
+python3 tools/gen_sounds.py             # writes the 20 files to assets/sounds
 python3 tools/gen_sounds.py <folder>    # writes them to another folder, to compare
 ```
 

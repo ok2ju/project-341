@@ -44,15 +44,25 @@ glm::mat4 turn(float degrees, glm::vec3 axis) {
     return glm::rotate(glm::mat4(1.0f), glm::radians(degrees), axis);
 }
 
-// `color` mixed with the colour of the first running effect of `player` that has the kind Tint.
+// `color` mixed with the colour of the first running effect of `player` that has the kind Tint. The
+// slow of a trigger comes last and tints with any kind: its skill shows the area and not the
+// victim.
 glm::vec3 withTint(glm::vec3 color, const PlayerState &player) {
     const std::span<const SkillRow> skills = skillTable();
-    for (const TimedEffect &effect :
-         {player.gravityEffect, player.shieldEffect, player.healEffect}) {
+    for (const TimedEffect &effect : {
+             player.gravityEffect,
+             player.shieldEffect,
+             player.healEffect,
+             player.reductionEffect,
+             player.speedEffect,
+         }) {
         if (effect.ticksLeft > 0 && effect.skill < skills.size() &&
             skills[effect.skill].effectKind == EffectKind::Tint) {
             return glm::mix(color, skills[effect.skill].colour, kTintShare);
         }
+    }
+    if (player.slowEffect.ticksLeft > 0 && player.slowEffect.skill < skills.size()) {
+        return glm::mix(color, skills[player.slowEffect.skill].colour, kTintShare);
     }
     return color;
 }

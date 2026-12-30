@@ -19,7 +19,7 @@ namespace p341 {
 enum class SkillCategory : uint8_t { Movement, Control, Protect };
 
 // Where a skill goes. A ticket adds the deliveries of PLAN 14 that its skills use.
-enum class SkillDelivery : uint8_t { Self, View, AimPoint, AimAlly, Cone };
+enum class SkillDelivery : uint8_t { Self, View, AimPoint, AimAlly, Cone, Up, Back, AroundSelf };
 
 // What a skill does. A ticket adds the effects of PLAN 14 that its skills use.
 enum class SkillEffect : uint8_t {
@@ -29,6 +29,12 @@ enum class SkillEffect : uint8_t {
     Knockback,
     Shield,
     HealOverTime,
+    Tether,
+    SpeedFactor,
+    VisionCloud,
+    Pull,
+    SlowTrigger,
+    DamageReduction,
 };
 
 // When a bot uses a skill (PLAN 9). A ticket adds the triggers that its skills use. `bots` reads
@@ -40,6 +46,10 @@ enum class BotTrigger : uint8_t {
     CoverRetreat, // health is under `t1` and a visible enemy is within `t2` units
     AllyLow,      // a teammate in sight within `t2` units has health under `t1`
     FightStart,   // the bot starts a fight with an enemy within `t1` units
+    Traverse,     // no enemy is known, the path is longer than `t1` and free for `t2` units
+    Escape,       // health is under `t1` and an enemy is visible
+    ZoneDeny,     // the enemy holds the zone, whose centre is within `t1` units
+    AllyInFight,  // a teammate in sight within `t1` units is in a fight
 };
 
 // How a skill looks and sounds (PLAN 10). The simulation does not read it.
@@ -52,12 +62,14 @@ struct SkillRow {
     SkillDelivery delivery;
     SkillEffect effect;
     int32_t cooldownTicks;
-    int32_t durationTicks; // 0: the effect happens at once
+    int32_t durationTicks; // 0: the effect happens at once. SlowTrigger: how long it waits
+    int32_t triggerTicks;  // SlowTrigger only: how long the slow lasts
     float range;           // units from the eye of the user
     float radius;          // units, of an area
     float angle;           // degrees to each side of the view
-    // Impulse and Knockback: units per second. GravityFactor and SlowArea: a factor. Shield and
-    // HealOverTime: points, a whole number.
+    // Impulse, Knockback, Pull and Tether: units per second. GravityFactor, SpeedFactor, SlowArea
+    // and SlowTrigger: a factor. DamageReduction: the share of the damage that it takes away.
+    // Shield and HealOverTime: points, a whole number.
     float amount;
     BotTrigger botTrigger;
     float t1, t2; // the thresholds of `botTrigger`. `t2` is 0 when the trigger does not use it
@@ -66,6 +78,11 @@ struct SkillRow {
 };
 
 inline constexpr int32_t kShieldCap = 50; // PLAN 8 [tune], a skill lifts no shield above it
+// [tune], units. A tether ends this near to its point. It is a little more than the corner of the
+// player box, so the user arrives at each wall, floor and ceiling.
+inline constexpr float kTetherArriveDistance = 48.0f;
+// A push or a pull acts on the origin of a player raised by this much (PLAN 8, 14).
+inline constexpr float kPushHeight = 24.0f;
 
 // The skills. The ID of a skill is its index here.
 std::span<const SkillRow> skillTable();
@@ -73,21 +90,34 @@ std::span<const SkillRow> skillTable();
 // The ID of the skill that `player` uses with the button of `category`. kNone: it has no character.
 uint8_t skillOf(const PlayerState &player, SkillCategory category);
 
+// True when a vision cloud blocks the line between the two points. Both ends count, and a cloud
+// behind an end does not. It holds for both teams.
+bool isCloudBetween(const WorldState &state, glm::vec3 from, glm::vec3 to);
+
 // The functions below are internal to `sim`: tests and other modules go through World.
 
 // The factor of the gravity of the player. 1 with no effect.
 float gravityFactor(const PlayerState &player);
 
-// The factor of the wish speed of the player of `slot`: the smallest of all enemy slow areas that
-// hold its origin. 1 with no such area.
+// The factor of the max speed of the player. 1 with no effect.
+float speedFactor(const PlayerState &player);
+
+// The factor of the wish speed of the player of `slot`: the smallest of the slow of a trigger on it
+// and of all enemy slow areas that hold its origin. 1 with no slow.
 float slowFactor(const WorldState &state, int slot);
+
+// The tether of the player before its move: it ends near its point, or it sets the velocity.
+void pullTether(PlayerState &player);
+
+// Damage step 4 of PLAN 8: `damage` after the damage reduction of the player.
+int32_t reducedDamage(const PlayerState &player, int32_t damage);
 
 // Ends the timed effects of a player that dies. Its areas stay.
 void endEffects(PlayerState &player);
 
 // Counts the cooldowns and the effects of the living players and the areas down by one tick, and
-// gives the health of this tick. The round end stops a heal. It runs before the first player acts,
-// so an effect lasts equally long on each slot.
+// gives the health of this tick. The round end stops a heal. Then the waiting triggers fire. It
+// runs before the first player acts, so an effect lasts equally long on each slot.
 void advanceSkills(WorldState &state);
 
 // Uses each skill of the player of `slot` whose button goes down with this command, when every

@@ -9,15 +9,18 @@
 #include "sim/world_state.h"
 
 #include "acceptance/T22-aiming-and-gunplay/gunfight.h"
+#include "acceptance/T32-characters-3-to-6/roster.h"
 
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <optional>
+#include <span>
 
 using namespace p341;
 using namespace gunfight;
 
-// The rules of `Gunner` that no acceptance test of T22 covers.
+// The rules of `Gunner` that no acceptance test of T22 and T32 covers.
 
 namespace {
 
@@ -53,6 +56,36 @@ void loopToFight(Duel &duel) {
     }
     REQUIRE(duel.bot.goal().kind == GoalKind::Fight);
     REQUIRE(duel.gunner().target() == kEnemy);
+}
+
+// An enemy on the floor, `distance` units east of `kBotSpot`.
+Belief beliefAhead(float distance, glm::vec3 velocity = glm::vec3(0.0f)) {
+    return {.slot = static_cast<std::uint8_t>(kEnemy),
+            .source = BeliefSource::Seen,
+            .age = 0,
+            .position = kBotSpot + glm::vec3(distance, 0.0f, 0.0f),
+            .velocity = velocity,
+            .grounded = true};
+}
+
+// A bot that stands and turns for one second with a sure aim and the weapon `row`. It knows
+// `target`, which stays as it is. Returns how often it holds fire.
+int firesAt(Rig &rig, const WeaponRow &row, const Belief &target) {
+    rig.row = row;
+    rig.level = difficultyRow(kMaxDifficulty);
+    rig.level.aimError = 0.0f;
+    int fires = 0;
+    for (int call = 0; call < kTickRate; ++call) {
+        UserCmd turn = senses::holdStill(rig.world, kBot);
+        turn.yaw = rig.cmd.yaw;
+        turn.pitch = rig.cmd.pitch;
+        rig.world.tick(senses::holdStillBut(rig.world, kBot, turn));
+        rig.gunner.plan(rig.world, rig.row, rig.level, {&target, 1}, kEnemy, rig.rng);
+        rig.cmd = rig.gunner.act(rig.world, UserCmd{}, viewOf(decide::playerOf(rig.world, kBot)));
+        fires += holds(rig.cmd, kButtonFire) ? 1 : 0;
+    }
+    REQUIRE(rig.gunner.target() == kEnemy);
+    return fires;
 }
 
 } // namespace
@@ -131,4 +164,58 @@ TEST_CASE("gunner: a strafe keeps its direction in the world while a skill has t
     const UserCmd turned = gunner.act(duel.world, noMove, idle, skillView);
     REQUIRE(turnSize(viewOf(plain), viewOf(turned)) > 1.0f);
     CHECK(glm::distance(wayOf(plain), wayOf(turned)) <= kTolerance);
+}
+
+// T32, "Bots", Weapons. The acceptance tests check `projectileAim` alone.
+TEST_CASE("gunner: the view follows the lead and the arc of a projectile (table: 2 weapons)") {
+    constexpr float kDistance = 500.0f;
+    const Belief target = beliefAhead(kDistance, {0.0f, MoveTuning{}.maxSpeed, 0.0f});
+    for (const roster::Gun &gun : roster::splashGuns()) {
+        CAPTURE(gun.name);
+        Rig rig(1);
+        CHECK(firesAt(rig, gun.row(), target) > 0);
+        const PlayerState &player = decide::playerOf(rig.world, kBot);
+        const std::optional<ProjectileAim> aim = projectileAim(player, gun.row(), target, false);
+        REQUIRE(aim.has_value());
+        REQUIRE(turnSize(aim->view, viewTo(player, target.position)) > 1.0f);
+        CHECK(turnSize(viewOf(rig.cmd), aim->view) <= kAngleTolerance);
+    }
+}
+
+// The own splash counts from the led point and not from the present place of the enemy.
+TEST_CASE("gunner: the own splash looks at the led point (table: 2 weapons and 2 ways)") {
+    constexpr float kMargin = 2.0f;
+    const float run = MoveTuning{}.maxSpeed;
+    for (const roster::Gun &gun : roster::splashGuns()) {
+        const float limit = gun.row().splashRadius + kPlayerMaxs.x;
+        for (const bool isComing : {true, false}) {
+            CAPTURE(gun.name);
+            CAPTURE(isComing);
+            const Belief target = isComing ? beliefAhead(limit + kMargin, {-run, 0.0f, 0.0f})
+                                           : beliefAhead(limit - kMargin, {run, 0.0f, 0.0f});
+            Rig rig(1);
+            CHECK((firesAt(rig, gun.row(), target) > 0) == !isComing);
+        }
+    }
+}
+
+// The straight way to the feet of the enemy ends on the wall, inside the splash. An arc goes over.
+TEST_CASE("gunner: a low near wall stops the launcher and not the lobber (table: 2 weapons)") {
+    constexpr float kWall = 100.0f; // units from the bot
+    constexpr float kWallHeight = 42.0f;
+    constexpr float kDistance = 450.0f;
+    const float x = kBotSpot.x + kWall;
+    const Place place(
+        nav::roomMap(decide::kFieldMins, decide::kFieldMaxs,
+                     movement::box({x, -200.0f, 0.0f}, {x + 8.0f, 200.0f, kWallHeight}, "wall"),
+                     movement::spawn(decide::spawnSpot(0, 0), decide::kEast, 0) +
+                         movement::spawn(decide::spawnSpot(1, 0), decide::kWest, 1)));
+    for (const roster::Gun &gun : roster::splashGuns()) {
+        CAPTURE(gun.name);
+        Rig rig(1);
+        players::loadWorld(rig.world, place.map, decide::plainConfig(1), decide::kSeed);
+        rig.world.tick(senses::holdStill(rig.world));
+        senses::placeLooking(rig.world, kBot, kBotSpot, decide::kEast);
+        CHECK((firesAt(rig, gun.row(), beliefAhead(kDistance)) > 0) == gun.row().gravity);
+    }
 }

@@ -32,11 +32,12 @@ class World {
     // One step of kTickSeconds. `cmds` holds one command per slot, kMaxPlayers in total. The
     // command of an inactive slot or a dead player is ignored. A living player fires in `Playing`
     // only, on every tick that holds fire with a refire timer of 0, a shot in the magazine of the
-    // weapon in hand, no reload and no switch (PLAN 8). A switch starts by request in `Playing` and
-    // `RoundEnd`. A reload starts by key in the same two phases, and by itself in `Playing` when
-    // fire is held with an empty magazine. A skill is used in `Playing` only, on the tick on which
-    // its button goes down (PLAN 14). In `Freeze` a command turns the view only, and in
-    // `MatchEnd` it does nothing. Needs a `load` that returned ok. Allocates no memory.
+    // weapon in hand, no reload and no switch (PLAN 8). The kind `Projectile` also needs a free
+    // place for the projectile. A switch starts by request in `Playing` and `RoundEnd`. A reload
+    // starts by key in the same two phases, and by itself in `Playing` when fire is held with an
+    // empty magazine. A skill is used in `Playing` only, on the tick on which its button goes down
+    // (PLAN 14). In `Freeze` a command turns the view only, and in `MatchEnd` it does nothing.
+    // Needs a `load` that returned ok. Allocates no memory.
     void tick(std::span<const UserCmd> cmds);
 
     // Changes the movement constants from the next tick on. Only the debug tuning panel calls it,

@@ -150,6 +150,12 @@ std::optional<float> enterFraction(glm::vec3 from, glm::vec3 to, glm::vec3 low, 
     return enter;
 }
 
+// The team test excludes the player of `slot` too.
+bool isLivingEnemy(const WorldState &state, int slot, int other) {
+    const PlayerState &player = state.players[static_cast<std::size_t>(other)];
+    return player.active && player.alive && teamOf(other) != teamOf(slot);
+}
+
 // Tests the shot against the hit volumes of one player, the head box first, and keeps the result in
 // `best` when its fraction is smaller.
 void shootPlayer(const PlayerState &player, int slot, glm::vec3 from, glm::vec3 to,
@@ -300,11 +306,17 @@ ShotTrace traceShot(const MapData &map, const WorldState &state, int slot, glm::
     const glm::vec3 point(0.0f);
     ShotTrace best{.trace = traceBox(map, from, to, point, point)};
     for (int other = 0; other < kMaxPlayers; ++other) {
-        const PlayerState &player = state.players[static_cast<std::size_t>(other)];
-        // The team test skips the shooter too.
-        if (player.active && player.alive && teamOf(other) != teamOf(slot)) {
-            shootPlayer(player, other, from, to, best);
+        if (isLivingEnemy(state, slot, other)) {
+            shootPlayer(state.players[static_cast<std::size_t>(other)], other, from, to, best);
         }
+    }
+    return best;
+}
+
+ShotTrace traceEnemy(const WorldState &state, int slot, int other, glm::vec3 from, glm::vec3 to) {
+    ShotTrace best{.trace = {.end = to}};
+    if (isLivingEnemy(state, slot, other)) {
+        shootPlayer(state.players[static_cast<std::size_t>(other)], other, from, to, best);
     }
     return best;
 }

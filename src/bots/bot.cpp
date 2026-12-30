@@ -248,7 +248,7 @@ UserCmd Bot::think(const World &world, const NavGraph &graph, BotTeam &team) {
                                                    isInOwnFight ? currentGoal.slot : -1, rng);
         const std::optional<glm::vec3> newFight =
             isInOwnFight && !wasInFight ? std::optional(currentGoal.target) : std::nullopt;
-        const SkillCommand skills = useSkills(world, difficulty, newFight, isDecision);
+        const SkillCommand skills = useSkills(world, team, difficulty, newFight, isDecision);
         const UserCmd movement = move(world, graph, footwork);
         UserCmd cmd =
             gunnerStage.act(world, movement, idleView(world, team, movement), skills.view);
@@ -318,9 +318,12 @@ void Bot::decide(const World &world, const NavGraph &graph, BotTeam &team) {
 }
 
 // The skill stage. The bot may act on every enemy that it knows, but on one that it sees only after
-// the reaction. `newFight` has no such limit (PLAN 9: the trigger is the change of the goal).
-SkillCommand Bot::useSkills(const World &world, const DifficultyRow &difficulty,
-                            std::optional<glm::vec3> newFight, bool isDecision) {
+// the reaction. `newFight` has no such limit (PLAN 9: the trigger is the change of the goal). The
+// path is the one of the last command, because the movement comes later. A bot that knows an enemy
+// passes none, also before its reaction.
+SkillCommand Bot::useSkills(const World &world, const BotTeam &team,
+                            const DifficultyRow &difficulty, std::optional<glm::vec3> newFight,
+                            bool isDecision) {
     std::array<Belief, kMaxTeamSize> known{};
     std::size_t count = 0;
     for (const Belief &belief : beliefs()) {
@@ -329,10 +332,14 @@ SkillCommand Bot::useSkills(const World &world, const DifficultyRow &difficulty,
             ++count;
         }
     }
-    const SkillSituation situation{
-        .beliefs = {known.data(), count},
-        .newFight = newFight,
-    };
+    SkillSituation situation{.beliefs = {known.data(), count}, .newFight = newFight};
+    if (isTravelling && beliefs().empty()) {
+        situation.path = follower.path();
+    }
+    for (int index = 0; index < kMaxTeamSize; ++index) {
+        situation.matesInFight[static_cast<std::size_t>(index)] =
+            team.inFight((teamOf(slot) * kMaxTeamSize) + index);
+    }
     return skillUser.update(world, slot, difficulty, situation, isDecision, rng);
 }
 

@@ -104,6 +104,38 @@ glm::vec3 aimPoint(const Belief &belief, bool isHead) {
     return belief.position + centre;
 }
 
+// The pitch in degrees from `eye` to `point` for a projectile of `row`: straight, or with gravity
+// the lower of the two arcs. Nothing when no arc reaches the point.
+std::optional<float> projectilePitch(const WeaponRow &row, glm::vec3 eye, glm::vec3 point) {
+    const float far = glm::distance(glm::vec2(eye), glm::vec2(point));
+    const float up = point.z - eye.z;
+    if (!row.gravity || far < kMinViewDistance) {
+        return glm::degrees(std::atan2(up, far));
+    }
+    const float square = row.projectileSpeed * row.projectileSpeed;
+    const float fall = kProjectileGravity * far;
+    const float root =
+        (square * square) - (kProjectileGravity * ((fall * far) + (2.0f * up * square)));
+    if (root < 0.0f) {
+        return std::nullopt;
+    }
+    return glm::degrees(std::atan((square - std::sqrt(root)) / fall));
+}
+
+// True when the splash of a projectile at `aim` reaches the bot itself. Without gravity the map can
+// stop the projectile before.
+bool isSplashOnSelf(const World &world, const PlayerState &player, const WeaponRow &row,
+                    glm::vec3 aim) {
+    glm::vec3 impact = aim;
+    if (!row.gravity) {
+        const glm::vec3 eye = player.origin + glm::vec3(0.0f, 0.0f, eyeHeight(player.crouched));
+        impact = traceBox(world.map(), eye, aim, glm::vec3(0.0f), glm::vec3(0.0f)).end;
+    }
+    const glm::vec3 nearest = glm::clamp(impact, player.origin + kPlayerMins,
+                                         player.origin + playerMaxs(player.crouched));
+    return row.splashRadius > 0.0f && glm::distance(impact, nearest) <= row.splashRadius;
+}
+
 // True when the floor falls by more than a step within kStrafeLookAhead units along the horizontal
 // direction `direction`. The player box walks there in samples and climbs steps. A wall ends it.
 bool hasDrop(const World &world, const PlayerState &player, glm::vec3 direction) {
@@ -162,6 +194,35 @@ ViewAngles viewToPoint(const PlayerState &player, glm::vec3 point) {
 
 glm::vec2 turnBetween(ViewAngles from, ViewAngles to) {
     return {std::remainder(to.yaw - from.yaw, kFullTurn), to.pitch - from.pitch};
+}
+
+std::optional<ProjectileAim> projectileAim(const PlayerState &player, const WeaponRow &row,
+                                           const Belief &target, bool isHead) {
+    const bool hasSplash = row.splashRadius > 0.0f;
+    glm::vec3 first = aimPoint(target, isHead && !hasSplash);
+    if (hasSplash && target.grounded) {
+        first.z = target.position.z + hitVolumes(target.crouched).bodyMins.z;
+    }
+    const glm::vec3 eye = player.origin + glm::vec3(0.0f, 0.0f, eyeHeight(player.crouched));
+    const glm::vec3 velocity(target.velocity.x, target.velocity.y, 0.0f);
+    const glm::vec3 led = first + (velocity * (glm::distance(eye, first) / row.projectileSpeed));
+    const std::optional<float> ledPitch = projectilePitch(row, eye, led);
+    if (!ledPitch) {
+        return std::nullopt;
+    }
+    float way = glm::distance(eye, led);
+    if (row.gravity) { // the speed along the ground is constant
+        way = glm::distance(glm::vec2(eye), glm::vec2(led)) / std::cos(glm::radians(*ledPitch));
+    }
+    const glm::vec3 point = first + (velocity * (way / row.projectileSpeed));
+    const std::optional<float> pitch = projectilePitch(row, eye, point);
+    if (!pitch) {
+        return std::nullopt;
+    }
+    return ProjectileAim{
+        .point = point,
+        .view = {.yaw = viewToPoint(player, point).yaw, .pitch = *pitch},
+    };
 }
 
 uint8_t chooseWeaponSlot(const PlayerState &player, float distance) {
@@ -225,7 +286,13 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
         isHeadBurst = drawHeadAim(rng, difficulty.headAim);
     }
     moveError(difficulty.aimError, rng);
-    const ViewAngles aim = viewToPoint(player, aimPoint(*target, isHeadBurst));
+    ViewAngles aim = viewToPoint(player, aimPoint(*target, isHeadBurst));
+    bool isBlocked = false;
+    if (row.kind == WeaponKind::Projectile) {
+        const std::optional<ProjectileAim> lead = projectileAim(player, row, *target, isHeadBurst);
+        aim = lead ? lead->view : aim;
+        isBlocked = !lead || isSplashOnSelf(world, player, row, lead->point);
+    }
     const RecoilOffset recoil = player.recoilOffset;
     wanted = {
         .yaw = aim.yaw + error.x - (difficulty.recoilCompensation * recoil.yaw),
@@ -234,7 +301,7 @@ Footwork Gunner::plan(const World &world, const WeaponRow &row, const Difficulty
     };
     const bool hasReload = isReloading || wantsReload;
     canFire = world.state().phase == MatchPhase::Playing && !hasReload && !isSwitching &&
-              shotsOfBurst < difficulty.burstShots;
+              !isBlocked && shotsOfBurst < difficulty.burstShots;
     canZoom = row.zoomFov > 0.0f && distance > kZoomDistance && !hasReload && !isSwitching;
 
     if (fightSlot != -1 && player.grounded && (hasReload || !mustStop)) {
