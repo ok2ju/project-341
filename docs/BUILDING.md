@@ -19,7 +19,20 @@ Run every command from the repository root.
 - Git for Windows and Python 3, both on `PATH`.
 - Run every command from the "x64 Native Tools Command Prompt for VS 2022", so that `cl`, `cmake` and `ninja` are found.
 
-CI runs these steps for `debug` and `release` on every pull request and on `main`: `.github/workflows/windows.yml`. It does not open the window.
+### CI
+
+`.github/workflows/ci.yml` runs on every pull request and on `main`. It does not open the window.
+
+| Job               | Runner         | Does                                                                                    |
+| ----------------- | -------------- | --------------------------------------------------------------------------------------- |
+| `windows-debug`   | `windows-2022` | configure, build, test                                                                  |
+| `windows-release` | `windows-2022` | the same with the `slow` tests, then uploads the artifact `windows-release`             |
+| `macos-debug`     | `macos-26`     | configure, build, test, then `format-check`, the `lint` build and a line ending check   |
+| `macos-release`   | `macos-26`     | configure, build, test with the `slow` tests                                            |
+
+- The artifact `windows-release` downloads as a zip with `project341.exe` and `assets/`. The MSVC runtime is linked statically, so the zip needs no runtime DLL. The same files come from `cmake --install build/release --prefix <folder> --component game` on any machine.
+- Each job keeps its dependency builds in a cache. A change to `third_party/`, `CMakeLists.txt` or `CMakePresets.json`, or a new runner image, starts a new cache, and that run builds the dependencies again.
+- `macos-debug` installs `llvm@23` with Homebrew, the version of the development Mac.
 
 ## Configure, build and test
 
