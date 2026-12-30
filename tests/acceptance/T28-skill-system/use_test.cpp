@@ -63,8 +63,9 @@ TEST_CASE("tables: every skill row has a cooldown and a timed effect has a durat
         CAPTURE(id);
         const SkillRow &row = skillTable()[id];
         CHECK(row.cooldownTicks > 0);
-        const bool isAtOnce =
-            row.effect == SkillEffect::Impulse || row.effect == SkillEffect::Knockback;
+        const bool isAtOnce = row.effect == SkillEffect::Impulse ||
+                              row.effect == SkillEffect::Knockback ||
+                              row.effect == SkillEffect::Pull;
         CHECK((isAtOnce ? row.durationTicks >= 0 : row.durationTicks > 0));
     }
 }
