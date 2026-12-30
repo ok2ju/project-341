@@ -1,5 +1,6 @@
 #include "app/app.h"
 
+#include "app/benchmark.h"
 #include "app/headless.h"
 #include "app/input.h"
 #include "app/loop.h"
@@ -16,10 +17,12 @@
 #include "core/names.h"
 #include "render/camera.h"
 #include "render/debug_lines.h"
+#include "render/file.h"
 #include "render/gl.h"
 #include "render/lighting.h"
 #include "render/renderer.h"
 #include "render/screenshot.h"
+#include "sim/limits.h"
 #include "sim/view.h"
 #include "ui/debug_overlay.h"
 #include "ui/hud.h"
@@ -35,6 +38,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -61,6 +65,10 @@ constexpr glm::vec3 kPlayerLineColor{1.0f, 1.0f, 0.0f};
 constexpr int kHumanSlot = 0; // of a match with a human (`Match`)
 
 constexpr double kNanosecondsPerMillisecond = 1e6;
+
+// A benchmark of the default length has room for every sample before its first frame, so no frame
+// pays for more room. No machine draws the match at this rate.
+constexpr int64_t kBenchmarkMaxFrameRate = 8000; // frames per second
 
 using WindowPtr = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;
 using ContextPtr = std::unique_ptr<SDL_GLContextState, decltype(&SDL_GL_DestroyContext)>;
@@ -213,7 +221,8 @@ struct MatchSession {
     Match match;
     Spectator spectator{kHumanSlot};
     HudState hud;
-    float alpha = 1.0f; // of the last frame that ran ticks. A menu over the match keeps it
+    float alpha = 1.0f;   // of the last frame that ran ticks. A menu over the match keeps it
+    bool hasHuman = true; // false: slot 0 is a bot too, and the camera has its angles
 };
 
 // The part of the settings that changes the window.
@@ -238,10 +247,13 @@ struct Game {
     MenuState menu;
     std::unique_ptr<MatchSession> session; // empty: no match
     TickClock clock;
-    DisplayMode display;    // that the window has
-    std::string failure;    // why a match did not start. It ends the program
-    const Options &options; // of the run. `--quality` holds for all of it
-    Quality quality;        // of the last frame, to log each change
+    DisplayMode display;              // that the window has
+    std::string failure;              // why a match did not start. It ends the program
+    const Options &options;           // of the run. `--quality` holds for all of it
+    Quality quality;                  // of the last frame, to log each change
+    ScreenSize drawnSize;             // of the last frame, in pixels
+    FrameSample sample;               // the times of the frame that runs
+    std::vector<FrameSample> samples; // of a benchmark: one for each frame that ended
 };
 
 // Where the human looks at the start: as the spawn point does.
@@ -251,11 +263,13 @@ ViewAngles startView(const Match &match) {
 }
 
 // Starts a match and builds its level. Empty, with the reason in `failure`, when it does not start.
+// With `hasHuman` false a bot has slot 0 too.
 std::unique_ptr<MatchSession> startSession(const Options &options, const std::string &assetDir,
-                                           uint64_t seed, Renderer &renderer,
+                                           uint64_t seed, bool hasHuman, Renderer &renderer,
                                            std::string &failure) {
     auto session = std::make_unique<MatchSession>();
-    if (MatchStart start = session->match.start(options, assetDir, seed); !start.ok) {
+    session->hasHuman = hasHuman;
+    if (MatchStart start = session->match.start(options, assetDir, seed, hasHuman); !start.ok) {
         failure = std::move(start.message);
         return nullptr;
     }
@@ -264,8 +278,9 @@ std::unique_ptr<MatchSession> startSession(const Options &options, const std::st
 }
 
 // A new match gets a fresh input state and the view of the spawn point.
-void beginMatch(Game &game, const Options &options, uint64_t seed) {
-    game.session = startSession(options, game.assetDir, seed, game.renderer, game.failure);
+void beginMatch(Game &game, const Options &options, uint64_t seed, bool hasHuman) {
+    game.session =
+        startSession(options, game.assetDir, seed, hasHuman, game.renderer, game.failure);
     if (!game.session) {
         return;
     }
@@ -303,7 +318,7 @@ void stepMenu(Game &game, const MenuInput &made) {
     game.menu = menuStep(before, made, clockSeed());
     const MenuState &menu = game.menu;
     if (before.screen == Screen::Draft && menu.screen == Screen::Playing) {
-        beginMatch(game, menuOptions(menu), menu.draft.seed);
+        beginMatch(game, menuOptions(menu), menu.draft.seed, true);
     }
     if (before.screen == Screen::Playing && menu.screen == Screen::Results) {
         logInfo("match: end"); // the match stays for the result screen
@@ -449,6 +464,12 @@ void handleEvent(const SDL_Event &event, Game &game) {
     }
 }
 
+// A benchmark has no player: a key or a mouse button would pause the match, or move the camera
+// of the spectator, and the report would not show it. Only the close of the window reaches it.
+bool reachesGame(const SDL_Event &event, const Options &options) {
+    return !options.benchmark || event.type == SDL_EVENT_QUIT;
+}
+
 // Captures or releases the mouse when the rule of PLAN 4 changes its answer. A change that fails is
 // tried again in every frame and logged once.
 void updateCapture(Game &game) {
@@ -482,15 +503,16 @@ struct FrameEye {
 };
 
 // Through the eyes of the human, who turns the camera with `view`, or of the player that the human
-// watches. `horizontalFov` is that of the settings.
-FrameEye frameEye(const Match &match, int viewSlot, ViewAngles view, float alpha,
+// watches. In a match with no human every slot is a watched player. `horizontalFov` is that of the
+// settings.
+FrameEye frameEye(const Match &match, bool hasHuman, int viewSlot, ViewAngles view, float alpha,
                   float horizontalFov) {
     const WorldState &previous = match.previous();
     const WorldState &current = match.world().state();
     return {
         .viewSlot = viewSlot,
         .alpha = alpha,
-        .camera = viewSlot == kHumanSlot
+        .camera = hasHuman && viewSlot == kHumanSlot
                       ? viewCamera(previous, current, alpha, viewSlot, view.yaw, view.pitch)
                       : spectatorCamera(previous, current, alpha, viewSlot),
         .horizontalFov = zoomedFov(current, viewSlot, horizontalFov),
@@ -547,15 +569,13 @@ void logQuality(Quality quality) {
             " shadow=" + (renderPasses(quality).shadow ? "on" : "off"));
 }
 
-// The world, and the HUD over it when `hudOn` is true. The size is in pixels.
-void drawView(Renderer &renderer, const Match &match, const HudState &hud, const FrameEye &eye,
-              const KeyBindings &keys, Quality quality, bool hudOn, bool scoreboardOn,
-              std::span<const DebugLine> lines, int width, int height) {
-    const World &world = match.world();
+// The world of the frame. The size is in pixels.
+void drawWorld(Renderer &renderer, const Match &match, const FrameEye &eye, Quality quality,
+               std::span<const DebugLine> lines, int width, int height) {
     renderer.draw(
         {
             .previous = match.previous(),
-            .current = world.state(),
+            .current = match.world().state(),
             .alpha = eye.alpha,
             .viewSlot = eye.viewSlot,
             .camera = eye.camera,
@@ -564,9 +584,15 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, const
             .quality = quality,
         },
         width, height);
-    if (!hudOn || width <= 0 || height <= 0) {
-        return; // a menu over the match, or a minimized window
+}
+
+// The HUD over the world of the frame. The size is in pixels.
+void drawHudOver(Renderer &renderer, const Match &match, const HudState &hud, const FrameEye &eye,
+                 const KeyBindings &keys, bool scoreboardOn, int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return; // a minimized window
     }
+    const World &world = match.world();
     const HudLayout layout = hudLayout(
         {
             .state = world.state(),
@@ -596,13 +622,14 @@ void moveListener(Audio &audio, const Camera &camera) {
     audio.setListener(camera.eye, viewForward(camera.yaw, camera.pitch));
 }
 
-// The match of the frame, also behind a menu: there it stands still.
+// The match of the frame, also behind a menu: there it stands still. Writes the times of the world
+// and of the HUD into the sample of the frame.
 void drawMatch(Game &game, int width, int height) {
     const PlayerInput &input = game.input;
     const MatchSession &session = *game.session;
     const Match &match = session.match;
-    const FrameEye eye = frameEye(match, session.spectator.viewSlot(), input.view, session.alpha,
-                                  game.menu.settings.horizontalFov);
+    const FrameEye eye = frameEye(match, session.hasHuman, session.spectator.viewSlot(), input.view,
+                                  session.alpha, game.menu.settings.horizontalFov);
     moveListener(game.audio, eye.camera);
     std::vector<DebugLine> lines;
     if (input.overlayOpen) {
@@ -615,8 +642,15 @@ void drawMatch(Game &game, int width, int height) {
     // The title of a menu over the match stands where the score panel of the HUD is. The result
     // screen keeps the HUD: it is the scoreboard.
     const bool hudOn = game.menu.screen == Screen::Playing || game.menu.screen == Screen::Results;
-    drawView(game.renderer, match, session.hud, eye, game.menu.settings.keys, game.quality, hudOn,
-             input.actions.isHeld(Action::Scoreboard), lines, width, height);
+    const int64_t worldStartNs = nowNs();
+    drawWorld(game.renderer, match, eye, game.quality, lines, width, height);
+    const int64_t worldEndNs = nowNs();
+    game.sample.worldNs = worldEndNs - worldStartNs;
+    if (hudOn) {
+        drawHudOver(game.renderer, match, session.hud, eye, game.menu.settings.keys,
+                    input.actions.isHeld(Action::Scoreboard), width, height);
+        game.sample.hudNs = nowNs() - worldEndNs;
+    }
 }
 
 // The rows of the screen over the frame, with the row under the mouse marked.
@@ -634,13 +668,17 @@ void drawMenu(const Game &game, int width, int height) {
     game.renderer.draw2d(menuLayout(view, game.renderer.font()).list, width, height);
 }
 
+// Draws the frame and writes the times of its phases into the sample of the frame.
 void drawFrame(Game &game, double frameMs, double tickMs) {
+    FrameSample &sample = game.sample;
     // Dear ImGui gets a frame also with the overlay closed, so that its event queue stays empty.
+    const int64_t uiStartNs = nowNs();
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     drawUi(game.input, game.session.get(), frameMs, tickMs);
     ImGui::Render();
+    sample.uiNs = nowNs() - uiStartNs;
 
     // The flag is never written into the settings: the menu changes and saves only the setting.
     if (const Quality quality = activeQuality(game.options, game.menu.settings);
@@ -651,20 +689,27 @@ void drawFrame(Game &game, double frameMs, double tickMs) {
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(game.window, &width, &height);
+    game.drawnSize = {.width = width, .height = height};
     if (game.session) {
         drawMatch(game, width, height);
     } else {
         Renderer::clear(width, height);
     }
+    // The rows of a menu and the panels count as HUD time.
+    const int64_t overStartNs = nowNs();
     drawMenu(game, width, height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    const int64_t swapStartNs = nowNs();
+    sample.hudNs += swapStartNs - overStartNs;
     SDL_GL_SwapWindow(game.window);
+    sample.swapNs = nowNs() - swapStartNs;
 }
 
 // The loop of ADR 7 over the app states of ADR 11. It ends when the window closes, on the screen
 // `Quit`, after `tickLimit` ticks or when a match does not start. Only the screen `Playing` ticks
-// the world. On every other screen the ticks count the time that passes.
-void runLoop(Game &game, std::optional<int64_t> tickLimit) {
+// the world. On every other screen the ticks count the time that passes. A benchmark keeps one
+// sample for each frame. Returns the ticks that ran.
+int64_t runLoop(Game &game, std::optional<int64_t> tickLimit) {
     PlayerInput &input = game.input;
     int64_t ticks = 0;
     int64_t frames = 0;
@@ -691,6 +736,8 @@ void runLoop(Game &game, std::optional<int64_t> tickLimit) {
            (!tickLimit || ticks < *tickLimit)) {
         const int64_t previousStartNs = frameStartNs;
         frameStartNs = nowNs();
+        FrameSample &sample = game.sample;
+        sample = {};
 
         if (game.session) {
             input.sensitivity =
@@ -699,8 +746,10 @@ void runLoop(Game &game, std::optional<int64_t> tickLimit) {
         }
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            ImGui_ImplSDL3_ProcessEvent(&event);
-            handleEvent(event, game);
+            if (reachesGame(event, game.options)) {
+                ImGui_ImplSDL3_ProcessEvent(&event);
+                handleEvent(event, game);
+            }
         }
         updateCapture(game);
 
@@ -708,14 +757,17 @@ void runLoop(Game &game, std::optional<int64_t> tickLimit) {
         const int maxTicks = static_cast<int>(std::min<int64_t>(ticksLeft, kMaxTicksPerFrame));
         if (game.menu.screen == Screen::Playing && game.session) {
             MatchSession &session = *game.session;
-            runFrameTicks(game.clock, input.actions, input.view, nowNs(), maxTicks, onTick,
-                          session.spectator.speed());
+            const int64_t tickStartNs = nowNs();
+            sample.ticks = runFrameTicks(game.clock, input.actions, input.view, tickStartNs,
+                                         maxTicks, onTick, session.spectator.speed());
+            sample.tickNs = nowNs() - tickStartNs;
             session.alpha = game.clock.alpha();
             if (session.match.world().state().phase == MatchPhase::MatchEnd) {
                 stepMenu(game, {.kind = MenuInputKind::MatchEnd});
             }
         } else {
-            ticks += std::min(game.clock.advance(nowNs()), maxTicks);
+            sample.ticks = std::min(game.clock.advance(nowNs()), maxTicks);
+            ticks += sample.ticks;
         }
 
         drawFrame(game, toMilliseconds(frameStartNs - previousStartNs), tickMs);
@@ -724,9 +776,84 @@ void runLoop(Game &game, std::optional<int64_t> tickLimit) {
         const int64_t waitNs =
             frameLimitWaitNs(nowNs() - frameStartNs, game.menu.settings.frameLimit);
         SDL_DelayPrecise(static_cast<uint64_t>(waitNs));
+        if (game.options.benchmark) {
+            sample.frameNs = nowNs() - frameStartNs;
+            game.samples.push_back(sample);
+        }
     }
     logInfo("ticks=" + std::to_string(ticks) + " frames=" + std::to_string(frames));
     logInfo("audio: started " + std::to_string(game.audio.started()) + " sounds");
+    return ticks;
+}
+
+// Opens the CSV file `name` (UTF-8) of a benchmark. False, with one log line, when it does not
+// open. No message box: it would block a run in a script.
+bool openBenchmarkFile(const std::string &name, std::ofstream &file) {
+    file.open(utf8Path(name), std::ios::binary | std::ios::trunc);
+    if (!file) {
+        logError("the benchmark file does not open: " + name);
+    }
+    return file.is_open();
+}
+
+// Writes the CSV file `name` of a benchmark, then its report to stdout. Returns the exit code.
+int finishBenchmark(const Game &game, const std::string &name, uint64_t seed, int64_t ticks,
+                    std::ofstream &file) {
+    file << benchmarkCsv(game.samples);
+    file.close();
+    if (!file) {
+        logError("the benchmark file cannot be written: " + name);
+        return 1;
+    }
+    const BenchmarkRun run{
+        .seed = seed,
+        .ticks = ticks,
+        .hash = game.session ? game.session->match.world().hash() : 0,
+        .size = game.drawnSize,
+        .quality = game.quality,
+    };
+    std::cout << benchmarkReport(run, game.samples);
+    if (!std::cout.flush()) {
+        logError("the report cannot be written");
+        return 1;
+    }
+    return 0;
+}
+
+// Starts the match of the command line, if it has one, and runs the loop. A benchmark has its own
+// seed and tick count when the command line names none, and writes its samples and its report into
+// `benchmarkFile` and to stdout. A benchmark that ends before its tick count is an error. Returns
+// the exit code of a run whose match started.
+int runSession(Game &game, std::ofstream &benchmarkFile) {
+    const Options &options = game.options;
+    const std::optional<std::string> &benchmark = options.benchmark;
+    const uint64_t seed = benchmark ? options.seed.value_or(kBenchmarkSeed) : matchSeed(options);
+    std::optional<int64_t> tickLimit = options.ticks;
+    if (benchmark) {
+        const int64_t ticks = options.ticks.value_or(kBenchmarkTicks);
+        tickLimit = ticks;
+        // ponytail: a run longer than the default grows the list inside a frame. Raise the room
+        // when such a run becomes the run of record.
+        game.samples.reserve(static_cast<std::size_t>(std::min(ticks, kBenchmarkTicks) *
+                                                      kBenchmarkMaxFrameRate / kTickRate));
+    }
+    if (game.menu.screen == Screen::Playing) {
+        beginMatch(game, options, seed, !benchmark);
+    }
+    if (!game.failure.empty()) {
+        return 1;
+    }
+    const int64_t ticks = runLoop(game, tickLimit);
+    if (!benchmark) {
+        return 0;
+    }
+    if (ticks < *tickLimit) {
+        // The window closed first. A part of the run is no measurement: no CSV row and no report.
+        logError("the benchmark ended after " + std::to_string(ticks) + " of " +
+                 std::to_string(*tickLimit) + " ticks");
+        return 1;
+    }
+    return finishBenchmark(game, *benchmark, seed, ticks, benchmarkFile);
 }
 
 // Runs the ticks of `options` with a human who does nothing, then draws one frame off-screen and
@@ -751,9 +878,10 @@ int runScreenshot(const Options &options, const std::string &file, ScreenSize si
     }
     const Quality quality = activeQuality(options, Settings{});
     logQuality(quality);
-    drawView(renderer, match, hud,
-             frameEye(match, spectator.viewSlot(), view, 1.0f, kDefaultHorizontalFov),
-             defaultKeyBindings(), quality, true, false, {}, size.width, size.height);
+    const FrameEye eye =
+        frameEye(match, true, spectator.viewSlot(), view, 1.0f, kDefaultHorizontalFov);
+    drawWorld(renderer, match, eye, quality, {}, size.width, size.height);
+    drawHudOver(renderer, match, hud, eye, defaultKeyBindings(), false, size.width, size.height);
     if (!target.save(file)) {
         logError("the screenshot cannot be saved: " + file);
         return 1;
@@ -764,20 +892,30 @@ int runScreenshot(const Options &options, const std::string &file, ScreenSize si
 
 // Opens the window and runs the game in it: the match of the command line when it has a match
 // flag, else the main menu (PLAN 11). For a screenshot the window stays hidden, the settings are
-// the defaults and no menu opens. Returns the exit code.
+// the defaults and no menu opens. A benchmark (PLAN 11) starts straight into a match with a bot in
+// every slot, with the settings of `benchmarkSettings` and no settings file. Returns the exit code.
 int runGame(const Options &options, const std::optional<std::string> &settingsDir) {
+    const bool isBenchmark = options.benchmark.has_value();
+    // The file of a benchmark opens before the window, so a wrong name does not cost a whole run.
+    std::ofstream benchmarkFile;
+    if (options.benchmark && !openBenchmarkFile(*options.benchmark, benchmarkFile)) {
+        return 1;
+    }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return startupFailure(std::string("SDL does not start: ") + SDL_GetError());
     }
     std::optional<std::string> settingsPath;
     std::vector<ScreenSize> modes;
-    if (!options.screenshot) {
+    if (!options.screenshot && !isBenchmark) {
         modes = displaySizes();
         if (settingsDir) {
             settingsPath = *settingsDir + kSettingsFile;
         }
     }
-    const Settings settings = settingsPath ? readSettings(*settingsPath, modes) : Settings{};
+    Settings settings = isBenchmark ? benchmarkSettings() : Settings{};
+    if (settingsPath) {
+        settings = readSettings(*settingsPath, modes);
+    }
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
@@ -855,23 +993,21 @@ int runGame(const Options &options, const std::optional<std::string> &settingsDi
         .failure = {},
         .options = options,
         .quality = activeQuality(options, settings),
+        .drawnSize = {},
+        .sample = {},
+        .samples = {},
     };
     logQuality(game.quality);
     game.input.speedMeterOn = settings.speedMeter;
     game.input.fpsOn = settings.fps;
-    if (game.menu.screen == Screen::Playing) {
-        beginMatch(game, options, matchSeed(options));
-    }
-    if (game.failure.empty()) {
-        runLoop(game, options.ticks);
-    }
+    const int exitCode = runSession(game, benchmarkFile);
     game.session.reset(); // the match of a run that ends in a menu over it
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
     // A match that does not start is a startup failure, also from the menu (ADR 11).
-    return game.failure.empty() ? 0 : startupFailure(game.failure);
+    return game.failure.empty() ? exitCode : startupFailure(game.failure);
 }
 
 // Runs bots only and prints the report to stdout. It opens no window, no sound device and no
