@@ -42,6 +42,7 @@ struct Options {
     std::optional<std::string> benchmark; // --benchmark FILE: the CSV file of a benchmark run
     bool headless = false;                // needs `ticks`
     bool matchFlag = false;               // a match flag of PLAN 11 was given
+    bool showVersion = false;             // --version: print the version and exit
 };
 
 struct ParseResult {
@@ -51,7 +52,7 @@ struct ParseResult {
 };
 
 // Parses the arguments after the program name. A flag and its value are two arguments, and
-// --headless has no value. When a flag is given twice, the last one counts.
+// --headless and --version have no value. When a flag is given twice, the last one counts.
 ParseResult parseArgs(std::span<const std::string_view> args);
 
 } // namespace p341

@@ -19,7 +19,8 @@ function(p341_add_module module)
     p341_project_target(p341_${module})
 endfunction()
 
-p341_add_module(core core/config.cpp core/config.h core/log.cpp core/log.h core/pcg32.h)
+p341_add_module(core
+    core/config.cpp core/config.h core/crash.cpp core/crash.h core/log.cpp core/log.h core/pcg32.h)
 target_include_directories(p341_core PUBLIC "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(p341_core PUBLIC glm::glm PRIVATE tomlplusplus::tomlplusplus)
 
@@ -101,3 +102,10 @@ target_link_libraries(${P341_EXECUTABLE_NAME} PRIVATE p341_app SDL3::Headers)
 set_target_properties(${P341_EXECUTABLE_NAME}
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 p341_project_target(${P341_EXECUTABLE_NAME})
+# The icon of the Windows executable (decision 656). It is a target of its own, so that the
+# resource compiler does not get the compiler options of project code.
+if(WIN32)
+    configure_file(app/icon.rc.in "${CMAKE_BINARY_DIR}/generated/icon.rc" @ONLY)
+    add_library(p341_icon OBJECT "${CMAKE_BINARY_DIR}/generated/icon.rc")
+    target_sources(${P341_EXECUTABLE_NAME} PRIVATE $<TARGET_OBJECTS:p341_icon>)
+endif()

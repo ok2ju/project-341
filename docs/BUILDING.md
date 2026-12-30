@@ -6,7 +6,7 @@ Run every command from the repository root.
 
 ## Prerequisites
 
-### macOS (Apple Silicon)
+### macOS 26 or newer (Apple Silicon)
 
 - Xcode Command Line Tools, for Apple Clang, `git` and Python 3: `xcode-select --install`
 - Homebrew packages: `brew install cmake ninja llvm@23`
@@ -21,16 +21,18 @@ Run every command from the repository root.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on every pull request and on `main`. It does not open the window.
+`.github/workflows/ci.yml` runs on every pull request, on `main` and on every tag `v*`. It does not open the window.
 
 | Job               | Runner         | Does                                                                                    |
 | ----------------- | -------------- | --------------------------------------------------------------------------------------- |
 | `windows-debug`   | `windows-2022` | configure, build, test                                                                  |
 | `windows-release` | `windows-2022` | the same with the `slow` tests, then uploads the artifact `windows-release`             |
 | `macos-debug`     | `macos-26`     | configure, build, test, then `format-check`, the `lint` build and a line ending check   |
-| `macos-release`   | `macos-26`     | configure, build, test with the `slow` tests                                            |
+| `macos-release`   | `macos-26`     | the same with the `slow` tests, then uploads the artifact `macos-release`               |
+| `release`         | `ubuntu-24.04` | for a tag `v*` only, after the four jobs: publishes both zips. See "Release"            |
 
-- The artifact `windows-release` downloads as a zip with `project341.exe` and `assets/`. The MSVC runtime is linked statically, so the zip needs no runtime DLL. The same files come from `cmake --install build/release --prefix <folder> --component game` on any machine.
+- The artifact `windows-release` downloads as a zip with `project341.exe`, `assets/`, the player `README.md` and `THIRD_PARTY.md`. The MSVC runtime is linked statically, so the zip needs no runtime DLL. The same files come from `cmake --install build/release --prefix <folder> --component game` on any machine.
+- The artifact `macos-release` holds `macos-arm64.zip` with the app, signed ad hoc. The artifacts `windows-symbols` (the PDB) and `macos-symbols` (the dSYM) decode a crash log. See "Release".
 - Each job keeps its dependency builds in a cache. A change to `third_party/`, `CMakeLists.txt` or `CMakePresets.json`, or a new runner image, starts a new cache, and that run builds the dependencies again.
 - `macos-debug` installs `llvm@23` with Homebrew, the version of the development Mac.
 
@@ -70,7 +72,7 @@ ctest --preset release -L <ticket>   # also, for a ticket with slow cases
 ./build/release/project341
 ```
 
-The log file is `~/Library/Application Support/project-341/project-341/project341.log`.
+The log file is `~/Library/Application Support/project-341/project-341/project341.log`. The log of the start before is `project341.previous.log` beside it.
 
 ### Windows
 
@@ -79,7 +81,7 @@ build\debug\project341.exe
 build\release\project341.exe
 ```
 
-The log file is `%APPDATA%\project-341\project-341\project341.log`.
+The log file is `%APPDATA%\project-341\project-341\project341.log`. The log of the start before is `project341.previous.log` beside it.
 
 On both systems the build copies `assets/` next to the executable, into `build/<preset>/assets`.
 
@@ -146,6 +148,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--quality LEVEL`          | `low` or `high`. High draws the shadows of the sun from a shadow map of 2048 texels. Low draws no shadow pass, and the sun lights every face that looks at it. The point lights and the ambient light are equal at both levels. The flag holds for the whole run, wins over the setting `quality` and is never saved. Default: the setting |
 | `--screenshot FILE`        | draws one frame off-screen, saves it as a PNG file and exits. Needs `--size` |
 | `--size WxH`               | the size of the screenshot in pixels, 1 to 8192 each, as in `1920x1080`. Needs `--screenshot` |
+| `--version`                | no value. Prints the name and the version, as in `Project 341 0.1.0`, and exits with code 0. It opens no window and no log file |
 | `--benchmark FILE`         | plays a match with a bot in every slot in the window, writes one CSV row for each frame to FILE and prints a report. Default: seed 1 and 7500 ticks. Not allowed with `--headless`, `--screenshot`, `--size` or `--bots 0` |
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
@@ -284,6 +287,47 @@ python3 tools/gen_sounds.py <folder>    # writes them to another folder, to comp
 ```
 
 A run in the window logs `audio: device open`, or `audio: no sound device, sound is off` on a machine with no sound device, where the game runs in silence. The line `audio: the sound device does not open: <cause>` before it gives the cause. A device that stops during the game logs `audio: the sound device stopped, sound is off`. At the end it logs `audio: started <n> sounds`. With an open device, a sound file that is missing or broken stops the start. A screenshot run opens no sound device.
+
+## Icon
+
+`assets/icons/icon.ico` and `assets/icons/icon.icns` are the output of a script and are committed. Do not edit them by hand: change the script, then run it. It needs only the standard library of Python 3.
+
+```
+python3 tools/gen_icon.py             # writes both files to assets/icons
+python3 tools/gen_icon.py <folder>    # writes them to another folder, to compare
+```
+
+`icon.ico` goes into the Windows executable, and `icon.icns` into the macOS app. The release zips do not hold the folder `assets/icons`.
+
+## Release
+
+The version is one line of the root `CMakeLists.txt`: `project(project-341 VERSION 0.1.0 ...)`. The window title, the first log line and `--version` show it.
+
+To publish a version:
+
+1. Set the version in `CMakeLists.txt` and merge it into `main`.
+2. Tag that commit `v<version>` and push the tag: `git tag v0.1.0 && git push origin v0.1.0`. A trial tag has a suffix, as in `v0.1.0-rc1`, and gives a prerelease.
+3. The workflow runs the four build jobs for the tag. Then the job `release` checks the tag with `python3 tools/check_tag.py <tag>` and creates the GitHub Release with `<repository>-<tag>-windows-x64.zip` and `<repository>-<tag>-macos-arm64.zip`.
+
+The macOS zip holds `Project 341.app`. The target is no app bundle in the build tree: the install component `app` builds the app folder, and CI signs it ad hoc. The game is not notarized and the Windows executable is not signed. The player `README.md` at the repository root tells a player how to open both, and it is in both zips with `THIRD_PARTY.md`.
+
+```
+cmake --install build/release --prefix build/app --component app
+codesign --force --sign - build/app/*.app
+```
+
+### Crash logs
+
+A crash appends a `[crash]` block to the log file and ends the game with exit code 3. The block gives the version, the system, the crash code, the load address `base` and the stack addresses. To read the stack, get the symbols of that build: the artifact `macos-symbols` or `windows-symbols` of the workflow run of the tag. GitHub keeps an artifact for 90 days.
+
+```
+# macOS: every address of the stack line, with the base of the base line
+atos -o game.dSYM/Contents/Resources/DWARF/project341 -l <base> <address> <address> ...
+```
+
+On Windows, an address minus `base` is the offset in `project341.exe`. Load the executable of the zip and `project341.pdb` in a debugger, or run `llvm-symbolizer --obj=project341.exe --relative-address <offset>` with the PDB beside the executable.
+
+`ctest --preset debug -R crash_log` runs the crash handler in a child program: once with a signal, once with `std::terminate`, and on Windows once with an unhandled exception.
 
 ## Format, lint and timing (macOS only)
 

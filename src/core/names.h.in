@@ -9,5 +9,8 @@ inline constexpr const char* kDisplayName = "@P341_DISPLAY_NAME@";
 inline constexpr const char* kExecutableName = "@P341_EXECUTABLE_NAME@";
 inline constexpr const char* kSettingsOrg = "@P341_SETTINGS_ORG@";
 inline constexpr const char* kSettingsApp = "@P341_SETTINGS_APP@";
+inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+// The window title, the first log line and the output of --version.
+inline constexpr const char* kDisplayNameAndVersion = "@P341_DISPLAY_NAME@ @PROJECT_VERSION@";
 
 } // namespace p341

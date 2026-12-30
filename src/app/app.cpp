@@ -13,6 +13,7 @@
 #include "app/zoom.h"
 #include "audio/audio.h"
 #include "core/config.h"
+#include "core/crash.h"
 #include "core/log.h"
 #include "core/names.h"
 #include "render/camera.h"
@@ -38,6 +39,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -45,6 +47,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -109,11 +112,29 @@ std::optional<std::string> findSettingsDir() {
     return folder;
 }
 
-void openLogFile(const std::string &settingsDir) {
-    const std::string logPath = settingsDir + kExecutableName + ".log";
+// Opens the log file in the settings folder and makes a crash write its block there. With no
+// settings folder, the log lines and the block go to stderr only.
+void openLogFile(const std::optional<std::string> &settingsDir) {
+    if (!settingsDir) {
+        installCrashHandler("");
+        return;
+    }
+    const std::string logPath = *settingsDir + kExecutableName + ".log";
+    // Keeps the log of the run before: it can hold the crash block that the player is to send
+    // (decision 652). The paths are UTF-8, as in logOpenFile. The first run has no old log, so
+    // the error is not reported.
+    const auto utf8Path = [](const std::string &path) {
+        return std::filesystem::path(std::u8string(path.begin(), path.end()));
+    };
+    std::error_code noOldLog;
+    std::filesystem::rename(utf8Path(logPath),
+                            utf8Path(*settingsDir + kExecutableName + ".previous.log"), noOldLog);
     if (!logOpenFile(logPath)) {
         logWarn("the log file does not open: " + logPath);
+        installCrashHandler("");
+        return;
     }
+    installCrashHandler(logPath);
 }
 
 // A startup failure is logged, shown in a message box and ends the program (ADR 12). Returns the
@@ -926,7 +947,7 @@ int runGame(const Options &options, const std::optional<std::string> &settingsDi
         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (options.screenshot ? SDL_WINDOW_HIDDEN : 0);
     const ScreenSize windowSize = settings.resolution.value_or(kDefaultWindowSize);
     const WindowPtr window(
-        SDL_CreateWindow(kDisplayName, windowSize.width, windowSize.height, windowFlags),
+        SDL_CreateWindow(kDisplayNameAndVersion, windowSize.width, windowSize.height, windowFlags),
         SDL_DestroyWindow);
     if (!window) {
         return startupFailure(std::string("the window does not open: ") + SDL_GetError());
@@ -1024,17 +1045,21 @@ int runWithoutWindow(const Options &options) {
 } // namespace
 
 int runApp(int argc, char **argv) {
-    const std::optional<std::string> settingsDir = findSettingsDir();
-    if (settingsDir) {
-        openLogFile(*settingsDir);
-    }
-    logInfo(kDisplayName);
-
     std::vector<std::string_view> args;
     for (int index = 1; index < argc; ++index) {
         args.emplace_back(argv[index]);
     }
     const ParseResult parsed = parseArgs(args);
+    // Before the log file opens: --version must not replace the log of the last run.
+    if (parsed.ok && parsed.options.showVersion) {
+        std::cout << kDisplayNameAndVersion << '\n';
+        return 0;
+    }
+
+    const std::optional<std::string> settingsDir = findSettingsDir();
+    openLogFile(settingsDir);
+    logInfo(kDisplayNameAndVersion);
+
     if (!parsed.ok) {
         // No message box: it would block a run in a script.
         logError(parsed.message);

@@ -69,4 +69,27 @@ p341_add_test_program(p341_tests SOURCES
 target_include_directories(p341_tests SYSTEM PRIVATE
     $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>)
 
+# The crash log (decision 652). crash_child crashes on purpose, and crash_test.cmake checks its
+# exit code and the [crash] block in its log file. The code of an unhandled exception is the
+# one that crash_child raises.
+add_executable(crash_child crash_child.cpp)
+target_link_libraries(crash_child PRIVATE p341_core)
+p341_project_target(crash_child)
+set(crash_code_signal "SIGSEGV")
+set(crash_code_terminate "terminate")
+set(crash_code_exception "exception 0x00000000e0000341")
+set(crash_modes signal terminate)
+if(WIN32)
+    list(APPEND crash_modes exception)
+endif()
+foreach(mode IN LISTS crash_modes)
+    add_test(NAME crash_log_${mode}
+        COMMAND "${CMAKE_COMMAND}"
+            -D "CHILD=$<TARGET_FILE:crash_child>"
+            -D "MODE=${mode}"
+            -D "CODE=${crash_code_${mode}}"
+            -D "LOG=${CMAKE_CURRENT_BINARY_DIR}/crash_log_${mode}.log"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/crash_test.cmake")
+endforeach()
+
 add_subdirectory(acceptance)
