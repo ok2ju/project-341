@@ -72,6 +72,16 @@ struct Area {
     std::array<uint8_t, 2> reserved{}; // always zero
 };
 
+// A shot of the kind `Projectile` in flight (PLAN 8). {} = a free place.
+struct Projectile {
+    glm::vec3 origin{0.0f};
+    glm::vec3 velocity{0.0f};
+    int32_t ticksLeft = 0;             // moves left, above 0 = active
+    uint8_t owner = kNone;             // the slot of the shooter
+    uint8_t weapon = kNone;            // the weapon ID
+    std::array<uint8_t, 2> reserved{}; // always zero
+};
+
 struct PlayerState {
     glm::vec3 origin{0.0f};
     glm::vec3 velocity{0.0f};
@@ -92,6 +102,12 @@ struct PlayerState {
     TimedEffect gravityEffect;
     TimedEffect shieldEffect; // its end takes the shield. A shield without it does not expire
     TimedEffect healEffect;
+    TimedEffect tetherEffect;
+    TimedEffect speedEffect;
+    TimedEffect reductionEffect;
+    TimedEffect slowEffect;      // of a trigger. A slow area has no field here
+    glm::vec3 tetherPoint{0.0f}; // where a running tether pulls to
+    int32_t beamShots = 0;    // of the running beam. A tick without a shot of a beam sets it to 0
     int32_t kills = 0;        // of the match, a round start keeps them
     int32_t deaths = 0;       // of the match, a round start keeps them
     uint16_t lastButtons = 0; // the buttons of the last command
@@ -125,6 +141,7 @@ struct WorldState {
     std::array<uint8_t, 3> reserved{};
     std::array<PlayerState, kMaxPlayers> players{};
     std::array<Area, kMaxAreas> areas{};
+    std::array<Projectile, kMaxProjectiles> projectiles{};
 };
 
 #ifdef _MSC_VER

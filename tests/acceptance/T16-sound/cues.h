@@ -93,6 +93,8 @@ inline const char *name(p341::SoundId sound) {
         return "Hit";
     case p341::SoundId::Death:
         return "Death";
+    case p341::SoundId::Explosion:
+        return "Explosion";
     case p341::SoundId::ZoneUnlock:
         return "ZoneUnlock";
     case p341::SoundId::RoundStart:

@@ -78,6 +78,11 @@ HitVolumes hitVolumes(bool crouched);
 ShotTrace traceShot(const MapData &map, const WorldState &state, int slot, glm::vec3 from,
                     glm::vec3 to);
 
+// Internal to `sim`. The same ray against the hit volumes of the player of `other` alone, for a
+// shot that passes through players: no map and no other player stops it. `player` stays kNone when
+// the ray misses, or when that player is dead or no enemy of `slot`.
+ShotTrace traceEnemy(const WorldState &state, int slot, int other, glm::vec3 from, glm::vec3 to);
+
 // True when the box `mins` to `maxs` at `origin` is partly inside the brush, solid or not. A box
 // that only touches the brush is not. This test is exact: it does not use `kTraceTouchDepth`.
 bool boxOverlapsBrush(const Brush &brush, glm::vec3 origin, glm::vec3 mins, glm::vec3 maxs);

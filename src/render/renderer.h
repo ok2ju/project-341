@@ -104,8 +104,9 @@ class Renderer {
     void drawBox(const BoxPart &part, const glm::mat4 &space) const;
     void drawPlayers(const FrameView &view) const;
     void drawWeapon(const FrameView &view) const;
-    void drawAreas(const WorldState &state) const;
-    void drawParticles(glm::vec3 eye, int viewSlot);
+    void drawProjectiles(const ProjectileShapes &projectiles) const;
+    void drawAreas(const WorldState &state, bool opaque) const;
+    void drawParticles(const ProjectileShapes &projectiles, const FrameView &view);
     void drawLines(std::span<const DebugLine> lines) const;
     static void setLineAttributes();
     void addFlatQuad(const Rect &place, const Rect &uv, glm::vec4 color);
@@ -122,7 +123,7 @@ class Renderer {
     Geometry box;       // from (0, 0, 0) to (1, 1, 1)
     Geometry sphere;    // around (0, 0, 0) with the radius 1
     Geometry line;      // filled in each frame that has lines
-    Geometry particles; // room for the full pool, filled in each frame that has particles
+    Geometry particles; // the particles and the trails, filled in each frame that has some
     Geometry flat;      // filled in each call of draw2d
     std::vector<WorldBatch> batches;
     std::array<GlId, kMaterialCount> materialTextures{};
@@ -131,7 +132,7 @@ class Renderer {
     Font textFont;
 
     Effects effects;
-    std::vector<LineVertex> particleVertices; // of one frame, with room for the full pool
+    std::vector<LineVertex> particleVertices; // of one frame, with room for all of them
     std::vector<FlatVertex> flatVertices;     // of one call of draw2d. It keeps its memory
 };
 

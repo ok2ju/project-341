@@ -58,6 +58,17 @@ ViewAngles viewToPoint(const PlayerState &player, glm::vec3 point);
 // The turn from one view to another: x yaw, the short way, and y pitch, in degrees.
 glm::vec2 turnBetween(ViewAngles from, ViewAngles to);
 
+struct ProjectileAim {
+    glm::vec3 point; // where the projectile meets the enemy
+    ViewAngles view; // to get there, without error and recoil
+};
+
+// The aim of a `Projectile` row at `target`, with the lead of two steps and the lower arc (PLAN 9
+// "Gunplay"). With splash it is the feet of a grounded enemy. `isHead` counts only for a row with
+// no splash. Nothing when no angle reaches the point.
+std::optional<ProjectileAim> projectileAim(const PlayerState &player, const WeaponRow &row,
+                                           const Belief &target, bool isHead);
+
 // The slot of the weapon that a bot uses for a target at `distance` units (PLAN 9 "Weapon choice"):
 // kSignatureSlot when the player has such a weapon with ammunition and the distance is in its
 // range, else kBaseSlot.

@@ -32,9 +32,14 @@ struct WeaponRow {
     float recoilPitch, recoilYaw;             // degrees per shot
     float recoilMax;                          // degrees
     float recoilRecover;                      // degrees per second
-    int32_t pelletCount;                      // traces per shot, 1 or more
+    int32_t pelletCount;                      // Hitscan: traces per shot, 1 or more
     float zoomFov;                            // horizontal degrees while zoomed, 0 = no zoom
-    float spreadZoomed; // replaces `spreadStill` while zoomed. 0 in a row with no zoom
+    float spreadZoomed;    // replaces `spreadStill` while zoomed. 0 in a row with no zoom
+    float projectileSpeed; // units per second, Projectile only
+    bool gravity;          // the projectile falls, Projectile only
+    float splashRadius;    // units, 0: no splash
+    float knockback;       // speed that a hit adds for each point of damage
+    float beamRange;       // units of the trace, Beam only
     // A bot uses a signature weapon for a target from the first to the second distance, in units
     // (PLAN 9). 0 and 0 in the base weapon.
     float botRangeMin, botRangeMax;
@@ -46,11 +51,15 @@ struct WeaponRow {
 inline constexpr uint8_t kBaseWeapon = 0;    // the ID of row 0
 inline constexpr float kShotRange = 8192.0f; // of every trace
 inline constexpr int32_t kInfiniteReserve = -1;
-inline constexpr int32_t kSwitchTicks = 50;        // [tune], for every weapon
-inline constexpr int32_t kZoomInTicks = 25;        // [tune], from the button to the zoom
-inline constexpr float kSpreadSpeedMin = 80.0f;    // no penalty for movement up to this speed
-inline constexpr float kSpreadSpeedMax = 320.0f;   // the full penalty from this speed on
-inline constexpr float kCrouchSpreadFactor = 0.8f; // [tune], crouched and on the ground
+inline constexpr int32_t kSwitchTicks = 50;              // [tune], for every weapon
+inline constexpr int32_t kZoomInTicks = 25;              // [tune], from the button to the zoom
+inline constexpr float kSpreadSpeedMin = 80.0f;          // no penalty for movement up to this speed
+inline constexpr float kSpreadSpeedMax = 320.0f;         // the full penalty from this speed on
+inline constexpr float kCrouchSpreadFactor = 0.8f;       // [tune], crouched and on the ground
+inline constexpr float kProjectileStartDistance = 14.0f; // PLAN 8, from the eye along the shot
+inline constexpr float kProjectileGravity = 800.0f;      // PLAN 8, units per second squared
+inline constexpr int32_t kProjectileTicks = 15 * kTickRate; // PLAN 8, the most moves of one
+inline constexpr int32_t kBeamEventTicks = 12; // [tune], between two WeaponFire of one beam
 
 // The weapons. The ID of a weapon is its index here.
 std::span<const WeaponRow> weaponTable();
@@ -63,6 +72,10 @@ uint8_t weaponInSlot(const PlayerState &player, int weaponSlot);
 // with falloff and the zone multiplier, rounded down.
 int32_t traceDamage(const WeaponRow &row, float distance, HitZone zone);
 
+// Damage step 1 of PLAN 8 for splash. `distance` runs from the impact to the nearest point of the
+// player box.
+int32_t splashDamage(const WeaponRow &row, float distance);
+
 // The spread of the next shot of the player of `slot` (PLAN 8) with the weapon in hand, for its
 // horizontal speed, its stance and its zoom. Times the distance, it is the radius of the disc that
 // each pellet of the shot can hit.
@@ -71,8 +84,25 @@ float currentSpread(const WorldState &state, int slot);
 // A random point of a disc of `radius` around (0, 0), uniform over the area. Draws two numbers.
 glm::vec2 spreadOffset(Pcg32 &rng, float radius);
 
-// The four functions below are internal to `sim`: tests and other modules go through World. The
-// caller makes sure that the player is active and alive.
+// The functions below are internal to `sim`: tests and other modules go through World. The caller
+// makes sure that the player is active and alive.
+
+// One hit on a living player, after damage step 1 of PLAN 8.
+struct WeaponHit {
+    uint8_t attacker = kNone; // the victim itself for own splash
+    uint8_t victim = kNone;
+    uint8_t weapon = kNone;
+    HitZone zone = HitZone::None; // None: splash
+    int32_t damage = 0;
+    glm::vec3 pos{0.0f};
+    glm::vec3 direction{0.0f}; // of the knockback, length 1
+};
+
+// Damage steps 2 to 6 of PLAN 8, for every weapon kind: the knockback with the full damage, the
+// half for own splash, the damage reduction, the shield and the health. When nothing is left after
+// step 4, only the push stays. At health 0 the victim dies and its timed effects end. The death
+// counts for the victim, and the kill for an attacker that is another player.
+void damagePlayer(const WeaponHit &hit, WorldState &state, EventList &events);
 
 // The round start: a full magazine and the reserve of the row for each weapon that the player
 // carries.
@@ -88,8 +118,9 @@ void advanceWeaponTimers(PlayerState &player);
 // no switch, a reload starts when the command holds the key, or fire with an empty magazine. Then
 // the zoom starts, goes on or ends: it needs a weapon with a `zoomFov`, the zoom button, no reload
 // and a refire timer of 0. If no reload runs, the player fires when the command holds fire, the
-// refire timer is 0 and the magazine has a shot. Shots, and reloads without the key, come in
-// `Playing` only. Returns true when it fired.
+// refire timer is 0, the magazine has a shot and, for the kind `Projectile`, a projectile has a
+// free place. Shots, and reloads without the key, come in `Playing` only. Returns true when it
+// fired.
 bool updateWeapon(const MapData &map, const UserCmd &cmd, int slot, WorldState &state,
                   EventList &events);
 

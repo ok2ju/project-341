@@ -8,6 +8,8 @@
 #include "sim/view.h"
 #include "sim/world_state.h"
 
+#include "acceptance/T32-characters-3-to-6/roster.h"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -17,7 +19,7 @@
 
 using namespace p341;
 
-// The rules of the combat visuals that no acceptance test of T14 covers.
+// The rules of the combat visuals that no acceptance test of T14 and T32 covers.
 
 namespace {
 
@@ -151,6 +153,30 @@ TEST_CASE("effects: the head of a player that runs at the eye does not hide the 
         REQUIRE(point);
         CHECK(point->pos.x < hit - (static_cast<float>(tick) * step));
         effects->pool.advance();
+    }
+}
+
+// Decision 556. The hit flash of a player just inside a cloud would come out of it.
+TEST_CASE("effects: a cloud hides the points inside and behind it (table: 3 places)") {
+    WorldState state;
+    const skills::Skill smoke = roster::smoke();
+    const float radius = smoke.row().radius;
+    const glm::vec3 eye{0.0f};
+    const glm::vec3 centre{2.0f * radius, 0.0f, 0.0f};
+    state.areas[0] = roster::areaOf(smoke, centre, 0, 1);
+    struct Row {
+        float beyond; // units behind the near side of the cloud
+        bool isDrawn;
+    };
+    for (const Row &row :
+         {Row{-1.0f, true}, Row{1.0f, false}, Row{(2.0f * radius) + 1.0f, false}}) {
+        CAPTURE(row.beyond);
+        const Particle flash{.pos = {radius + row.beyond, 0.0f, 0.0f},
+                             .ticksLeft = 1,
+                             .kind = ParticleKind::HitFlash,
+                             .player = 5};
+        CHECK(drawnPoint(flash, state, eye, 0).has_value() == row.isDrawn);
+        CHECK(drawnPoint(flash, WorldState{}, eye, 0).has_value());
     }
 }
 

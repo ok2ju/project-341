@@ -948,3 +948,51 @@ Proposed text for PLAN and the ADR, for the owner:
 - PLAN 9, "Gunplay": "With no target the bot keeps its weapon. A bot that zooms fires only when the zoom is active."
 - PLAN 9, "Decisions": "A bot that retreats does not stop to shoot."
 - ADR 9, the four stages: "skill use" beside "aiming".
+
+## 2026-12-30: T32 characters 3 to 6
+
+Decisions 548 to 562 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text for the rules of play is at the end of this section.
+
+548. **The night design is built as drafted** (night choice, owner review pending; T32; T33; decision 461; PLAN 8, 9, 10, 14). The section "Night design" of the ticket holds every part with its reason: the rows of Kite, Wren, Flint and Moss, the deliveries, who a sphere reaches, the effects, what a cloud blocks, the four weapons, the three weapon kinds, the damage steps 2 to 4, the four triggers, the weapons of bots, the looks, the sounds and the state. The code differs from it in decision 549 only.
+549. **RULE CHANGE: a cloud does not hide an enemy that touches the bot** (night choice, owner review pending; T32; T33; PLAN 9 "Perception", 14; decision 548).
+    - Old rule: a bot never sees an enemy when a vision cloud blocks the line between them.
+    - New rule: a cloud does not hide an enemy whose origin is at most 48 units (`kTouchDistance`, **[tune]**) from the origin of the bot. The angle of the view and the walls count as before. This is a rule of bots only. `cone`, `aim_ally`, the triggers for teammates and the name tag do not change.
+    - Cause, from traces of single bots: two enemies met at one zone node inside a cloud. Neither saw the other, so neither had a target. The box of one stopped the other, and it counted a stuck event each second until the cloud ended. At least 18 of the 62 events in the seeds 1 to 3 were this.
+    - Trial: ten bots on `arena01` with the two lists of T32, 75,000 ticks, seeds 1 to 12. The limit is 20, and each run must count fewer. The old rule counts 24, 20, 18, 17, 16, 29, 9, 27, 20, 30, 14 and 36. The new rule counts 19, 7, 9, 17, 15, 11, 9, 9, 10, 12, 5 and 10. Seed 1 is only one event under the limit.
+    - All locked tests of the older tickets pass. Matches of Bolt and Mast have no cloud and give the same numbers as before.
+550. **RULE CHANGE: the point of `traverse`** (night choice, owner review pending; T32; PLAN 9 "Skill use").
+    - Old rule: the aim point is the next waypoint, and the trigger has one threshold.
+    - New rule: the aim point is the last free waypoint of the path. It must be at least `t2` units away. A waypoint is free when the player box, raised by 18, gets there in a straight line, and for a skill with a range the floor under it is in that range.
+    - Trial: this is the geometry and not a run. Waypoints are 32 units apart and a tether ends at 48 units, so a tether to the next waypoint would end at once.
+551. **When a bot travels** (night choice, owner review pending; T32; PLAN 9). `traverse` is false with any belief about an enemy, also a heard one and one that the bot has not reacted to. The path is that of the last command.
+552. **The way of a tether** (night choice, owner review pending; T32; as 547). A skill with `radius` 0 may stop `kTetherArriveDistance`, 48 units, before the floor under its aim point, because the tether ends there anyway.
+553. **The first flight time** (night choice, owner review pending; T32; PLAN 9 "Gunplay"). It uses the distance to the aim point on the body and not to the origin.
+554. **No arc to the target** (night choice, owner review pending; T32; PLAN 9 "Gunplay"). The bot looks straight at the middle of the body, or of the head in a head burst, and does not fire.
+555. **The particles of an explosion** (night choice, owner review pending; T32; T33; PLAN 10). All have the same speed, so their last place shows how far the splash reaches.
+556. **The view inside a cloud** (night choice, owner review pending; T32; T33; PLAN 10). It shows the colour of the cloud only. The weapon in hand is hidden too, and the HUD stays. From outside, a spark, a flash or another point particle inside or behind a cloud is not drawn: a hit flash is drawn nearer to the eye than its victim, so it would come out of the cloud.
+557. **The hit sound of a beam** (night choice, owner review pending; T32; PLAN 10). `audio` reads it from `beamShots` of the attacker, because `Damage` names no weapon.
+558. **The reason of `Impact` in `eventSoundTable`** (night choice, owner review pending; T32; as 523). Only a weapon with splash makes a sound where it hits. So a reason can also say why only a part of the events of a type has a sound.
+559. **The match of T24** (night choice, owner review pending; T32; T24). It has fixed characters, the picks of its old draft from Bolt and Mast. The test needs a human that dies before its escort, and the draft picks from six characters now.
+560. **Unlock of the tests of T14, T16, T24 and T28** (night choice, owner review pending; T32; T14, T16, T24 and T28, unlocked by T32). Under the mode "no stops". `visuals.h` of T14 has the name of the new particle kind, commit d410cd5. `cues.h` of T16 has the name of the new sound, commit 70876bd. `match_test.cpp` of T24 sets the characters of decision 559, commit 014316d. `use_test.cpp` of T28 lets `Pull` have no duration, commit be59fd0. No other assertion changed.
+561. **Names of T32** (night choice, owner review pending; T32; ADR 6).
+    - `sim`: `Projectile`, `WorldState::projectiles`, the fields `tetherEffect`, `speedEffect`, `reductionEffect`, `slowEffect`, `tetherPoint` and `beamShots` of `PlayerState`. New values of `SkillDelivery`, `SkillEffect` and `BotTrigger`. `SkillRow::triggerTicks`, `kTetherArriveDistance`, `kPushHeight`, `isCloudBetween`, `speedFactor`, `pullTether` and `reducedDamage`. `WeaponRow::projectileSpeed`, `gravity`, `splashRadius`, `knockback` and `beamRange`. `kProjectileStartDistance`, `kProjectileGravity`, `kProjectileTicks`, `kBeamEventTicks`, `splashDamage`, `WeaponHit` and `damagePlayer`. The internal file `sim/projectile.h` and `traceEnemy` in `sim/trace.h`.
+    - `bots`: `Belief::velocity` and `grounded`, `kTouchDistance`, `SkillSituation::path` and `matesInFight`, `ProjectileAim` and `projectileAim`.
+    - Presentation: `ParticleKind::Explosion`, `kExplosionTicks`, `kExplosionParticles`, `AreaVolume::isOpaque`, `cloudColorAt`, the `drawnPoint` with a state, `kProjectileSize`, `kProjectileTrail`, `ProjectileShape`, `ProjectileShapes` and `projectileShapes` in `render/effects.h`. `SoundId::Explosion` in front of `ZoneUnlock`, because a test of T16 needs `RoundEnd` as the last value.
+562. **Open points of the design** (open points for T33, no change made; night choice, owner review pending; T32). They are under "Open points for the owner" of the ticket. T33 has the one that a player can try, the two blocks of 96 units, and three points of its own: the touch distance of decision 549, splash at the south shelf, and how a cloud plays and looks.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 14, roster and skill rows, and PLAN 8, weapon rows: the tables of the section "Night design" of T32.
+- PLAN 14, limits of the skills: "A sphere reaches each player whose origin is at most `radius` from its point, once and through walls. A Control skill reaches enemies, and a Protect skill reaches the team with the user. When it reaches nobody, the skill is not used."
+- PLAN 14, vision cloud: "It blocks a line when the distance from its centre to the segment is at most `radius`: the sight of bots, `cone`, `aim_ally`, the triggers for teammates and the name tag of an enemy. It does not block hearing, shots, projectiles, splash or the `aim_point` ray. The eye inside a cloud sees only its colour."
+- PLAN 14, effects: the table "Effects" of the design.
+- PLAN 8, weapon columns: "`beamRange`: units, for `Beam` only." "For a beam, `WeaponFire` comes on each 12th shot."
+- PLAN 8, weapon kinds: the rules under "Weapon kinds" of the design.
+- PLAN 9, "Perception": "A cloud between a bot and an enemy hides the enemy, but not one within 48 units."
+- PLAN 9, "Skill use", `traverse`: "the way through all waypoints is longer than `t1`, and the last free waypoint is at least `t2` units away. The bot knows no enemy." Its aim point: "the last free waypoint".
+- PLAN 9, "Gunplay": the rules of the lead, of the arc and of the own splash, from the part "Weapons" of the design.
+- PLAN 10, "Effects": "An impact with splash is an explosion as wide as the splash. A beam gives no sparks. A projectile is a small box with a line behind it. The order of the tints is gravity, shield, heal, damage reduction, speed, slow of a trigger."
+- PLAN 10, "Sound": "An impact with splash has a sound at its place. The hits of a beam sound as often as its fire."
+- ADR 6.6 and 6.7: `Projectile`, the new fields of `PlayerState`, and "`Damage.amount` is the damage after the reduction".
+- ADR 6.9: `bots` also reads `kind` and `gravity` of a weapon and `radius` of a skill. `render` also reads `kind` and `splashRadius` of a weapon and `effect` of a skill. `audio` also reads `splashRadius`.
+- ADR 13, the model table (T32): "and the projectiles, the clouds and the explosions".

@@ -30,6 +30,7 @@ p341_add_module(sim
     sim/character.cpp sim/character.h
     sim/draft.cpp sim/draft.h
     sim/move.cpp sim/move.h
+    sim/projectile.cpp sim/projectile.h
     sim/skill.cpp sim/skill.h
     sim/trace.cpp sim/trace.h
     sim/weapon.cpp sim/weapon.h

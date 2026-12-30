@@ -10,6 +10,7 @@
 #include "sim/world.h"
 
 #include "acceptance/T30-bot-skill-and-weapon-use/botskills.h"
+#include "acceptance/T32-characters-3-to-6/roster.h"
 
 #include <glm/glm.hpp>
 
@@ -22,7 +23,7 @@
 using namespace p341;
 using namespace botskills;
 
-// The rules of `skillAim` and `SkillUser` that no acceptance test of T30 covers.
+// The rules of `skillAim` and `SkillUser` that no acceptance test of T30 and T32 covers.
 
 namespace {
 
@@ -159,4 +160,23 @@ TEST_CASE("skill use: a bot aims straight up at a hurt teammate right above it")
     CHECK(command.buttons == kButtonSkillProtect);
     REQUIRE(command.view.has_value());
     CHECK(command.view->pitch == kMaxPitch);
+}
+
+// T32, "Bots": a skill around the bot needs no aim, so the bot does not turn to its target first.
+TEST_CASE("skill use: a skill around the bot has no aim point (table: 2 skills)") {
+    constexpr float kNear = 100.0f; // units
+    for (const Skill &skill : {roster::rally(), roster::blast()}) {
+        CAPTURE(skill.name);
+        const SkillRow row = skill.row();
+        REQUIRE(row.delivery == SkillDelivery::AroundSelf);
+        Scene scene(skills::arena(), skill.character);
+        const bool isForMate = row.botTrigger == BotTrigger::AllyLow;
+        const int hurt = isForMate ? kMate : kBot;
+        players::placeOnGround(scene.world, kMate, east(kNear));
+        setHealth(scene.world, hurt, row.t1 - 1.0f);
+        const std::vector<Belief> beliefs{beliefAt(kEnemy, east(kNear), BeliefSource::Seen)};
+        const auto aim = skillAim(scene.world, kBot, row, {.beliefs = beliefs, .newFight = {}});
+        REQUIRE(aim.has_value());
+        CHECK_FALSE(aim->point.has_value());
+    }
 }

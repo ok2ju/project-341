@@ -136,6 +136,9 @@ SOUNDS = [
     ("hit", 0.40, decay(tone(0.08, 1500.0, 1300.0, 0.4), 0.02)),
     ("death", 0.50, mix((0.0, decay(tone(0.5, 340.0, 80.0, 0.4), 0.2)),
                         (0.0, scaled(decay(noise(0.5, 1500.0, 200.0), 0.15), 0.4)))),
+    # The hit of a weapon with splash: a deep boom under a long, dull rumble.
+    ("explosion", 0.65, mix((0.0, scaled(decay(noise(0.8, 3500.0, 120.0), 0.2), 0.7)),
+                            (0.0, scaled(decay(tone(0.8, 110.0, 35.0, 0.3), 0.22), 0.6)))),
     ("zone_unlock", 0.45, chime([523.25, 783.99, 1046.50], 0.14, 0.7)),
     ("round_start", 0.45, chime([440.0, 659.26], 0.16, 0.6)),
     ("round_end", 0.45, chime([659.26, 523.25, 440.0], 0.18, 0.8)),

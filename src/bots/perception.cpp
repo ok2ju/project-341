@@ -2,6 +2,7 @@
 
 #include "bots/bot_team.h"
 #include "map/map.h"
+#include "sim/skill.h"
 #include "sim/trace.h"
 #include "sim/view.h"
 #include "sim/world_state.h"
@@ -29,7 +30,7 @@ bool isEnemy(const World &world, int slot, int other) {
 }
 
 // The sight rule of PLAN 9 for the point `point`.
-bool isInSight(const MapData &map, const PlayerState &bot, glm::vec3 point) {
+bool isInSight(const World &world, const PlayerState &bot, glm::vec3 point) {
     const glm::vec3 eye = bot.origin + glm::vec3(0.0f, 0.0f, eyeHeight(bot.crouched));
     const glm::vec3 way = point - eye;
     // The angle is at most kViewHalfAngle when its cosine is at least the cosine of the limit.
@@ -38,8 +39,12 @@ bool isInSight(const MapData &map, const PlayerState &bot, glm::vec3 point) {
     if (glm::dot(viewForward(bot.yaw, bot.pitch), way) < limit) {
         return false;
     }
+    // Two bots that touch inside a cloud would block each other's way until it ends.
+    const bool isHidden = glm::distance(bot.origin, point) > kTouchDistance &&
+                          isCloudBetween(world.state(), eye, point);
     // A box of size zero is a ray against the map only.
-    return traceBox(map, eye, point, glm::vec3(0.0f), glm::vec3(0.0f)).fraction == 1.0f;
+    return !isHidden &&
+           traceBox(world.map(), eye, point, glm::vec3(0.0f), glm::vec3(0.0f)).fraction == 1.0f;
 }
 
 } // namespace
@@ -107,14 +112,16 @@ void Perception::see(const World &world, int slot) {
         if (!isEnemy(world, slot, other)) {
             continue;
         }
-        const glm::vec3 origin = playerOf(world, other).origin;
-        if (isInSight(world.map(), bot, origin)) {
+        const PlayerState &enemy = playerOf(world, other);
+        if (isInSight(world, bot, enemy.origin)) {
             set({
                 .slot = static_cast<uint8_t>(other),
                 .source = BeliefSource::Seen,
                 .age = 0,
-                .position = origin,
-                .crouched = playerOf(world, other).crouched,
+                .position = enemy.origin,
+                .crouched = enemy.crouched,
+                .velocity = enemy.velocity,
+                .grounded = enemy.grounded,
             });
         }
     }

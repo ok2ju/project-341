@@ -1,6 +1,7 @@
 #include "audio/sounds.h"
 
 #include "sim/limits.h"
+#include "sim/weapon.h"
 
 #include <algorithm>
 #include <array>
@@ -28,6 +29,7 @@ constexpr std::array<SoundRow, kSoundCount> kSoundTable{
         {.id = SoundId::EffectTint, .file = "sounds/effect_tint.wav"},
         {.id = SoundId::Hit, .file = "sounds/hit.wav"},
         {.id = SoundId::Death, .file = "sounds/death.wav"},
+        {.id = SoundId::Explosion, .file = "sounds/explosion.wav"},
         {.id = SoundId::ZoneUnlock, .file = "sounds/zone_unlock.wav"},
         {.id = SoundId::RoundStart, .file = "sounds/round_start.wav"},
         {.id = SoundId::RoundEnd, .file = "sounds/round_end.wav"},
@@ -42,7 +44,10 @@ constexpr std::array<EventSoundRow, 12> kEventSoundTable{
         {.type = EventType::JumpPad, .reason = ""},
         {.type = EventType::WeaponSwitch, .reason = ""},
         {.type = EventType::WeaponFire, .reason = ""},
-        {.type = EventType::Impact, .reason = "no weapon has splash yet"},
+        {
+            .type = EventType::Impact,
+            .reason = "only a weapon with splash makes a sound where it hits",
+        },
         {.type = EventType::Damage, .reason = ""},
         {.type = EventType::Death, .reason = ""},
         {.type = EventType::SkillUse, .reason = ""},
@@ -87,11 +92,25 @@ std::optional<SoundCue> deathCue(const GameEvent &event, const WorldState &state
     return playerCue(SoundId::Death, event.player, origin, viewSlot);
 }
 
-// The attacker alone hears a hit, as it alone sees the hit marker.
-std::optional<SoundCue> hitCue(const GameEvent &event, int viewSlot) {
+// The explosion of a weapon with splash. The shooter hears it from its place too, not at the ear.
+std::optional<SoundCue> impactCue(const GameEvent &event) {
+    const std::span<const WeaponRow> weapons = weaponTable();
+    if (event.param >= weapons.size() || weapons[event.param].splashRadius <= 0.0f) {
+        return std::nullopt;
+    }
+    return SoundCue{.sound = SoundId::Explosion, .positional = true, .pos = event.pos2};
+}
+
+// The attacker alone hears a hit, as it alone sees the hit marker. A beam hits on every tick, so
+// its hits sound only on the ticks of its WeaponFire.
+std::optional<SoundCue> hitCue(const GameEvent &event, const WorldState &state, int viewSlot) {
     const int victim = event.player;
     const int attacker = event.other;
     if (attacker != viewSlot || victim == viewSlot) {
+        return std::nullopt;
+    }
+    const int32_t beamShots = state.players[static_cast<std::size_t>(attacker)].beamShots;
+    if (beamShots > 0 && (beamShots - 1) % kBeamEventTicks != 0) {
         return std::nullopt;
     }
     return plainCue(SoundId::Hit);
@@ -161,9 +180,9 @@ std::optional<SoundCue> soundCue(const GameEvent &event, const WorldState &state
     case EventType::SkillUse:
         return skillCue(event, viewSlot);
     case EventType::Impact:
-        return std::nullopt; // `kEventSoundTable` gives the reason
+        return impactCue(event);
     case EventType::Damage:
-        return hitCue(event, viewSlot);
+        return hitCue(event, state, viewSlot);
     case EventType::Death:
         return deathCue(event, state, viewSlot);
     case EventType::ZoneUnlock:
