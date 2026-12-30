@@ -68,7 +68,8 @@ class PathFollower {
     std::span<const glm::vec3> path() const;
 
     // Since the last `reset`. One event is kStuckWindowTicks calls of travel in a row that moved
-    // the player less than kStuckDistance.
+    // the player less than kStuckDistance. It does not count when the player was kStuckDistance
+    // away in between and its destination moved by kStuckDistance: then it only turned round.
     int stuckEvents() const { return stuckCount; }
 
   private:
@@ -91,9 +92,12 @@ class PathFollower {
     int stuckCount = 0;
     int windowCalls = 0;         // calls of travel in this stuck window
     glm::vec3 windowStart{0.0f}; // the player origin at its first call
-    bool hasJumped = false;      // in the last call
-    bool isAirborne = false;     // in a call since the last landing
-    bool hasTouchedPad = false;  // and has not landed since
+    glm::vec3 windowDestination{0.0f};
+    bool hasLeftStart = false;  // the player was kStuckDistance away from windowStart
+    bool hasGoalMoved = false;  // the destination was kStuckDistance away from windowDestination
+    bool hasJumped = false;     // in the last call
+    bool isAirborne = false;    // in a call since the last landing
+    bool hasTouchedPad = false; // and has not landed since
 
     // The last search. `nodes` and `waypoints` hold its whole path, and `next` is the index of the
     // first waypoint still ahead.

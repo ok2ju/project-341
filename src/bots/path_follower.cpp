@@ -392,15 +392,27 @@ void PathFollower::skipBehind(const MapData &map, const NavGraph &graph, glm::ve
     }
 }
 
-// Counts this call of travel. True when a window has ended in which the player got nowhere.
+// Counts this call of travel. True when a window has ended in which the player got nowhere. A
+// player that left the start of the window and is back there because its destination moved was not
+// blocked. Only the way along the floor counts for that: a jump in place is higher than
+// kStuckDistance.
 bool PathFollower::isStuck(glm::vec3 origin) {
     bool isStuck = false;
+    if (windowCalls > 0) {
+        hasLeftStart = hasLeftStart || horizontalDistance(windowStart, origin) >= kStuckDistance;
+        hasGoalMoved =
+            hasGoalMoved || glm::distance(windowDestination, lastDestination) >= kStuckDistance;
+    }
     if (windowCalls == kStuckWindowTicks) {
-        isStuck = glm::distance(windowStart, origin) < kStuckDistance;
+        isStuck =
+            glm::distance(windowStart, origin) < kStuckDistance && !(hasLeftStart && hasGoalMoved);
         windowCalls = 0;
     }
     if (windowCalls == 0) {
         windowStart = origin;
+        windowDestination = lastDestination;
+        hasLeftStart = false;
+        hasGoalMoved = false;
     }
     ++windowCalls;
     return isStuck;
