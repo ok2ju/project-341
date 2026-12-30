@@ -187,13 +187,23 @@ def claude(prompt, cwd, *extra):
         raise TicketFailed(f"claude gave no result, exit code {run.returncode}: {(run.stderr or run.stdout).strip()[-500:]}")
     if not is_finished(run.returncode, result):
         raise TicketFailed(f"claude failed with exit code {run.returncode}, is_error {result.get('is_error')}, "
-                           f"terminal_reason {result.get('terminal_reason')}. See {LOGS / 'sessions.jsonl'}")
+                           f"terminal_reason {result.get('terminal_reason')}, errors {result.get('errors')}. See {LOGS / 'sessions.jsonl'}")
     return result
 
 
+def unchecked_actions(result):
+    """The errors for actions that auto mode could not check. They did not run, and the session went on without them."""
+    return [error for error in result.get("errors") or [] if "[auto_mode_unchecked]" in str(error)]
+
+
 def is_finished(code, result):
-    """A session can end well and still give an exit code other than 0, so the result decides."""
-    return not result.get("is_error") and (code == 0 or result.get("terminal_reason") == "completed")
+    """The result decides, not the exit code. One unchecked action marks the whole session as an error, also when
+    it completed. Such a session counts: the later steps and the final checks judge its work."""
+    if code == 0 and not result.get("is_error"):
+        return True
+    unchecked = unchecked_actions(result)
+    only_unchecked = bool(unchecked) and len(unchecked) == len(result["errors"])
+    return result.get("terminal_reason") == "completed" and (not result.get("is_error") or only_unchecked)
 
 
 def session(ticket, step, prompt, retries=3):
@@ -217,7 +227,8 @@ def session(ticket, step, prompt, retries=3):
                 time.sleep(RETRY_SECONDS)
         (LOGS / f"{ticket}-{step}.json").write_text(json.dumps(result, indent=2))
         cost = result.get("total_cost_usd") or 0
-        report(f"- {step}: finished, about ${cost:.2f} at list price, session `{result.get('session_id')}`")
+        report(f"- {step}: finished, about ${cost:.2f} at list price, session `{result.get('session_id')}`"
+               + (". Auto mode did not run some of its actions" if unchecked_actions(result) else ""))
     finally:
         if git("branch", "--show-current") != ticket or git("rev-parse", "HEAD") != head:
             raise NightFailed(f"the step {step} changed the branch or made a commit")
@@ -731,6 +742,9 @@ def self_test():
     assert parse_result('[{"type": "system"}, {"type": "result", "result": "b"}]')["result"] == "b"
     assert is_finished(0, {}) and is_finished(1, {"terminal_reason": "completed", "is_error": False})
     assert not is_finished(1, {}) and not is_finished(0, {"is_error": True, "terminal_reason": "completed"})
+    unchecked = {"is_error": True, "terminal_reason": "completed", "errors": ["Auto mode ... [auto_mode_unchecked]"]}
+    assert is_finished(1, unchecked) and not is_finished(1, {**unchecked, "errors": [*unchecked["errors"], "API error"]})
+    assert not is_finished(1, {**unchecked, "terminal_reason": "aborted"})
     assert parse_result("no JSON") is None and parse_result("[]") is None
     with tempfile.TemporaryDirectory() as temp:
         ROOT = pathlib.Path(temp).resolve() / "repo"
