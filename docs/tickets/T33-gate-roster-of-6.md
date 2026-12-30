@@ -1,6 +1,6 @@
 # T33 Gate: roster of 6
 
-Status: todo
+Status: needs-owner-check
 Depends on: T32
 Read: PLAN sections 8, 14
 
@@ -112,6 +112,98 @@ none
 
 - [ ] [owner] OWNER CHECK: the 6 characters are distinct, fair and fun.
 
+OWNER: Build in release: `cmake --preset release`, then `cmake --build --preset release`. This gate has no Windows checklist (decision 188). To play on Windows, run both commands from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`). In the commands below, use `build\release\project341.exe` in place of `./build/release/project341`.
+
+OWNER: What the build has. Claude read this from the code and did not see the game.
+
+- You are slot 0, team A (blue). The first name of `--chars-a` is your character, and the second one is your escort. The names need a capital letter. Each list needs one name for each player of the team.
+- Skill keys: Q is Movement, E is Control, F is Protect. 1 is the base weapon and 2 is the signature weapon. None of the four new weapons has a zoom. The other keys are as in T25.
+- There is no menu and no Esc yet: close the window to quit.
+- The rows of the four characters are a night design (decision 548). PLAN does not have them until you accept them.
+
+OWNER: Sessions 1 to 4, each new character alone on the map. No round ends, so ammunition does not come back, and lost health comes back only through Rally: start again for a fresh state.
+
+1. Kite: `./build/release/project341 --bots 0 --chars-a Kite`
+    - Tether (Q, teal beam, every 8 s) pulls you to the point under the crosshair, up to 800 units away. Try the floor, a wall, a shelf and the air.
+    - Smoke (E, dark grey cloud for 6 s, every 25 s). Look at it from outside, walk in and walk out. Inside you see only its colour (decision 556).
+    - Brace (F, pale grey tint for 5 s, every 25 s) shows only its tint here.
+    - The rail (2): the interval of 0.48 s, the recoil, and the spread while you move.
+2. Wren: `./build/release/project341 --bots 0 --chars-a Wren`
+    - Lift (Q, pale burst, every 7 s). Use it from the ground and right after a jump. Try the south shelf, and the north shelf without the jump pad.
+    - The launcher (2). Shoot at a wall and at the floor, and judge how the projectile and the explosion look. The explosion shows the reach of the splash (decision 555).
+    - Jump and shoot at your own feet. Try the two blocks of 96 units in the court, and then the south shelf. The shelf must stay closed without Lift.
+    - Blast and Cover do nothing here, because they find no target. They also start no cooldown.
+3. Flint: `./build/release/project341 --bots 0 --chars-a Flint`
+    - Sprint (Q, yellow tint for 3 s, every 8 s). Run, jump and strafe with it.
+    - The lobber (2). Learn the arc over the cover of the zone and over a crate. Try the south shelf with a jump and a shot at your own feet.
+    - Rally (F, green tint, every 30 s) heals you by 30 after a shot at your own feet. At full health the use is lost.
+    - Drag does nothing here, because it finds no enemy.
+4. Moss: `./build/release/project341 --bots 0 --chars-a Moss`
+    - Hop (Q, green burst, every 6 s) throws you back, whatever the pitch of your view.
+    - Snare (E, olive sphere for up to 20 s, every 25 s). Judge how well you can place it and see its edge. It does not react to you.
+    - Canopy (F, cream tint for 6 s, every 25 s) reaches players within 200 units of the point, so look at the floor near you. The HUD shows 25 shield points.
+    - The lance (2) reaches 320 units, and a full magazine lasts 0.8 s.
+
+OWNER: Sessions 5 to 8, a match with each new character. All six characters play in each one. Three round wins end the match, so it has at least three rounds with a winner.
+
+5. Kite: `./build/release/project341 --skill 3 --rounds 3 --chars-a Kite,Wren,Flint,Moss,Bolt --chars-b Mast,Moss,Flint,Wren,Kite`. Use the rail on a long lane and on enemies in a line, Smoke to cross a lane, and Brace at the start of a fight. Your escort is a Wren, so it can give you Cover.
+6. Wren: `./build/release/project341 --skill 3 --rounds 3 --chars-a Wren,Flint,Moss,Kite,Mast --chars-b Bolt,Kite,Moss,Flint,Wren`. Use the launcher around corners, Blast on enemies within 256 units, and Cover on a teammate within 768 units and 15 degrees of your view.
+7. Flint: `./build/release/project341 --skill 3 --rounds 3 --chars-a Flint,Moss,Kite,Wren,Bolt --chars-b Mast,Wren,Kite,Moss,Flint`. Use Drag on two enemies and then the lobber on the group. Use Rally with teammates near you.
+8. Moss: `./build/release/project341 --skill 3 --rounds 3 --chars-a Moss,Kite,Wren,Flint,Mast --chars-b Bolt,Flint,Wren,Kite,Moss`. Get close with the lance, get away with Hop, put Snare on the way into the zone, and give Canopy to the team.
+
+OWNER: What to judge in the sessions 5 to 8.
+
+1. Distinct: can you tell the six characters apart by the silhouette, the name tag, the colours and the sounds? Can you see which skill hit you?
+2. Fair: does a death feel earned? Look at the lance at close range, at splash that you did not see come, and at the slow of Snare.
+3. Fun: is there a skill that you do not use, or a weapon that you leave for the base weapon?
+4. Clouds: does Smoke help the team that uses it, or is it in the way of your own team?
+5. Bots: after your death you watch a teammate in first person, and the left mouse button shows the next one. Judge how the bots use the new skills and weapons.
+
+OWNER: Session 9, a small and easy match to try skills on players: `./build/release/project341 --team-size 2 --skill 1 --rounds 3 --chars-a Flint,Wren --chars-b Moss,Kite`. Change the first name to play another character.
+
+OWNER: Open points that this gate can decide. The decisions are night choices in `docs/DECISIONS.md`.
+
+- 549, a RULE CHANGE: a cloud does not hide an enemy within 48 units from a bot. From inside a cloud you see nobody, so a bot that touches you there has an advantage.
+- 550, a RULE CHANGE: bots use Tether, Lift and Sprint toward the last waypoint that they can reach in a straight line, not toward the next one.
+- 555 and 556: how an explosion and the inside of a cloud look.
+- 562: the two blocks of 96 units, which PLAN 7 keeps for a teammate boost. Keep the rule as the design has it, or lower `knockback` to 1. Dash and Lift reach the blocks in both cases.
+- 501 and 507 hold for the new skills too: a crouched player in the slow of Snare almost stands still, and Drag moves a grounded player along the floor at full speed.
+- The shield cap of 50 counts now: Guard gives 35, Cover 30 and Canopy 25, so two of them reach it.
+
+OWNER: **The six characters are not equally strong when bots play them.** The table is under "Results". Mast won 12 % of its rounds and Moss 65 %. The other four are between 50 % and 60 %. Claude changed nothing, and the causes are not known. The clearest pairs are Mast against every other character, and Moss against Bolt and Wren, where Moss won about two thirds. Mast is not a new character, so its numbers belong to the open gate T31. The table says nothing about how strong a character is in your hands.
+
+OWNER: The values. All of them are compiled in: name the variant, and Claude changes the number, builds and tells you to start the game again.
+
+- the skill rows: `kSkills` in `src/sim/skill.cpp`
+- the weapon rows: `kWeapons` in `src/sim/weapon.cpp`
+- the shield cap and the end of a tether: `kShieldCap` and `kTetherArriveDistance` in `src/sim/skill.h`
+- the touch distance: `kTouchDistance` in `src/bots/perception.h`
+- the looks: `kExplosionTicks`, `kExplosionParticles`, `kProjectileSize` and `kProjectileTrail` in `src/render/effects.h`, `kTintShare` in `src/render/models.h`, and `kAreaAlpha` in `src/render/renderer.cpp`
+
+When you name the final values, Claude writes them under "Final values" and into PLAN 8 and 14, after `ctest --preset release` passes with them. A change of behaviour is not a `[tune]` change. It needs a new ticket and a change of PLAN by your answer.
+
 ## Results
 
-_commands run, output summary, commit_
+Run on the development Mac on 2026-12-30, in a night run, branch `T33-gate-roster-of-6` at commit `d0e7e27`. Windows not verified.
+
+- The dependency T32 has the status `done`.
+- This gate changed no file under `src`, `tests`, `tools` or `assets`, so it has no `plan.md`.
+- The skill and weapon tables under "Values to try" are equal to those of T32 (`diff` printed nothing). `python3 .scratch/T32-characters-3-to-6/compare_rows.py` compares T32 with the code and gave `0 differences in 323 values`.
+- `cmake --preset release` and `cmake --build --preset release` gave exit 0, with no compiler warning. `ctest --preset release -j 6` gave `100% tests passed out of 862`.
+- The line-ups of the sessions 5 to 8 ran without a window and without `--rounds`, with `--headless --seed 1 --ticks 150000`: exit 0 and `invalid=0` each. Rounds of team A and team B: 14 to 10, 10 to 14, 13 to 10, and 13 to 11. The line-up of session 9 ran with `--headless --seed 1 --ticks 75000`: `invalid=0`, 2 to 10. The bots of Moss and Kite won that one clearly.
+- Five players of one character against five of another, bots only: `build/release/project341 --headless --seed <seed> --ticks 150000 --skill 3 --chars-a <five times one name> --chars-b <five times the other>`, for all 15 pairs, with each side, and with the seeds 1 and 11. All 60 runs gave exit 0 and `invalid=0`. Team A won 722 rounds and team B 729, so the side does not matter.
+
+Rounds that the character of the row won, to rounds that the character of the column won. Each cell is the sum of four runs, about 96 rounds. The last column is the share of the rounds that the row won.
+
+| Row against column | Bolt | Mast | Kite | Wren | Flint | Moss | Share |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bolt | – | 94 to 5 | 50 to 46 | 52 to 45 | 51 to 49 | 30 to 66 | 57 % |
+| Mast | 5 to 94 | – | 13 to 83 | 19 to 78 | 10 to 90 | 14 to 83 | 12 % |
+| Kite | 46 to 50 | 83 to 13 | – | 52 to 43 | 41 to 56 | 49 to 45 | 57 % |
+| Wren | 45 to 52 | 78 to 19 | 43 to 52 | – | 43 to 55 | 30 to 63 | 50 % |
+| Flint | 49 to 51 | 90 to 10 | 56 to 41 | 55 to 43 | – | 44 to 52 | 60 % |
+| Moss | 66 to 30 | 83 to 14 | 45 to 49 | 63 to 30 | 52 to 44 | – | 65 % |
+
+- Stuck events in these 60 runs: 21 on average and 56 at most (Bolt against Wren, seed 11), per 150000 ticks. The limit of the match test, under 20 in 75000 ticks, holds for its own line-ups and seeds only. Three of the 60 runs are above that rate, with 41, 41 and 56. Their causes were not examined; `docs/BACKLOG.md` has two known causes from T32.
+- Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried, and the commands with `--bots 0` did not run, because `--headless` does not go with them. What the text above says about looks and reach comes from the code and from T32.
+- Windows: not verified.
