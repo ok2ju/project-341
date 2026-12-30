@@ -1,0 +1,140 @@
+# Builds and tests the game on macOS and Windows, debug and release (T41, decisions 187 and 646).
+# The job macos-debug also runs the style checks of PLAN 11. The job windows-release uploads the
+# release zip.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: windows-${{ matrix.preset }}
+    # This image has Visual Studio 2022 with AddressSanitizer, CMake, Ninja and Python 3.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, release]
+    env:
+      # The image also has MinGW, and CMake must not pick its gcc.
+      CC: cl
+      CXX: cl
+    steps:
+      - uses: actions/checkout@v7
+      # A new image brings a new compiler, and the CMakeCache.txt of the old one fails with it.
+      - name: Image version for the cache key
+        id: image
+        shell: bash
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      # The dependency builds, and what CMake and Ninja need to see that they are up to date. The
+      # project code is not in the cache: a checkout gives every source file a new time, so it
+      # is built in every run.
+      - name: Dependency cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/${{ matrix.preset }}/_deps
+            build/${{ matrix.preset }}/third_party
+            build/${{ matrix.preset }}/CMakeFiles
+            build/${{ matrix.preset }}/CMakeCache.txt
+            build/${{ matrix.preset }}/.ninja_log
+            build/${{ matrix.preset }}/.ninja_deps
+          key: deps-${{ runner.os }}-${{ matrix.preset }}-${{ steps.image.outputs.version }}-${{ hashFiles('third_party/**', 'CMakeLists.txt', 'CMakePresets.json') }}
+      # One step: vcvars64.bat sets the environment of one shell only, and the debug tests need it
+      # to find the AddressSanitizer DLL.
+      - name: Configure, build and test
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake --preset ${{ matrix.preset }} || exit /b 1
+          rem -k 0: Ninja goes on after an error, so one run shows every compile error.
+          cmake --build --preset ${{ matrix.preset }} -- -k 0 || exit /b 1
+          ctest --preset ${{ matrix.preset }} || exit /b 1
+          rem ctest hides the output of a test that passes. This prints the wins of the T22 match test.
+          if "${{ matrix.preset }}"=="release" findstr /C:"team A won" build\release\Testing\Temporary\LastTest.log || exit /b 1
+          rem The files of the release zip: the executable and assets/ (the install rules of CMakeLists.txt).
+          if "${{ matrix.preset }}"=="release" cmake --install build\release --prefix build\zip --component game || exit /b 1
+      # The artifact is a zip of the folder.
+      - name: Upload the release zip
+        if: matrix.preset == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-release
+          path: build/zip
+          if-no-files-found: error
+
+  macos:
+    name: macos-${{ matrix.preset }}
+    # This image is arm64 and has Xcode, CMake, Ninja, Python 3 and Homebrew in /opt/homebrew.
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, release]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Image version for the cache key
+        id: image
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      # As in the Windows job. The folder build/lint exists in the debug job only.
+      - name: Dependency cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/${{ matrix.preset }}/_deps
+            build/${{ matrix.preset }}/third_party
+            build/${{ matrix.preset }}/CMakeFiles
+            build/${{ matrix.preset }}/CMakeCache.txt
+            build/${{ matrix.preset }}/.ninja_log
+            build/${{ matrix.preset }}/.ninja_deps
+            build/lint/_deps
+            build/lint/third_party
+            build/lint/CMakeFiles
+            build/lint/CMakeCache.txt
+            build/lint/.ninja_log
+            build/lint/.ninja_deps
+          key: deps-${{ runner.os }}-${{ matrix.preset }}-${{ steps.image.outputs.version }}-${{ hashFiles('third_party/**', 'CMakeLists.txt', 'CMakePresets.json') }}
+      # clang-format and clang-tidy, the same major version as on the development Mac (decision
+      # 162). It comes before the configure step, which looks for both tools.
+      - name: Install LLVM 23
+        if: matrix.preset == 'debug'
+        run: |
+          brew install llvm@23
+          /opt/homebrew/opt/llvm@23/bin/clang-format --version
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+      # ctest hides the output of a test that passes. This prints the wins of the T22 match test.
+      - name: Wins of the match test
+        if: matrix.preset == 'release'
+        run: grep 'team A won' build/release/Testing/Temporary/LastTest.log
+      - name: Format check
+        if: matrix.preset == 'debug'
+        run: cmake --build --preset debug --target format-check
+      - name: Lint
+        if: matrix.preset == 'debug'
+        run: |
+          cmake --preset lint
+          cmake --build --preset lint
+      # .gitattributes stores every text file with LF. A file that was committed before its rule
+      # can still hold CRLF.
+      - name: Line endings
+        if: matrix.preset == 'debug'
+        run: |
+          if git ls-files --eol | grep -E '^i/(crlf|mixed)'; then
+            exit 1
+          fi

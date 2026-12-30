@@ -112,8 +112,13 @@ constexpr std::array<MenuItemId, 11> kSettingItems{
 };
 
 const NumberRow *numberRow(MenuItemId id) {
-    const auto *const row = std::ranges::find(kNumbers, id, &NumberRow::id);
-    return row == kNumbers.end() ? nullptr : row;
+    // A loop, because an iterator of std::array is a pointer only in some standard libraries.
+    for (const NumberRow &row : kNumbers) {
+        if (row.id == id) {
+            return &row;
+        }
+    }
+    return nullptr;
 }
 
 // The place of the resolution in the list "desktop, then the display modes". 0 also for a size that

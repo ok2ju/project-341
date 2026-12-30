@@ -56,6 +56,10 @@ function(p341_project_target target)
     endif()
 endfunction()
 
+# The MSVC runtime is linked statically, so the game needs no runtime DLL (PLAN 2). This holds for
+# every target, also the third-party libraries: one program cannot mix two runtimes.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 add_subdirectory(third_party)
 add_subdirectory(src)
 
@@ -82,6 +86,12 @@ add_custom_target(p341_assets ALL
     COMMENT "Copying assets/"
     VERBATIM)
 add_dependencies(${P341_EXECUTABLE_NAME} p341_assets)
+
+# The files of a release zip: the executable with assets/ beside it. CI stages them with
+# `cmake --install build/release --prefix <folder> --component game`. The component keeps the
+# install rules of the third-party projects out of the zip.
+install(TARGETS ${P341_EXECUTABLE_NAME} RUNTIME DESTINATION . COMPONENT game)
+install(DIRECTORY assets DESTINATION . COMPONENT game PATTERN ".gitkeep" EXCLUDE)
 
 # Formatting (PLAN 11): `format` rewrites the project code, `format-check` fails on any
 # difference. Both exist on macOS only, where clang-format is the Homebrew LLVM above.
