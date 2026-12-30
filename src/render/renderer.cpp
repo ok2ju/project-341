@@ -258,7 +258,7 @@ Renderer::~Renderer() {
     glDeleteTextures(1, &atlasTexture);
 }
 
-RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
+RendererStart Renderer::init(std::string_view assetDir) {
     if (FontStart start = textFont.load(std::string(assetDir) + "/" + std::string(kFontFile));
         !start.ok) {
         return {.ok = false, .message = std::move(start.message)};
@@ -296,11 +296,6 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     setVec3(worldProgram, "skyColor", kSkyColor);
     setVec3(worldProgram, "groundColor", kGroundColor);
 
-    WorldMesh mesh = buildWorldMesh(map);
-    fillWorldGeometry(level.vertexArray, level.buffer, mesh.vertices);
-    batches = std::move(mesh.batches);
-    logInfo("world mesh: batches=" + std::to_string(batches.size()) +
-            " triangles=" + std::to_string(mesh.vertices.size() / 3));
     fillWorldGeometry(box.vertexArray, box.buffer, unitBox());
     fillWorldGeometry(sphere.vertexArray, sphere.buffer, unitSphere());
 
@@ -326,6 +321,20 @@ RendererStart Renderer::init(const MapData &map, std::string_view assetDir) {
     atlasTexture = createAtlasTexture(textFont);
     return {.ok = true, .message = {}};
 }
+
+void Renderer::loadLevel(const MapData &map) {
+    // Deleting the name 0 of a first call does nothing.
+    glDeleteVertexArrays(1, &level.vertexArray);
+    glDeleteBuffers(1, &level.buffer);
+    WorldMesh mesh = buildWorldMesh(map);
+    fillWorldGeometry(level.vertexArray, level.buffer, mesh.vertices);
+    batches = std::move(mesh.batches);
+    logInfo("world mesh: batches=" + std::to_string(batches.size()) +
+            " triangles=" + std::to_string(mesh.vertices.size() / 3));
+    effects = {}; // those of the last match
+}
+
+void Renderer::clear(int width, int height) { clearFrame(width, height); }
 
 // Of the bound vertex array and buffer.
 void Renderer::setLineAttributes() {

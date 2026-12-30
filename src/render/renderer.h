@@ -49,9 +49,17 @@ class Renderer {
     Renderer &operator=(Renderer &&) = delete;
     ~Renderer();
 
-    // Builds everything that the level needs. `assetDir` (UTF-8) holds the folders `shaders`
-    // and `fonts`. Call it once.
-    RendererStart init(const MapData &map, std::string_view assetDir);
+    // Builds everything but the level. `assetDir` (UTF-8) holds the folders `shaders` and `fonts`.
+    // Call it once.
+    RendererStart init(std::string_view assetDir);
+
+    // Builds the level of a match, in place of the last one, and drops the effects of the last
+    // match. Call it for each match, after an init that returned ok and before `draw`.
+    void loadLevel(const MapData &map);
+
+    // Starts a frame that shows no world: only the clear colour, for `draw2d` to draw over. The
+    // size is the drawable size of the window in pixels. Needs an init that returned ok.
+    static void clear(int width, int height);
 
     // Turns the events of the tick that made `state` into effects. Call it once after each tick,
     // before the next one (ADR 7, step 3).

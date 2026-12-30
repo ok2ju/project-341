@@ -70,7 +70,9 @@ The log file is `%APPDATA%\project-341\project-341\project341.log`.
 
 On both systems the build copies `assets/` next to the executable, into `build/<preset>/assets`.
 
-The program opens in fullscreen and starts a match on the map. The human is slot 0, and bots play every other slot at the difficulty of their team. PLAN 4 lists the default keys. Alt+Enter leaves fullscreen, and closing the window ends the program.
+The program opens in fullscreen and shows the main menu. "Menus" below describes the screens. With a match flag it starts a match on the map at once, with no menu and no draft screen. The match flags are `--map`, `--team-size`, `--bots`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds` and `--seed`. They count for that first match only: a match that starts from the menu has the map and the rounds of the defaults.
+
+In a match the human is slot 0, and bots play every other slot at the difficulty of their team. PLAN 4 lists the default keys. Alt+Enter leaves fullscreen, and closing the window ends the program.
 
 The settings are in `settings.toml`, in the folder of the log file. "Settings" below lists them. This table has the default keys:
 
@@ -78,6 +80,7 @@ The settings are in `settings.toml`, in the folder of the log file. "Settings" b
 | --------- | ------------------------------------------------------------------------------------------ |
 | F1        | Opens and closes the debug overlay: the frame time, the tick time, the switch of the speed meter, the switch of the navigation graph and the panel with the movement values. It also draws the box of each other player at its current position as lines, and, when its switch is on, each link of the navigation graph: a walk in green, a jump in blue, a drop in orange and a jump pad in pink. The open overlay releases the mouse |
 | Tab       | Shows the scoreboard while it is held. The scoreboard hides the rest of the HUD            |
+| Escape    | Pauses the match and opens the pause menu. The key of the action `pause` can change. In a menu, Escape always goes back |
 | Alt+Enter | Switches between the window and fullscreen, for this run only. No setting changes this key |
 
 The right mouse button zooms while it is held, or switches the zoom with `zoom_mode = "toggle"`, with the long rifle of Mast in hand. The other weapons have no zoom. The coil gun of Pike shoots when you release the fire button after a full charge: hold the button for about half a second. At rest the crosshair is then closed. While you run or jump, it stays partly open. The twelve characters are Bolt, Mast, Kite, Wren, Flint, Moss, Pike, Dune, Rook, Vale, Ember and Quill.
@@ -87,6 +90,31 @@ Q, E and F use the movement, the control and the protect skill of the character.
 While the human is dead, two keys of PLAN 4 do something else. The left mouse button moves the view to the next living teammate, and Space starts and ends the fast-forward: the match runs at four times the speed until the round ends.
 
 On macOS the mouse movement has the pointer acceleration of the system, so a fast movement turns the view further than a slow one over the same distance. Before a play session, switch it off: System Settings > Mouse > Advanced > Pointer acceleration.
+
+### Menus
+
+Every screen is a list of rows. The keyboard and the mouse each reach and leave every screen alone.
+
+| Input | Does |
+| --- | --- |
+| Up, Down | Move the selection to the next row that can be selected, with a wrap. A held key repeats |
+| Return, Keypad Enter | Acts on the selected row |
+| Escape | Goes back one screen. In the main menu it does nothing: use the row "Quit" |
+| Left mouse button | Acts on the row under the pointer |
+
+These keys are fixed. The key bindings change the keys of a match only.
+
+- **Main menu**: "Play" opens the match setup, "Settings" the settings, "Quit" ends the program.
+- **Match setup**: the team size and the bot difficulty, 1 to 5 each. A press adds 1, and 5 goes to 1. Both are saved as `team_size` and `difficulty`. Both teams have the one difficulty.
+- **Draft** (PLAN 15): you are the captain of team A, and a bot is the captain of team B and acts at once. The note under the title says whether you ban or pick. A banned or taken character stays in the list in grey with the team that has it, and it cannot be selected. The bans and the picks of both teams stand left and right. After the last pick, choose the character of your team that you play. The match then starts. "Back" drops the draft.
+- **Pause**: the pause key of a match. The world stands still. "Resume", "Settings" and "Leave the match", which goes to the main menu. The world shows behind the rows without the HUD.
+- **Match result**: when a team has won, the scoreboard stays and the row "Main menu" stands below it. The world stands still.
+- **Settings**: from the main menu and from pause. A switch changes with one press. A number opens a screen with two steps up and two steps down: 0.1 and 1 for the sensitivity, 1 and 10 for the field of view and the volume, 10 and 100 for the frame limit, 1 and 5 places in the list for the resolution. The frame limit also has "No limit". Each change is saved to `settings.toml` and works at once. The display changes when you leave the screen of the resolution.
+- **Key bindings**: a press on an action waits for the next key or mouse button. A key that another action has is refused, and the screen names that action. Escape and "Cancel" keep the old key, so Escape can only come back to an action through "Default keys".
+
+F1 opens the debug overlay on every screen but the one that waits for a key. When the overlay has one of the fixed keys of a menu, the menu takes its press first. The key then opens the overlay only in a match, and the left mouse button also with a click beside the rows. A sound that plays when a menu opens runs to its end, and no new one starts.
+
+### Flags
 
 The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `--headless` has no value.
 
@@ -100,7 +128,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--chars-a LIST`, `--chars-b LIST` | the characters of one team in slot order: code names separated by commas, as in `Bolt,Mast` or `Kite,Wren,Flint,Moss,Bolt`, one for each player of the team. A name must have the same upper and lower case letters as in the roster: `Bolt`, not `bolt`. Duplicates are allowed. With `--bots 0`, `--chars-a` takes one name and `--chars-b` is not allowed. Default: a random draft from the match seed |
 | `--rounds N`               | the rounds a team needs to win, 1 or more. Default 7               |
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
-| `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s |
+| `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s. It is no match flag: alone it opens the menu. On a menu screen the ticks count the time that passes, and the world stands still |
 | `--headless`               | no value. Runs matches with bots only, with no window and no sound, prints a report and exits. Needs `--ticks`. Not allowed with `--bots 0`, `--screenshot` or `--size` |
 | `--quality LEVEL`          | `low` or `high`. It has no effect until T39                        |
 | `--screenshot FILE`        | draws one frame off-screen, saves it as a PNG file and exits. Needs `--size` |
@@ -108,7 +136,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
+`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows each match that the program started, also one from the menu. The log line `match: end` shows that a match in the window ended and the result screen opened. `--headless` and `--screenshot` never open the menu.
 
 A screenshot run shows no window and does not read the settings file. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
@@ -146,17 +174,18 @@ tick_ms_max=0.94
 
 A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1 or a map that does not load, also shows a message box, except in a headless run.
 
-A debug build logs each OpenGL error as a line that contains `GL error`. These runs check the drawing. Each one ends with exit code 0 and logs no such line.
+A debug build logs each OpenGL error as a line that contains `GL error`. These runs check the drawing. Each one ends with exit code 0 and logs no such line. The first three have a match flag and show the world. The last one shows the main menu and logs no `match:` line.
 
 ```
-./build/debug/project341 --ticks 1250
+./build/debug/project341 --seed 1 --ticks 1250
 ./build/debug/project341 --map boost01 --bots 0 --ticks 250
 ./build/debug/project341 --bots 0 --ticks 250
+./build/debug/project341 --ticks 250
 ```
 
 ## Settings
 
-The game reads `settings.toml` when it starts. When there is no file, it writes one with the defaults. Edit it with a text editor while the game is closed.
+The game reads `settings.toml` when it starts. When there is no file, it writes one with the defaults. The settings screens of the menu change every setting and save the file after each change ("Menus" above). You can also edit it with a text editor while the game is closed.
 
 - macOS: `~/Library/Application Support/project-341/project-341/settings.toml`
 - Windows: `%APPDATA%\project-341\project-341\settings.toml`
@@ -173,7 +202,7 @@ The game reads `settings.toml` when it starts. When there is no file, it writes 
 | `quality` | `"low"`, `"high"`. No effect until T39 | `"high"` |
 | `master_volume` | 0 to 100 | `80` |
 | `speed_meter`, `fps` | `true`, `false` | `false` |
-| `team_size`, `difficulty` | 1 to 5. No effect until T38: use `--team-size` and `--skill` | `5`, `3` |
+| `team_size`, `difficulty` | 1 to 5, for a match from the menu. The match setup changes them. A match with a match flag uses `--team-size` and `--skill` and their defaults | `5`, `3` |
 
 The table `[keys]` gives each action one key or mouse button:
 
@@ -185,13 +214,13 @@ The table `[keys]` gives each action one key or mouse button:
 | `move_right` | `"D"` | `skill_control` | `"E"` |
 | `jump` | `"Space"` | `skill_protect` | `"F"` |
 | `crouch` | `"Left Ctrl"` | `scoreboard` | `"Tab"` |
-| `walk` | `"Left Shift"` | `pause` | `"Escape"`. No effect until T38 |
+| `walk` | `"Left Shift"` | `pause` | `"Escape"` |
 | `fire` | `"Left mouse"` | `debug_overlay` | `"F1"` |
 | `reload` | `"R"` | `zoom` | `"Right mouse"` |
 
 - A key has the name of its SDL scancode, such as `"G"`, `"Left Ctrl"` or `"Keypad Enter"`. SDL gives five keys another name on each system: `"Left Option"`, `"Right Option"`, `"Left Command"`, `"Right Command"` and `"Application"` on macOS are `"Left Alt"`, `"Right Alt"`, `"Left Windows"`, `"Right Windows"` and `"Menu"` on Windows. Use the names of the system that the game runs on. The mouse buttons are `"Left mouse"`, `"Right mouse"`, `"Middle mouse"`, `"Mouse 4"` and `"Mouse 5"`. Upper and lower case make no difference.
 - With `fullscreen = false`, the window has the size of `resolution`. With `"desktop"` it is 1280 x 720.
-- A wrong value gives the default of that setting and one `[warn]` line in the log with its name. A file that is not valid TOML gives the default of every setting and one `[warn]` line. The game does not change the file.
+- A wrong value gives the default of that setting and one `[warn]` line in the log with its name. A file that is not valid TOML gives the default of every setting and one `[warn]` line. The game does not change the file until a settings screen changes a setting. It then writes all settings as it uses them. A file that cannot be written gives one `[warn]` line.
 - Two actions with one key: each of them that is not on its default key goes back to it, with a `[warn]` line. Two actions can swap their keys.
 - A headless run and a screenshot run do not read the file.
 
