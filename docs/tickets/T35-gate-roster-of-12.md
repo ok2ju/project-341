@@ -1,6 +1,6 @@
 # T35 Gate: roster of 12
 
-Status: todo
+Status: needs-owner-check
 Depends on: T34
 Read: PLAN sections 8, 14
 
@@ -138,6 +138,117 @@ none
 
 - [ ] [owner] OWNER CHECK: the 12 characters are distinct, fair and fun.
 
+OWNER: Build in release: `cmake --preset release`, then `cmake --build --preset release`. This gate has no Windows checklist (decision 188). To play on Windows, run both commands from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`). In the commands below, use `build\release\project341.exe` in place of `./build/release/project341`.
+
+OWNER: What the build has. Claude read this from the code and did not see the game.
+
+- You are slot 0, team A (blue). The first name of `--chars-a` is your character, and the second one is your escort. The names need a capital letter. Each list needs one name for each player of the team.
+- Skill keys: Q is Movement, E is Control, F is Protect. 1 is the base weapon and 2 is the signature weapon. None of the six new weapons has a zoom. The other keys are as in T25.
+- There is no menu and no Esc yet: close the window to quit.
+- A skill that finds no target does nothing and starts no cooldown.
+- The rows of the six characters are a night design (decision 563). PLAN does not have them until you accept them.
+
+OWNER: Sessions 1 to 6, each new character alone on the map. No round ends, so ammunition does not come back: start again for a fresh state. Skills that need a teammate or an enemy do nothing here. Session 13 is for them.
+
+1. Pike: `./build/release/project341 --bots 0 --chars-a Pike`
+    - Blink (Q, blue beam, every 8 s) moves you at once to the point under the crosshair, up to 384 units away. Try the floor, a wall, a shelf, a ramp and the air.
+    - Tar (E, brown box for 5 s, every 25 s) runs along the floor direction of your view for up to 640 units and ends at a wall. Judge how it looks and whether you can see its edge.
+    - Patch (F, green tint, every 25 s) shows only its tint here, because nothing hurts you.
+    - The coil gun (2): hold fire for 0.48 s until the crosshair is closed, then release. An early release gives no shot. The reload takes 3 s.
+2. Dune: `./build/release/project341 --bots 0 --chars-a Dune`
+    - Slip (Q, orange burst, every 6 s) pushes you where the movement keys point, or forward with no key. Try it sideways and in the air.
+    - Shroud (E, brown cloud around you for 4 s, every 25 s). Look at it from inside and from outside.
+    - The stinger (2): a full magazine lasts 1.6 s. Judge the recoil and the spread.
+    - Plate needs a teammate.
+3. Rook: `./build/release/project341 --bots 0 --chars-a Rook`
+    - Drift (Q, pale blue tint for 2 s, every 8 s) helps only while you strafe-jump. Compare your speed with and without it.
+    - Bulwark (F, tan tint for 5 s, every 25 s) shows only its tint here.
+    - The hand cannon (2): precise at rest, wide while you move. It has 6 shots.
+    - Reel needs an enemy.
+4. Vale: `./build/release/project341 --bots 0 --chars-a Vale`
+    - Spring (F, mint tint, every 25 s) reaches players within 160 units of the point, so look at the floor near you.
+    - The dart gun (2): judge the speed of the dart and how well you see it.
+    - Cord needs a teammate, and Surge needs an enemy.
+5. Ember: `./build/release/project341 --bots 0 --chars-a Ember`
+    - Flicker (Q, orange beam, every 7 s) moves you 320 units back at once, whatever the pitch of your view. Try it with a wall behind you.
+    - Kicker (E, red sphere for up to 20 s, every 25 s). Judge how well you can place it. It does not react to you.
+    - Screen (F, grey tint for 3 s, every 25 s) reaches players within 160 units of the point, so look at the floor near you.
+    - The choke gun (2): the 6 pellets at 400, 800 and 1000 units.
+6. Quill: `./build/release/project341 --bots 0 --chars-a Quill`
+    - Mire (E, violet sphere for 4 s, every 25 s) lies around you and does not follow you.
+    - Ward (F, yellow tint for 6 s, every 25 s). The HUD shows 25 shield points.
+    - The thumper (2): look at the size of the explosion. Jump and shoot at your own feet at the two blocks of 96 units in the court, and then at the south shelf. The shelf must stay closed.
+    - Relay needs a teammate.
+
+OWNER: Sessions 7 to 12, a match with each new character. All six new characters play in each one. Three round wins end the match, so it has at least three rounds with a winner.
+
+7. Pike: `./build/release/project341 --skill 3 --rounds 3 --chars-a Pike,Dune,Vale,Rook,Ember --chars-b Quill,Moss,Flint,Wren,Bolt`. Use the coil gun from cover on a long lane, Tar across the way into the zone, Blink to get away, and Patch after a hit. Your escort is a Dune, so it can give you Plate.
+8. Dune: `./build/release/project341 --skill 3 --rounds 3 --chars-a Dune,Quill,Pike,Ember,Vale --chars-b Rook,Kite,Mast,Flint,Moss`. Use the stinger within 550 units, Slip in a duel, Shroud to retreat, and Plate on a teammate within 768 units and 15 degrees of your view.
+9. Rook: `./build/release/project341 --skill 3 --rounds 3 --chars-a Rook,Vale,Quill,Dune,Pike --chars-b Ember,Bolt,Wren,Kite,Mast`. Aim the hand cannon at heads. Use Reel on enemies within 512 units and 30 degrees, Bulwark at the start of a fight, and Drift on a long way.
+10. Vale: `./build/release/project341 --skill 3 --rounds 3 --chars-a Vale,Ember,Rook,Quill,Dune --chars-b Pike,Moss,Bolt,Flint,Wren`. Use Surge to push enemies out of the zone, Spring on a hurt teammate or on yourself, and Cord to reach a teammate.
+11. Ember: `./build/release/project341 --skill 3 --rounds 3 --chars-a Ember,Rook,Dune,Pike,Quill --chars-b Vale,Kite,Moss,Mast,Bolt`. Put Kicker on a way into the zone, use Screen on the team in a fight, the choke gun at middle range, and Flicker out of a bad duel.
+12. Quill: `./build/release/project341 --skill 3 --rounds 3 --chars-a Quill,Vale,Ember,Rook,Pike --chars-b Dune,Wren,Flint,Bolt,Kite`. Clear the zone with the thumper, and use Relay to a teammate in front, Mire when an enemy is close, and Ward with the team.
+
+OWNER: Session 13, a small and easy match to try the skills that need a player: `./build/release/project341 --team-size 2 --skill 1 --rounds 3 --chars-a Vale,Quill --chars-b Ember,Rook`. Change the first name to Quill, Dune or Rook for Relay, Plate and Reel.
+
+OWNER: What to judge in the sessions 7 to 12.
+
+1. Distinct: can you tell the 12 characters apart by the silhouette, the name tag, the colours and the sounds? Can you see which skill hit you? Compare the pairs that are close to each other: Slip and Dash, Flicker and Hop, Shroud and Smoke, Kicker and Snare, Patch and Mend.
+2. Fair: does a death feel earned? Look at one head hit of the hand cannon, at the hit of 90 of the coil gun, and at an enemy that appears by Blink or Relay.
+3. Fun: is there a skill that you do not use, or a weapon that you leave for the base weapon?
+4. Clouds and areas: can you still read a fight when several of them lie in the zone?
+5. Bots: after your death you watch a teammate in first person, and the left mouse button shows the next one. Judge how the bots use the new skills and weapons.
+
+OWNER: Open points that this gate can decide. The decisions are night choices in `docs/DECISIONS.md`.
+
+- 564, a RULE CHANGE: five rules of bots, for `escape`, `traverse`, fast weapons, `back` and `cone`.
+- 565: no skill of the 12 characters is `held`. PLAN can drop the column `input` and the `held` rule, or you name a skill that shall use them.
+- 573: Drift does nothing for a bot, because bots do not strafe-jump. A crouched player in Tar can hardly move. A full charge of the coil gun has no limit in time. A shield together with a damage reduction lets a player survive a head hit of the long rifle.
+- 562 holds for the thumper too: a jump and a shot at the own feet reach the two blocks of 96 units, which PLAN 7 keeps for a teammate boost.
+- Plate shows a beam when it is used and no tint while it runs, the same as Cover. Judge whether you must see that an enemy has it.
+- The gates T25, T31 and T33 are still open. A change of a value there changes the results here.
+
+OWNER: **The 12 characters are not equally strong when bots play them.** The table is under "Results". Mast won 15 % of its rounds. Of the new characters Rook (37 %), Vale (39 %) and Pike (44 %) are the weakest, and Ember (64 %) is as strong as Bolt. Dune has 49 % and Quill 54 %. Claude changed nothing, and the causes are not known. One candidate for Rook: Drift gives a bot nothing. The table says nothing about how strong a character is in your hands.
+
+OWNER: The values. All of them are compiled in: name the variant, and Claude changes the number, builds and tells you to start the game again. Start with "Try these first" above.
+
+- the skill rows: `kSkills` in `src/sim/skill.cpp`
+- the weapon rows: `kWeapons` in `src/sim/weapon.cpp`
+- the shield cap: `kShieldCap` in `src/sim/skill.h`
+- the wait of a bot for its aim: `kSkillAimTicks` in `src/bots/skill_use.h`
+- the looks: `kSkillBeamParticles`, `kSkillBurstParticles` and `kExplosionParticles` in `src/render/effects.h`, `kTintShare` in `src/render/models.h`, and `kAreaAlpha` in `src/render/renderer.cpp`
+
+When you name the final values, Claude writes them under "Final values" and into PLAN 8 and 14, after `ctest --preset release` passes with them. A change of behaviour is not a `[tune]` change. It needs a new ticket and a change of PLAN by your answer.
+
 ## Results
 
-_commands run, output summary, commit_
+Run on the development Mac on 2026-12-30, in a night run, branch `T35-gate-roster-of-12` at commit `f024e0e` (equal to the local `main`). Windows not verified.
+
+- The dependency T34 has the status `done`.
+- This gate changed no file under `src`, `tests`, `tools` or `assets`, so it has no `plan.md`.
+- The skill and weapon tables under "Values to try" are equal to those of T34 (`diff` printed nothing). `python3 .scratch/T34-characters-7-to-12/compare_rows.py` compares T34 with the code and gave `0 differences in 489 values`.
+- `cmake --preset release` and `cmake --build --preset release` gave exit 0, with no compiler warning. `ctest --preset release -j 12` gave `100% tests passed out of 965`.
+- The line-ups of the sessions 7 to 13 ran without a window and without `--rounds`, with `--headless --seed 1 --ticks 75000 --skill 3`: exit 0 and `invalid=0` each. Rounds of team A and team B: 6 to 6, 6 to 5, 6 to 5, 4 to 8, 2 to 9, 4 to 8, and 6 to 7. In session 11 your team is the weaker one when only bots play. Session 13 starts with `--skill 1` for you, and this run used 3.
+- Five players of one character against five of another, bots only, for all 66 pairs, with each side: `python3 .scratch/T35-gate-roster-of-12/balance.py` runs `build/release/project341 --headless --seed 1 --ticks 75000 --skill 3 --chars-a <five times one name> --chars-b <five times the other>`. All 132 runs gave exit 0 and `invalid=0`. Team A won 806 rounds and team B 760.
+
+Rounds that the character of the row won, to rounds that the character of the column won. Each cell is the sum of two runs, about 24 rounds, so a single cell is rough. The last column is the share over all 11 opponents, about 260 rounds, with an error of about 3 points up or down.
+
+| Row against column | Bolt | Mast | Kite | Wren | Flint | Moss | Pike | Dune | Rook | Vale | Ember | Quill | Share |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bolt | – | 23 to 1 | 10 to 14 | 13 to 11 | 16 to 8 | 10 to 13 | 20 to 4 | 15 to 8 | 16 to 8 | 16 to 8 | 15 to 9 | 13 to 11 | 64 % of 262 |
+| Mast | 1 to 23 | – | 2 to 22 | 5 to 19 | 2 to 22 | 4 to 20 | 7 to 17 | 3 to 21 | 4 to 20 | 6 to 18 | 3 to 21 | 3 to 21 | 15 % of 264 |
+| Kite | 14 to 10 | 22 to 2 | – | 11 to 13 | 8 to 16 | 18 to 6 | 12 to 12 | 14 to 9 | 21 to 3 | 18 to 6 | 8 to 16 | 11 to 13 | 60 % of 263 |
+| Wren | 11 to 13 | 19 to 5 | 13 to 11 | – | 10 to 14 | 6 to 17 | 15 to 9 | 12 to 11 | 16 to 8 | 14 to 9 | 9 to 14 | 11 to 13 | 52 % of 260 |
+| Flint | 8 to 16 | 22 to 2 | 16 to 8 | 14 to 10 | – | 11 to 13 | 15 to 9 | 17 to 7 | 19 to 5 | 16 to 7 | 7 to 17 | 16 to 9 | 61 % of 264 |
+| Moss | 13 to 10 | 20 to 4 | 6 to 18 | 17 to 6 | 13 to 11 | – | 16 to 8 | 14 to 7 | 14 to 10 | 18 to 5 | 13 to 10 | 16 to 8 | 62 % of 257 |
+| Pike | 4 to 20 | 17 to 7 | 12 to 12 | 9 to 15 | 9 to 15 | 8 to 16 | – | 13 to 11 | 11 to 13 | 15 to 9 | 8 to 16 | 9 to 15 | 44 % of 264 |
+| Dune | 8 to 15 | 21 to 3 | 9 to 14 | 11 to 12 | 7 to 17 | 7 to 14 | 11 to 13 | – | 15 to 8 | 15 to 8 | 8 to 15 | 12 to 12 | 49 % of 255 |
+| Rook | 8 to 16 | 20 to 4 | 3 to 21 | 8 to 16 | 5 to 19 | 10 to 14 | 13 to 11 | 8 to 15 | – | 8 to 15 | 6 to 18 | 8 to 16 | 37 % of 262 |
+| Vale | 8 to 16 | 18 to 6 | 6 to 18 | 9 to 14 | 7 to 16 | 5 to 18 | 9 to 15 | 8 to 15 | 15 to 8 | – | 6 to 16 | 10 to 14 | 39 % of 257 |
+| Ember | 9 to 15 | 21 to 3 | 16 to 8 | 14 to 9 | 17 to 7 | 10 to 13 | 16 to 8 | 15 to 8 | 18 to 6 | 16 to 6 | – | 14 to 10 | 64 % of 259 |
+| Quill | 11 to 13 | 21 to 3 | 13 to 11 | 13 to 11 | 9 to 16 | 8 to 16 | 15 to 9 | 12 to 12 | 16 to 8 | 14 to 10 | 10 to 14 | – | 54 % of 265 |
+
+- These runs have one seed and half the ticks of T33, so a cell here is less exact than a cell there. The shares are not comparable with T33, because the opponents are others.
+- Stuck events in these 132 runs: 11.4 on average for 75000 ticks. The limit of the match test, under 20, holds for its own line-ups and seeds only. 8 of the 132 runs have 20 or more, and the most is 32 (Dune against Ember). Their causes were not examined; `docs/BACKLOG.md` has two known causes from T32.
+- Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried, and the commands with `--bots 0` did not run, because `--headless` does not go with them. What the text above says about looks and reach comes from the code and from T34.
+- Windows: not verified.
