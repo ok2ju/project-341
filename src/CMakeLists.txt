@@ -57,6 +57,7 @@ p341_add_module(render
     render/effects.cpp render/effects.h
     render/file.cpp render/file.h
     render/gl.cpp render/gl.h
+    render/lighting.cpp render/lighting.h
     render/material.cpp render/material.h
     render/models.cpp render/models.h
     render/renderer.cpp render/renderer.h

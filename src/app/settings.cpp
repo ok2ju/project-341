@@ -211,6 +211,10 @@ double shortDecimal(float value) {
 
 } // namespace
 
+Quality activeQuality(const Options &options, const Settings &settings) {
+    return options.quality.value_or(settings.quality);
+}
+
 Settings loadSettings(const std::string &path, std::span<const ScreenSize> displayModes) {
     ConfigFile file = readConfig(path);
     if (file.status == ConfigStatus::Broken) {

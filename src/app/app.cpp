@@ -17,6 +17,7 @@
 #include "render/camera.h"
 #include "render/debug_lines.h"
 #include "render/gl.h"
+#include "render/lighting.h"
 #include "render/renderer.h"
 #include "render/screenshot.h"
 #include "sim/view.h"
@@ -237,8 +238,10 @@ struct Game {
     MenuState menu;
     std::unique_ptr<MatchSession> session; // empty: no match
     TickClock clock;
-    DisplayMode display; // that the window has
-    std::string failure; // why a match did not start. It ends the program
+    DisplayMode display;    // that the window has
+    std::string failure;    // why a match did not start. It ends the program
+    const Options &options; // of the run. `--quality` holds for all of it
+    Quality quality;        // of the last frame, to log each change
 };
 
 // Where the human looks at the start: as the spawn point does.
@@ -538,9 +541,15 @@ void showTick(const Match &match, uint16_t buttons, Spectator &spectator, ViewAn
     tickHud(hud, world.events(), spectator.viewSlot());
 }
 
+// One line for each quality that a run draws with: `quality=low shadow=off`.
+void logQuality(Quality quality) {
+    logInfo(std::string("quality=") + (quality == Quality::Low ? "low" : "high") +
+            " shadow=" + (renderPasses(quality).shadow ? "on" : "off"));
+}
+
 // The world, and the HUD over it when `hudOn` is true. The size is in pixels.
 void drawView(Renderer &renderer, const Match &match, const HudState &hud, const FrameEye &eye,
-              const KeyBindings &keys, bool hudOn, bool scoreboardOn,
+              const KeyBindings &keys, Quality quality, bool hudOn, bool scoreboardOn,
               std::span<const DebugLine> lines, int width, int height) {
     const World &world = match.world();
     renderer.draw(
@@ -552,6 +561,7 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, const
             .camera = eye.camera,
             .horizontalFov = eye.horizontalFov,
             .lines = lines,
+            .quality = quality,
         },
         width, height);
     if (!hudOn || width <= 0 || height <= 0) {
@@ -605,7 +615,7 @@ void drawMatch(Game &game, int width, int height) {
     // The title of a menu over the match stands where the score panel of the HUD is. The result
     // screen keeps the HUD: it is the scoreboard.
     const bool hudOn = game.menu.screen == Screen::Playing || game.menu.screen == Screen::Results;
-    drawView(game.renderer, match, session.hud, eye, game.menu.settings.keys, hudOn,
+    drawView(game.renderer, match, session.hud, eye, game.menu.settings.keys, game.quality, hudOn,
              input.actions.isHeld(Action::Scoreboard), lines, width, height);
 }
 
@@ -632,6 +642,12 @@ void drawFrame(Game &game, double frameMs, double tickMs) {
     drawUi(game.input, game.session.get(), frameMs, tickMs);
     ImGui::Render();
 
+    // The flag is never written into the settings: the menu changes and saves only the setting.
+    if (const Quality quality = activeQuality(game.options, game.menu.settings);
+        quality != game.quality) {
+        game.quality = quality;
+        logQuality(quality);
+    }
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(game.window, &width, &height);
@@ -714,8 +730,8 @@ void runLoop(Game &game, std::optional<int64_t> tickLimit) {
 }
 
 // Runs the ticks of `options` with a human who does nothing, then draws one frame off-screen and
-// saves it. It reads no clock and no settings, so one seed always gives one picture. Returns the
-// exit code.
+// saves it. It reads no clock and no settings, so one seed always gives one picture for each
+// quality: that of `--quality`, or the default. Returns the exit code.
 int runScreenshot(const Options &options, const std::string &file, ScreenSize size, Match &match,
                   Renderer &renderer) {
     ViewAngles view = startView(match);
@@ -733,9 +749,11 @@ int runScreenshot(const Options &options, const std::string &file, ScreenSize si
         logError("OpenGL cannot draw a screenshot of this size");
         return 1;
     }
+    const Quality quality = activeQuality(options, Settings{});
+    logQuality(quality);
     drawView(renderer, match, hud,
              frameEye(match, spectator.viewSlot(), view, 1.0f, kDefaultHorizontalFov),
-             defaultKeyBindings(), true, false, {}, size.width, size.height);
+             defaultKeyBindings(), quality, true, false, {}, size.width, size.height);
     if (!target.save(file)) {
         logError("the screenshot cannot be saved: " + file);
         return 1;
@@ -835,7 +853,10 @@ int runGame(const Options &options, const std::optional<std::string> &settingsDi
         .clock = TickClock(nowNs()),
         .display = displayModeOf(settings),
         .failure = {},
+        .options = options,
+        .quality = activeQuality(options, settings),
     };
+    logQuality(game.quality);
     game.input.speedMeterOn = settings.speedMeter;
     game.input.fpsOn = settings.fps;
     if (game.menu.screen == Screen::Playing) {

@@ -130,13 +130,13 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s. It is no match flag: alone it opens the menu. On a menu screen the ticks count the time that passes, and the world stands still |
 | `--headless`               | no value. Runs matches with bots only, with no window and no sound, prints a report and exits. Needs `--ticks`. Not allowed with `--bots 0`, `--screenshot` or `--size` |
-| `--quality LEVEL`          | `low` or `high`. It has no effect until T39                        |
+| `--quality LEVEL`          | `low` or `high`. High draws the shadows of the sun from a shadow map of 2048 texels. Low draws no shadow pass, and the sun lights every face that looks at it. The point lights and the ambient light are equal at both levels. The flag holds for the whole run, wins over the setting `quality` and is never saved. Default: the setting |
 | `--screenshot FILE`        | draws one frame off-screen, saves it as a PNG file and exits. Needs `--size` |
 | `--size WxH`               | the size of the screenshot in pixels, 1 to 8192 each, as in `1920x1080`. Needs `--screenshot` |
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-`--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows each match that the program started, also one from the menu. The log line `match: end` shows that a match in the window ended and the result screen opened. `--headless` and `--screenshot` never open the menu.
+Every flag of the table changes what the program does. The log line `quality=low shadow=off` or `quality=high shadow=on` shows the quality that a run draws with: once at the start, and again after each change of the setting in a run with no `--quality`. The log line `match: map=... players=... seed=...` shows each match that the program started, also one from the menu. The log line `match: end` shows that a match in the window ended and the result screen opened. `--headless` and `--screenshot` never open the menu.
 
 A screenshot run shows no window and does not read the settings file. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
@@ -199,7 +199,7 @@ The game reads `settings.toml` when it starts. When there is no file, it writes 
 | `vsync` | `true`, `false` | `false` |
 | `fullscreen` | `true`, `false` | `true` |
 | `resolution` | `"desktop"`, or the size of a mode of the main display, as `"1920x1080"` | `"desktop"` |
-| `quality` | `"low"`, `"high"`. No effect until T39 | `"high"` |
+| `quality` | `"low"`, `"high"`: without or with the shadows of the sun. `--quality` wins over it for one run | `"high"` |
 | `master_volume` | 0 to 100 | `80` |
 | `speed_meter`, `fps` | `true`, `false` | `false` |
 | `team_size`, `difficulty` | 1 to 5, for a match from the menu. The match setup changes them. A match with a match flag uses `--team-size` and `--skill` and their defaults | `5`, `3` |
@@ -232,6 +232,8 @@ The table `[keys]` gives each action one key or mouse button:
 python3 tools/gen_arena01.py             # writes both files to assets/maps
 python3 tools/gen_arena01.py <folder>    # writes them to another folder, to compare
 ```
+
+The table `LIGHTS` of the script holds the `light` entities of `arena01`: a name, the origin, the colour from 0 to 255 and the radius of each. PLAN 7 does not have this list yet: it stands in `docs/tickets/T39-lighting-pass.md` under "Night design". A map has at most 16 lights. Each light of `arena01` stands in open space inside the map, and the list maps onto itself under a half turn of the map, so both teams get the same light.
 
 The script checks its tables first and ends with an `AssertionError` when a rule does not hold. `assets/maps/boost01.map` and the shared fixture maps in `tests/support/maps/` have no script and are edited as they are. All maps are TrenchBroom maps in the Valve 220 format.
 

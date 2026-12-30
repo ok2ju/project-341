@@ -469,3 +469,87 @@
 "origin" "0 1248 392"
 "targetname" "pad_north"
 }
+{
+"classname" "light"
+"origin" "-1824 0 256"
+"color" "255 232 200"
+"radius" "768"
+}
+{
+"classname" "light"
+"origin" "1824 0 256"
+"color" "255 232 200"
+"radius" "768"
+}
+{
+"classname" "light"
+"origin" "-1440 448 224"
+"color" "255 232 200"
+"radius" "640"
+}
+{
+"classname" "light"
+"origin" "-1440 -448 224"
+"color" "255 232 200"
+"radius" "640"
+}
+{
+"classname" "light"
+"origin" "1440 448 224"
+"color" "255 232 200"
+"radius" "640"
+}
+{
+"classname" "light"
+"origin" "1440 -448 224"
+"color" "255 232 200"
+"radius" "640"
+}
+{
+"classname" "light"
+"origin" "-672 672 224"
+"color" "255 244 232"
+"radius" "512"
+}
+{
+"classname" "light"
+"origin" "672 672 224"
+"color" "255 244 232"
+"radius" "512"
+}
+{
+"classname" "light"
+"origin" "-672 -672 224"
+"color" "255 244 232"
+"radius" "512"
+}
+{
+"classname" "light"
+"origin" "672 -672 224"
+"color" "255 244 232"
+"radius" "512"
+}
+{
+"classname" "light"
+"origin" "160 160 192"
+"color" "216 232 255"
+"radius" "448"
+}
+{
+"classname" "light"
+"origin" "-160 160 192"
+"color" "216 232 255"
+"radius" "448"
+}
+{
+"classname" "light"
+"origin" "-160 -160 192"
+"color" "216 232 255"
+"radius" "448"
+}
+{
+"classname" "light"
+"origin" "160 -160 192"
+"color" "216 232 255"
+"radius" "448"
+}

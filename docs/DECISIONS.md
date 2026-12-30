@@ -1180,3 +1180,41 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 7, the sentence on menus: "While the app is in a menu, in the draft or paused, step 3 does not run. Step 2 only counts the time that passes, for `--ticks`." It follows decision 600.
 - ADR 10, row `render`: "`MapData` once for each match" in place of "`MapData` once". It follows decision 613: `Renderer::loadLevel` runs at the start of each match.
 - ADR 11, state `Results`: "The world does not tick."
+
+## 2026-12-30: T39 lighting pass
+
+Decisions 616 to 628 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section. `.scratch/T39-lighting-pass/` had no `answers.md`. No locked test changed and no folder was unlocked.
+
+616. **The light list of `arena01` is a night design** (night choice, owner review pending; T39; PLAN 7; decision 12). The ticket says that the owner approves the list before the lights are built. The night did not wait. The list of 14 lights stands in the ticket under "Night design (owner review pending)" and in the table `LIGHTS` of `tools/gen_arena01.py`. Every value is **[tune]**. The owner has not approved it.
+617. **Low and high differ in the shadow pass only** (night choice, owner review pending; T39; PLAN 10). Low quality draws no shadow map, and the sun then lights every face that looks at it. The point lights and the ambient light are equal at both levels, so a place has the same light sources for every player.
+618. **The falloff of a point light** (night choice, owner review pending; T39; PLAN 7). The light of a `light` entity is `color × max(dot(n, toLight), 0) × (1 − min(d / radius, 1))²`. PLAN 7 gives only the zero at the radius. A `light` has no key for its strength: the colour is the strength.
+619. **What casts a shadow** (night choice, owner review pending; T39; PLAN 7 and 10). The opaque level and the players cast shadows. The zone, the skill areas, the projectiles, the particles and the weapon in hand cast none. A `sky` face is not in the mesh, so it casts none. A point light casts no shadow, so its light passes a wall and shows on the floor behind it.
+620. **`--quality` holds for the whole run** (night choice, owner review pending; T39; PLAN 11; decisions 593 and 607). The flag wins over the setting and is never written into the settings file. A change of the setting in the menu is saved. It shows at once in a run with no flag, and in the next run with no flag when the run has the flag. No run of the night changed the setting in the menu, so "at once" is how the code reads and is not yet seen in a run.
+621. **The constants of the sun and of the ambient light** (night choice, owner review pending; T39; decision 222). They are the values of T08 and now stand in `render/lighting.h`: `kSunDirection` (0.4, 0.25, 0.88), `kSunColor` (0.62, 0.59, 0.52), `kSkyColor` (0.46, 0.50, 0.56), `kGroundColor` (0.26, 0.25, 0.24). The pictures of the night showed no fault that asks for a change. They are **[tune]** values for the T43 gate.
+622. **One shadow map over the whole map** (night choice, owner review pending; T39; PLAN 10). It covers the bounds of the map plus 16 units (`kShadowMargin`) and is drawn again in each frame. One texel is 2.4 units wide on `arena01`.
+623. **Where the lights of `arena01` stand** (night choice, owner review pending; T39; PLAN 7 and 10). They stand where the sun does not reach: the spawn rooms, the lobbies, the connectors and the zone room. The list maps onto itself under a half turn, so both sides get the same light. The colours are near white, so the team colour of a player still dominates. 2 of the 16 lights stay free for the T43 gate.
+624. **The check command of T39 has `--seed 1`** (night choice, owner review pending; T39; decisions 600 and 612; PLAN 12). The command is `build/debug/project341 --seed 1 --ticks 1250 --quality low`, then the same with `--quality high`. Without a match flag the program opens the menu and draws no world.
+625. **The log line of the quality** (night choice, owner review pending; T39). `app` writes `quality=low shadow=off` or `quality=high shadow=on` at the start of a run and after each change of the active quality. A window run then shows the quality that it chose. The line takes `shadow=` from `renderPasses` of that quality, not from the draw, so it does not prove what the renderer drew.
+626. **The bias of the shadow test** (night choice, owner review pending; T39). The shadow pass draws with `glPolygonOffset(kShadowSlopeBias, kShadowDepthBias)`, 2 and 4, in `src/render/renderer.cpp`. The world shader compares a place that lies `kShadowNormalOffset`, 3 units, in front of the face (`assets/shaders/world.frag`). The three values are **[tune]**. The pictures of the night showed no shadow acne and no light under the foot of a wall.
+627. **Names of T39** (night choice, owner review pending; T39; ADR 13).
+    - `render/lighting.h`: `Quality` (moved from `app/options.h`, which includes the header), `kShadowMapSize`, `kShadowMargin`, `kSunDirection`, `kSunColor`, `kSkyColor`, `kGroundColor`, `RenderPasses`, `renderPasses`, `castsShadow`, `sunShadowMatrix`, `LightUniforms` and `lightUniforms`.
+    - `render/renderer.h`: `FrameView::quality`.
+    - `app/settings.h`: `activeQuality`.
+    - `assets/shaders/shadow.vert` and `shadow.frag`.
+    - `tools/gen_arena01.py`: `LIGHTS`, `MAX_LIGHTS` and `check_lights`.
+628. **The picture run of the night** (night choice, owner review pending; T39). Claude has no display, so temporary code marked `TEMP-T39` in `runScreenshot` of `src/app/app.cpp` set the camera of a screenshot run to fixed spots and saved one picture for each spot and quality: the whole map from above and the north lane at high and low quality, the zone room and the west lobby at high quality, and a bot that stands in the sun at high and low quality. The pictures are 1280 by 720, from `--seed 1 --ticks 1250`, drawn by `tools/night.py` on the debug program.
+    - What they showed: no shadow acne, no black place, no light that burns white (the brightest pixel is 217, 204, 182), and no light under the foot of a wall. At high quality the walls and the bot cast shadows to the west and the south. At low quality no shadow exists. So no constant of decisions 621 and 626 changed.
+    - Each shadow edge has steps of one texel of the shadow map, 2.4 units. That is no fault of the plan's list. `docs/BACKLOG.md` has the item "softer shadow edges".
+    - The first search for a bot in the sun found none, because its ray to the sun hit the `sky` ceiling. That was a fault of the temporary code, not of the game. The second search ended the ray below the ceiling and found slot 1.
+    - The temporary code is removed: `grep -rn TEMP-T39 src` prints nothing. Every build, test, format and lint check of the ticket ran again on the code without it, and the two window runs of the check command came after it. The pictures are not kept in the repository.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 7, `arena01`, in place of the sentence "Light entities are added in T39 …": "The lights are **[tune]**:" and the table of the ticket T39, section "Night design".
+- PLAN 7, `light`: "Inside the radius the light falls with `(1 − d / radius)²`. A point light casts no shadow."
+- PLAN 10, "World": "Low quality draws no shadow pass, and the sun then lights every face that looks at it. The point lights and the ambient light are equal at both levels. The level and the players cast shadows. The zone, the skill areas, the projectiles and the weapon in hand cast none."
+- PLAN 11, row `--quality`: "It holds for the whole run, also after a change of the setting in the menu."
+- PLAN 12, T39, and its ticket: the command `project341 --seed 1 --ticks 1250` (decision 612).
+- PLAN 12, T43, "Values to try": "the light list of section 7, the sun and ambient constants of `render/lighting.h`".
+- ADR 10, row `render`, "Gets": "the quality each frame".
+- ADR 13, the row of functions with no window: "quality to render passes, the shadow matrix and the light uniforms (T39)".

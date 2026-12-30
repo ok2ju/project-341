@@ -4,6 +4,7 @@
 #include "render/camera.h"
 #include "render/file.h"
 #include "render/gl.h"
+#include "render/lighting.h"
 
 #include <glad/gl.h>
 #include <glm/gtc/constants.hpp>
@@ -11,6 +12,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,11 +23,13 @@ namespace p341 {
 
 namespace {
 
-// The light, until T39 sets the final values. Each colour part is 0 to 1.
-constexpr glm::vec3 kSunDirection{0.4f, 0.25f, 0.88f}; // to the sun, normalized at the upload
-constexpr glm::vec3 kSunColor{0.62f, 0.59f, 0.52f};
-constexpr glm::vec3 kSkyColor{0.46f, 0.50f, 0.56f};
-constexpr glm::vec3 kGroundColor{0.26f, 0.25f, 0.24f};
+// The texture unit of the shadow map. Unit 0 has the colour texture: on macOS a draw fails when
+// two sampler types share one unit.
+constexpr int kShadowTextureUnit = 1;
+// Against shadow acne: the depth of a caster in the shadow map grows with the slope of its face,
+// and by this many of the smallest depth steps (glPolygonOffset). [tune]
+constexpr float kShadowSlopeBias = 2.0f;
+constexpr float kShadowDepthBias = 4.0f;
 
 constexpr glm::vec4 kNoTint{1.0f};
 constexpr glm::vec4 kZoneTint{1.0f, 1.0f, 1.0f, 0.35f};
@@ -228,6 +232,26 @@ GLuint createTexture(int size, std::span<const uint8_t> pixels) {
     return texture;
 }
 
+// The depth texture of the shadow map, bound to the active unit. A lookup compares a depth with
+// the 4 nearest texels and gives the share of them that are not nearer to the sun. Outside the
+// texture every depth is in the light.
+GLuint createShadowTexture() {
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kShadowMapSize, kShadowMapSize, 0,
+                 GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    constexpr std::array<float, 4> kFarthest{1.0f, 1.0f, 1.0f, 1.0f};
+    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, kFarthest.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    return texture;
+}
+
 // The font atlas, one channel, with all its mipmaps.
 GLuint createAtlasTexture(const Font &font) {
     GLuint texture = 0;
@@ -247,6 +271,7 @@ GLuint createAtlasTexture(const Font &font) {
 
 Renderer::~Renderer() {
     glDeleteProgram(worldProgram);
+    glDeleteProgram(shadowProgram);
     glDeleteProgram(lineProgram);
     glDeleteProgram(flatProgram);
     for (const Geometry &geometry : {level, box, sphere, line, particles, flat}) {
@@ -256,6 +281,8 @@ Renderer::~Renderer() {
     glDeleteTextures(kMaterialCount, materialTextures.data());
     glDeleteTextures(1, &whiteTexture);
     glDeleteTextures(1, &atlasTexture);
+    glDeleteTextures(1, &shadowTexture);
+    glDeleteFramebuffers(1, &shadowFramebuffer);
 }
 
 RendererStart Renderer::init(std::string_view assetDir) {
@@ -266,6 +293,10 @@ RendererStart Renderer::init(std::string_view assetDir) {
     const std::string shaderDir = std::string(assetDir) + "/shaders/";
     worldProgram = glCreateProgram();
     if (std::string error = buildProgram(worldProgram, shaderDir + "world"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
+    shadowProgram = glCreateProgram();
+    if (std::string error = buildProgram(shadowProgram, shaderDir + "shadow"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
     lineProgram = glCreateProgram();
@@ -281,6 +312,12 @@ RendererStart Renderer::init(std::string_view assetDir) {
         .model = glGetUniformLocation(worldProgram, "model"),
         .tint = glGetUniformLocation(worldProgram, "tint"),
     };
+    shadowUniforms = {
+        .viewProjection = glGetUniformLocation(shadowProgram, "viewProjection"),
+        .model = glGetUniformLocation(shadowProgram, "model"),
+        .tint = -1,
+    };
+    shadowOnUniform = glGetUniformLocation(worldProgram, "shadowOn");
     lineUniforms = {
         .viewProjection = glGetUniformLocation(lineProgram, "viewProjection"),
         .pixelsPerUnit = glGetUniformLocation(lineProgram, "pixelsPerUnit"),
@@ -291,6 +328,7 @@ RendererStart Renderer::init(std::string_view assetDir) {
     glUniform1i(glGetUniformLocation(flatProgram, "atlas"), 0);
     glUseProgram(worldProgram);
     glUniform1i(glGetUniformLocation(worldProgram, "colorTexture"), 0);
+    glUniform1i(glGetUniformLocation(worldProgram, "shadowMap"), kShadowTextureUnit);
     setVec3(worldProgram, "sunDirection", glm::normalize(kSunDirection));
     setVec3(worldProgram, "sunColor", kSunColor);
     setVec3(worldProgram, "skyColor", kSkyColor);
@@ -319,6 +357,21 @@ RendererStart Renderer::init(std::string_view assetDir) {
     constexpr std::array<uint8_t, 4> kWhite{255, 255, 255, 255};
     whiteTexture = createTexture(1, kWhite);
     atlasTexture = createAtlasTexture(textFont);
+
+    // The shadow map has a depth texture and no colour buffer.
+    glActiveTexture(GL_TEXTURE0 + kShadowTextureUnit);
+    shadowTexture = createShadowTexture();
+    glActiveTexture(GL_TEXTURE0);
+    glGenFramebuffers(1, &shadowFramebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTexture, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    const bool isComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0); // no frame is in work yet
+    if (!isComplete) {
+        return {.ok = false, .message = "OpenGL cannot draw the shadow map"};
+    }
     return {.ok = true, .message = {}};
 }
 
@@ -332,6 +385,17 @@ void Renderer::loadLevel(const MapData &map) {
     logInfo("world mesh: batches=" + std::to_string(batches.size()) +
             " triangles=" + std::to_string(mesh.vertices.size() / 3));
     effects = {}; // those of the last match
+
+    shadowMatrix = sunShadowMatrix(map.mins, map.maxs);
+    const LightUniforms lights = lightUniforms(map.lights);
+    glUseProgram(worldProgram);
+    glUniformMatrix4fv(glGetUniformLocation(worldProgram, "shadowMatrix"), 1, GL_FALSE,
+                       glm::value_ptr(shadowMatrix));
+    glUniform4fv(glGetUniformLocation(worldProgram, "lightPositionRadius"), kMaxLights,
+                 glm::value_ptr(lights.positionRadius.front()));
+    glUniform3fv(glGetUniformLocation(worldProgram, "lightColor"), kMaxLights,
+                 glm::value_ptr(lights.color.front()));
+    glUniform1i(glGetUniformLocation(worldProgram, "lightCount"), lights.count);
 }
 
 void Renderer::clear(int width, int height) { clearFrame(width, height); }
@@ -364,12 +428,21 @@ void Renderer::draw(const FrameView &view, int width, int height) {
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
-    glUseProgram(worldProgram);
+    // The world program reads this unit at both quality levels, so the texture is always there.
+    glActiveTexture(GL_TEXTURE0 + kShadowTextureUnit);
+    glBindTexture(GL_TEXTURE_2D, shadowTexture);
     glActiveTexture(GL_TEXTURE0);
+    const bool shadowOn = renderPasses(view.quality).shadow;
+    if (shadowOn) {
+        drawShadowMap(view);
+        glViewport(0, 0, width, height);
+    }
+    glUseProgram(worldProgram);
+    glUniform1i(shadowOnUniform, shadowOn ? 1 : 0);
     glUniformMatrix4fv(worldUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
 
     drawBatches(false);
-    drawPlayers(view);
+    drawPlayers(view, worldUniforms);
     const ProjectileShapes projectiles = projectileShapes(view.previous, view.current, view.alpha);
     drawProjectiles(projectiles);
     glDisable(GL_CULL_FACE); // a translucent area shows its far side too
@@ -416,6 +489,32 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     drawLines(view.lines);
 }
 
+// Draws the depth of the casters into the shadow map: the level without the zone, and the players.
+// It binds the framebuffer of the frame again and leaves the viewport of the shadow map.
+void Renderer::drawShadowMap(const FrameView &view) const {
+    GLint frame = 0; // not 0 in a screenshot run, which draws into a framebuffer of its own
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &frame);
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFramebuffer);
+    glViewport(0, 0, kShadowMapSize, kShadowMapSize);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(kShadowSlopeBias, kShadowDepthBias);
+    glUseProgram(shadowProgram);
+    glUniformMatrix4fv(shadowUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(shadowMatrix));
+
+    glBindVertexArray(level.vertexArray);
+    glUniformMatrix4fv(shadowUniforms.model, 1, GL_FALSE, glm::value_ptr(glm::mat4(1.0f)));
+    for (const WorldBatch &batch : batches) {
+        if (castsShadow(batch.material)) {
+            glDrawArrays(GL_TRIANGLES, batch.firstVertex, batch.vertexCount);
+        }
+    }
+    drawPlayers(view, shadowUniforms);
+
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(frame));
+}
+
 // Draws the batches of the level that are translucent, or those that are not.
 void Renderer::drawBatches(bool translucent) const {
     glBindVertexArray(level.vertexArray);
@@ -430,14 +529,16 @@ void Renderer::drawBatches(bool translucent) const {
     }
 }
 
-// Draws a part whose transform leads into `space`. The unit box and the white texture are bound.
-void Renderer::drawBox(const BoxPart &part, const glm::mat4 &space) const {
-    glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(space * part.transform));
-    glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(glm::vec4(part.color, 1.0f)));
+// Draws a part whose transform leads into `space`, with the program of `uniforms`. The unit box
+// and the white texture are bound.
+void Renderer::drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms) {
+    glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(space * part.transform));
+    glUniform4fv(uniforms.tint, 1, glm::value_ptr(glm::vec4(part.color, 1.0f)));
     glDrawArrays(GL_TRIANGLES, 0, kVerticesPerBox);
 }
 
-void Renderer::drawPlayers(const FrameView &view) const {
+// The program of `uniforms` is in use: the world program, or the shadow program.
+void Renderer::drawPlayers(const FrameView &view, const WorldUniforms &uniforms) const {
     const PlayerModels players =
         playerModels(view.previous, view.current, view.alpha, view.viewSlot);
     glBindVertexArray(box.vertexArray);
@@ -445,10 +546,10 @@ void Renderer::drawPlayers(const FrameView &view) const {
     for (int index = 0; index < players.count; ++index) {
         const PlayerModel &model = players.models[static_cast<std::size_t>(index)];
         for (const BoxPart &part : model.parts) {
-            drawBox(part, glm::mat4(1.0f));
+            drawBox(part, glm::mat4(1.0f), uniforms);
         }
         for (int detail = 0; detail < model.detailCount; ++detail) {
-            drawBox(model.details[static_cast<std::size_t>(detail)], glm::mat4(1.0f));
+            drawBox(model.details[static_cast<std::size_t>(detail)], glm::mat4(1.0f), uniforms);
         }
     }
 }
@@ -460,7 +561,7 @@ void Renderer::drawWeapon(const FrameView &view) const {
     glBindVertexArray(box.vertexArray);
     glBindTexture(GL_TEXTURE_2D, whiteTexture);
     for (int index = 0; index < weapon.count; ++index) {
-        drawBox(weapon.parts[static_cast<std::size_t>(index)], cameraToWorld);
+        drawBox(weapon.parts[static_cast<std::size_t>(index)], cameraToWorld, worldUniforms);
     }
 }
 
@@ -475,7 +576,7 @@ void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {
                 glm::scale(glm::translate(glm::mat4(1.0f), corner), glm::vec3(kProjectileSize)),
             .color = kProjectileColor,
         };
-        drawBox(part, glm::mat4(1.0f));
+        drawBox(part, glm::mat4(1.0f), worldUniforms);
     }
 }
 
