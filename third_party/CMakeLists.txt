@@ -63,10 +63,21 @@ set(SDL_TEST_LIBRARY OFF)
 
 # glm: header-only (the target glm::glm is then an INTERFACE library).
 set(GLM_BUILD_LIBRARY OFF)
+# doctest declares std::ostream itself by default. MSVC then cannot print a std::string or a
+# std::string_view in a check of a test file that includes no stream header. With this option
+# doctest includes the standard headers (doctest doc/markdown/configuration.md).
+set(DOCTEST_USE_STD_HEADERS ON)
 
 FetchContent_MakeAvailable(sdl3 glm tomlplusplus doctest imgui stb miniaudio)
 
 target_compile_options(SDL3-static PRIVATE ${P341_NO_WARNINGS})
+# SDL sets /W3 on its target itself (SDL cmake/sdlcompilers.cmake). /w after it still wins, but cl
+# then prints the command line warning D9025 for every file. So the /W3 of SDL is taken out.
+if(MSVC)
+    get_target_property(p341_sdl_options SDL3-static COMPILE_OPTIONS)
+    list(FILTER p341_sdl_options EXCLUDE REGEX "/W3")
+    set_target_properties(SDL3-static PROPERTIES COMPILE_OPTIONS "${p341_sdl_options}")
+endif()
 target_compile_options(doctest_with_main PRIVATE ${P341_NO_WARNINGS})
 # MSVC does not link objects built with and without AddressSanitizer when both use std::string or
 # std::vector (LNK2038, annotate_string). doctest_with_main is C++ and part of every test program,
