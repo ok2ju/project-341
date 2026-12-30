@@ -44,6 +44,11 @@ float sunShare(vec3 n) {
 vec3 pointLight(int index, vec3 n) {
     vec3 toLight = lightPositionRadius[index].xyz - worldPosition;
     float range = length(toLight);
+    // `reach` is 0 from the radius on. Most lights do not reach a fragment, and this skips the
+    // rest of their work. The result is the same (T40).
+    if (range >= lightPositionRadius[index].w) {
+        return vec3(0.0);
+    }
     float reach = 1.0 - min(range / lightPositionRadius[index].w, 1.0);
     float facing = max(dot(n, toLight / max(range, 0.001)), 0.0);
     return lightColor[index] * facing * reach * reach;

@@ -557,7 +557,7 @@ std::string_view draftNote(const DraftState &draft) {
 } // namespace
 
 Screen firstScreen(const Options &options) {
-    return options.matchFlag ? Screen::Playing : Screen::Main;
+    return options.matchFlag || options.benchmark ? Screen::Playing : Screen::Main;
 }
 
 MenuState menuStart(Screen first, const Settings &settings,

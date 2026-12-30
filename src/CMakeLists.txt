@@ -80,6 +80,7 @@ target_link_libraries(p341_ui
 
 p341_add_module(app
     app/app.cpp app/app.h
+    app/benchmark.cpp app/benchmark.h
     app/headless.cpp app/headless.h
     app/input.cpp app/input.h
     app/loop.cpp app/loop.h

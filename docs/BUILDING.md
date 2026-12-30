@@ -129,14 +129,15 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--rounds N`               | the rounds a team needs to win, 1 or more. Default 7               |
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s. It is no match flag: alone it opens the menu. On a menu screen the ticks count the time that passes, and the world stands still |
-| `--headless`               | no value. Runs matches with bots only, with no window and no sound, prints a report and exits. Needs `--ticks`. Not allowed with `--bots 0`, `--screenshot` or `--size` |
+| `--headless`               | no value. Runs matches with bots only, with no window and no sound, prints a report and exits. Needs `--ticks`. Not allowed with `--bots 0`, `--screenshot`, `--size` or `--benchmark` |
 | `--quality LEVEL`          | `low` or `high`. High draws the shadows of the sun from a shadow map of 2048 texels. Low draws no shadow pass, and the sun lights every face that looks at it. The point lights and the ambient light are equal at both levels. The flag holds for the whole run, wins over the setting `quality` and is never saved. Default: the setting |
 | `--screenshot FILE`        | draws one frame off-screen, saves it as a PNG file and exits. Needs `--size` |
 | `--size WxH`               | the size of the screenshot in pixels, 1 to 8192 each, as in `1920x1080`. Needs `--screenshot` |
+| `--benchmark FILE`         | plays a match with a bot in every slot in the window, writes one CSV row for each frame to FILE and prints a report. Default: seed 1 and 7500 ticks. Not allowed with `--headless`, `--screenshot`, `--size` or `--bots 0` |
 
 The values of the movement panel are never saved. Drag a value to change it, or double-click it to type a number and press Enter. The final values go into PLAN 6.
 
-Every flag of the table changes what the program does. The log line `quality=low shadow=off` or `quality=high shadow=on` shows the quality that a run draws with: once at the start, and again after each change of the setting in a run with no `--quality`. The log line `match: map=... players=... seed=...` shows each match that the program started, also one from the menu. The log line `match: end` shows that a match in the window ended and the result screen opened. `--headless` and `--screenshot` never open the menu.
+Every flag of the table changes what the program does. The log line `quality=low shadow=off` or `quality=high shadow=on` shows the quality that a run draws with: once at the start, and again after each change of the setting in a run with no `--quality`. The log line `match: map=... players=... seed=...` shows each match that the program started, also one from the menu. The log line `match: end` shows that a match in the window ended and the result screen opened. `--headless`, `--screenshot` and `--benchmark` never open the menu.
 
 A screenshot run shows no window and does not read the settings file. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
@@ -171,6 +172,29 @@ tick_ms_max=0.94
 - `matches` counts finished matches, and `winners` has one letter for each of them. The rounds, the draws, the kills and `stuck` also count the last match, which can still be running. `stuck` counts how often a bot got nowhere for 1 s.
 - The three times are milliseconds for one tick: the bots think, then the world ticks.
 - The exit code is 0 for a valid run. It is 1 for an invalid state: the run stops at that tick and still prints the report, with `invalid=1`. It is also 1 for a match that does not start: the run then writes one `[error]` line and no report. A report that cannot be written, for example on a full disk, also gives an `[error]` line and exit code 1. A headless run never shows a message box.
+
+A benchmark run measures the frame time. It plays the bot match of seed 1 for 7500 ticks (60 s) in a window of 1920×1080, with vsync off and no frame limit, at the default quality. It does not read the settings file. The camera is on slot 0 and moves to the next living teammate when that bot dies. `--seed` and `--ticks` change the run, and `--quality` and the other match flags keep their meaning. No key and no mouse button reaches the game in a benchmark. Do not resize, hide or minimize the window during a run: the report names only the size of the last frame. A match that ends before the tick count, as with `--rounds 1` or a large `--ticks`, is not started again: the result screen then counts the other ticks as time, and its still frames are in the CSV file and in the report. A run that ends before its tick count, because the window closed, writes an `[error]` line and no report, leaves the file empty and gives exit code 1. The file is opened before the window: a file that does not open writes an `[error]` line and gives exit code 1. Use the release build, and close other programs first:
+
+```
+./build/release/project341 --benchmark frames.csv
+```
+
+```
+seed=1
+ticks=7500
+frames=204977
+size=1920x991
+quality=high
+hash=6565b69384055bd7
+frame_ms_p50=0.274
+frame_ms_p99=0.624
+frame_ms_max=19.665
+```
+
+- `frames` counts the frames of the run, and the CSV file has one row for each. `size` is the size that the window draws in pixels. It is smaller than 1920×1080 on a smaller display, as in this run.
+- `hash` is the hash of the world after the last tick. It is equal to the hash of `--headless --seed 1 --ticks 7500`. The two differ for flags with which the match ends before the tick count, because a headless run then starts the next match.
+- `frame_ms_p50`, `frame_ms_p99` and `frame_ms_max` are milliseconds for one frame, from its start to the end of its buffer swap. Each is a nearest rank over all frames, the first one included: `frame_ms_p99` is the time that 99 % of the frames stay at or under.
+- The CSV columns are `frame,ticks,frame_ms,tick_ms,ui_ms,world_ms,hud_ms,swap_ms`. `frame` counts from 0, and `ticks` is the number of ticks that ran in the frame. The five phase times are parts of `frame_ms`: the ticks with the bots, Dear ImGui, the world, the HUD, and the buffer swap. The swap also holds the time that the program waits for the graphics card.
 
 A wrong command line writes one `[error]` line that names the flag and exits with code 1. It opens no window and no message box. A failed start, such as a machine with no OpenGL 4.1 or a map that does not load, also shows a message box, except in a headless run.
 

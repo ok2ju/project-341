@@ -107,6 +107,41 @@ std::string charactersError(const Options &options) {
     return {};
 }
 
+// Returns why the flags do not go together, or an empty text.
+std::string combinationError(const Options &options) {
+    if (options.benchmark) {
+        const std::string name = "--benchmark";
+        if (options.headless) {
+            return name + " draws in the window, so it does not go with --headless";
+        }
+        if (options.screenshot || options.size) {
+            return name + " draws in the window, so it does not go with --screenshot or --size";
+        }
+        if (options.solo) {
+            return name + " runs bots only, so it does not go with --bots 0";
+        }
+    }
+
+    if (options.headless) {
+        const std::string name(kHeadlessFlag);
+        if (!options.ticks) {
+            return name + " needs the flag --ticks";
+        }
+        if (options.solo) {
+            return name + " runs bots only, so it does not go with --bots 0";
+        }
+        if (options.screenshot || options.size) {
+            return name + " draws nothing, so it does not go with --screenshot or --size";
+        }
+    }
+
+    if (options.screenshot.has_value() != options.size.has_value()) {
+        return options.size ? "--size needs the flag --screenshot"
+                            : "--screenshot needs the flag --size";
+    }
+    return {};
+}
+
 struct Flag {
     std::string_view name;
     bool isMatchFlag = false;  // PLAN 11: it starts straight into the match
@@ -241,6 +276,15 @@ constexpr Flag kFlags[] = {
                 return parsed.options.size.has_value();
             },
     },
+    {
+        .name = "--benchmark",
+        .expected = "a file name",
+        .read =
+            [](std::string_view value, Parsed &parsed) {
+                parsed.options.benchmark = value;
+                return isName(value);
+            },
+    },
 };
 
 ParseResult parseError(std::string message) {
@@ -273,25 +317,9 @@ ParseResult parseArgs(std::span<const std::string_view> args) {
         parsed.options.matchFlag = parsed.options.matchFlag || flag->isMatchFlag;
     }
 
-    if (parsed.options.headless) {
-        const std::string name(kHeadlessFlag);
-        if (!parsed.options.ticks) {
-            return parseError(name + " needs the flag --ticks");
-        }
-        if (parsed.options.solo) {
-            return parseError(name + " runs bots only, so it does not go with --bots 0");
-        }
-        if (parsed.options.screenshot || parsed.options.size) {
-            return parseError(name +
-                              " draws nothing, so it does not go with --screenshot or --size");
-        }
+    if (std::string error = combinationError(parsed.options); !error.empty()) {
+        return parseError(std::move(error));
     }
-
-    if (parsed.options.screenshot.has_value() != parsed.options.size.has_value()) {
-        return parseError(parsed.options.size ? "--size needs the flag --screenshot"
-                                              : "--screenshot needs the flag --size");
-    }
-
     if (std::string error = charactersError(parsed.options); !error.empty()) {
         return parseError(std::move(error));
     }

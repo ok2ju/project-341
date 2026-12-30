@@ -95,7 +95,7 @@ struct MenuState {
     bool operator==(const MenuState &) const = default;
 };
 
-// Playing with a match flag, else Main.
+// Playing with a match flag or for a benchmark, else Main.
 Screen firstScreen(const Options &options);
 
 MenuState menuStart(Screen first, const Settings &settings,

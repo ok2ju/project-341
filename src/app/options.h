@@ -39,8 +39,9 @@ struct Options {
     // The PNG file for one frame of this size. Both are set or both are empty.
     std::optional<std::string> screenshot;
     std::optional<ScreenSize> size;
-    bool headless = false;  // needs `ticks`
-    bool matchFlag = false; // a match flag of PLAN 11 was given
+    std::optional<std::string> benchmark; // --benchmark FILE: the CSV file of a benchmark run
+    bool headless = false;                // needs `ticks`
+    bool matchFlag = false;               // a match flag of PLAN 11 was given
 };
 
 struct ParseResult {
