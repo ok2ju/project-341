@@ -109,6 +109,7 @@ std::string charactersError(const Options &options) {
 
 struct Flag {
     std::string_view name;
+    bool isMatchFlag = false;  // PLAN 11: it starts straight into the match
     std::string_view expected; // completes the error message "<name> needs ..."
     bool (*read)(std::string_view value, Parsed &parsed); // false: a bad value
 };
@@ -116,6 +117,7 @@ struct Flag {
 constexpr Flag kFlags[] = {
     {
         .name = "--map",
+        .isMatchFlag = true,
         .expected = "a map name",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -125,6 +127,7 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--team-size",
+        .isMatchFlag = true,
         .expected = "a number from 1 to 5",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -133,6 +136,7 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--bots",
+        .isMatchFlag = true,
         .expected = "the value 0",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -142,6 +146,7 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--skill",
+        .isMatchFlag = true,
         .expected = "a number from 1 to 5",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -150,6 +155,7 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--skill-a",
+        .isMatchFlag = true,
         .expected = "a number from 1 to 5",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -158,6 +164,7 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--skill-b",
+        .isMatchFlag = true,
         .expected = "a number from 1 to 5",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -166,18 +173,21 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--chars-a",
+        .isMatchFlag = true,
         .expected = "code names of characters separated by commas",
         .read = [](std::string_view value,
                    Parsed &parsed) { return readCharacters(value, parsed.options.charactersA); },
     },
     {
         .name = "--chars-b",
+        .isMatchFlag = true,
         .expected = "code names of characters separated by commas",
         .read = [](std::string_view value,
                    Parsed &parsed) { return readCharacters(value, parsed.options.charactersB); },
     },
     {
         .name = "--rounds",
+        .isMatchFlag = true,
         .expected = "a number of 1 or more",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -187,6 +197,7 @@ constexpr Flag kFlags[] = {
     },
     {
         .name = "--seed",
+        .isMatchFlag = true,
         .expected = "a number from 0 to 18446744073709551615",
         .read =
             [](std::string_view value, Parsed &parsed) {
@@ -259,6 +270,7 @@ ParseResult parseArgs(std::span<const std::string_view> args) {
         if (!flag->read(value, parsed)) {
             return parseError(needs + ", not \"" + std::string(value) + "\"");
         }
+        parsed.options.matchFlag = parsed.options.matchFlag || flag->isMatchFlag;
     }
 
     if (parsed.options.headless) {

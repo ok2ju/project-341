@@ -71,7 +71,8 @@ target_link_libraries(p341_audio PUBLIC p341_core p341_map p341_sim glm::glm PRI
 
 p341_add_module(ui
     ui/debug_overlay.cpp ui/debug_overlay.h
-    ui/hud.cpp ui/hud.h)
+    ui/hud.cpp ui/hud.h
+    ui/menu_screen.cpp ui/menu_screen.h)
 target_link_libraries(p341_ui
     PUBLIC p341_core p341_map p341_sim p341_render glm::glm
     PRIVATE imgui)
@@ -82,6 +83,7 @@ p341_add_module(app
     app/input.cpp app/input.h
     app/loop.cpp app/loop.h
     app/match.cpp app/match.h
+    app/menu.cpp app/menu.h
     app/nav_lines.cpp app/nav_lines.h
     app/options.cpp app/options.h
     app/settings.cpp app/settings.h
