@@ -257,10 +257,24 @@ AreaVolumes areaVolumes(const WorldState &state) {
             .radius = skills[area.skill].radius,
             .color = skills[area.skill].colour,
             .isOpaque = skills[area.skill].effect == SkillEffect::VisionCloud,
+            .way = area.way,
         };
         ++result.count;
     }
     return result;
+}
+
+glm::mat4 stripTransform(const AreaVolume &volume) {
+    const float width = 2.0f * volume.radius;
+    const glm::vec3 up(0.0f, 0.0f, 1.0f);
+    const glm::vec3 left = glm::normalize(glm::cross(up, volume.way));
+    const glm::vec3 corner = volume.center - ((left + up) * volume.radius);
+    return {
+        glm::vec4(volume.way, 0.0f),
+        glm::vec4(left * width, 0.0f),
+        glm::vec4(up * width, 0.0f),
+        glm::vec4(corner, 1.0f),
+    };
 }
 
 std::optional<glm::vec3> cloudColorAt(const WorldState &state, glm::vec3 eye) {

@@ -996,3 +996,56 @@ Proposed text for PLAN and the ADR, for the owner:
 - ADR 6.6 and 6.7: `Projectile`, the new fields of `PlayerState`, and "`Damage.amount` is the damage after the reduction".
 - ADR 6.9: `bots` also reads `kind` and `gravity` of a weapon and `radius` of a skill. `render` also reads `kind` and `splashRadius` of a weapon and `effect` of a skill. `audio` also reads `splashRadius`.
 - ADR 13, the model table (T32): "and the projectiles, the clouds and the explosions".
+
+## 2026-12-30: T34 characters 7 to 12
+
+Decisions 563 to 573 are night choices: the owner has not reviewed them. PLAN and the ADR do not contain them yet: the proposed text is at the end of this section.
+
+563. **The night design is built as drafted** (night choice, owner review pending; T34; T35; decision 461; PLAN 8, 9, 10, 14). The section "Night design" of the ticket holds every part with its reason: the rows of Pike, Dune, Rook, Vale, Ember and Quill, the deliveries `move` and `line`, the effects teleport, air factor and knockback trigger, the six weapons, the kind `Charge`, the trigger `self_low`, the weapons of bots, the looks and the state. The damage reduction gets one addition: an equal one that would end earlier does not replace the running one.
+564. **RULE CHANGE: five rules of bots** (night choice, owner review pending; T34; T35; PLAN 9 "Skill use" and "Gunplay"). All locked tests of the older tickets pass, and the matches of the first six characters give the same numbers as before.
+    1. The wait of `escape`.
+        - Old rule: an enemy must be visible as long as the skill waits for its aim.
+        - New rule: with `aim_point` or `aim_ally`, each enemy that the bot knows counts during the wait. To start the wait, an enemy must be visible.
+        - Trial: the test "press: a hurt bot turns its back to the enemy and gets away with Blink and Cord". The bot turns its back, loses sight of the enemy and still presses. With the old rule the trigger is false before the view arrives.
+    2. The second threshold of `escape` and `traverse`.
+        - Old rule: PLAN 9 names no `t2` for them and asks for the nearest teammate.
+        - New rule: `t2` is the smallest gain, for `aim_point` and `aim_ally`. `escape` also leaves out a teammate that is nearer to the enemy than the bot.
+        - Reason: the bot would travel to a teammate beside it, or into the fight. This is the geometry and not a run.
+    3. The burst of a fast weapon.
+        - Old rule: the burst of the difficulty table counts shots of every weapon.
+        - New rule: a weapon that is not a `Beam` gets that burst times the `fireInterval` of the base weapon divided by its own, rounded down, at least 1. The stinger gets three times the shots.
+        - Reason: a burst of 7 shots of the stinger lasts 28 ticks, and the pause after it 38. This is the arithmetic and not a run.
+    4. The range of `back`.
+        - Old rule: the aim point must be inside `range`.
+        - New rule: this does not count for `back`. Its aim point is the enemy, and its `range` is the length of the way.
+        - Reason: a bot would use Flicker only against an enemy within 320 units.
+    5. The group of a `cone`.
+        - Old rule: `enemy_group` counts perceived enemies.
+        - New rule: with `cone` it counts visible enemies only. Every other delivery counts as before.
+        - Reason: a cone needs a line of sight.
+565. **No skill of v1 is `held`** (night choice, owner review pending; T34; decisions 140 and 488; PLAN 14). The column `input` and the `held` rule stay unbuilt and untested. PLAN can drop both, or the owner names a skill that shall use them.
+566. **The end of a teleport in the event** (night choice, owner review pending; T34; ADR 6.7). `pos` of `SkillUse` is the origin before the teleport, and `pos2` the origin right after it, before the move of the same tick.
+567. **The reload key and a charge** (night choice, owner review pending; T34; PLAN 8). With a full magazine no reload starts, so the key does not end a charge.
+568. **Distances of `aim_ally` triggers** (night choice, owner review pending; T34; PLAN 9). The distances from the bot run between the two origins. The `range` runs from the eye to the origin of the teammate.
+569. **Two constants with one value** (night choice, owner review pending; T34). `kTeleportRise` is the way from an aim point to the origin of a player on it. `kPushHeight` is the point of a player where a push acts. Both are 24.
+570. **Unlock of the tests of T28** (night choice, owner review pending; T34; T28, unlocked by T34). Under the mode "no stops". `use_test.cpp` lets `Teleport` have no duration, commit 38a403e. The check stays for every other effect.
+571. **Names of T34** (night choice, owner review pending; T34; ADR 6).
+    - `sim`: the values `Move` and `Line` of `SkillDelivery`, `AirFactor`, `Teleport` and `KnockbackTrigger` of `SkillEffect`, and `SelfLow` of `BotTrigger`. `kTeleportRise`, `airFactor`, `WeaponRow::chargeTicks`, `Area::way`, `PlayerState::airEffect` and `chargeTimer`. `wishDirection` in the internal file `sim/move.h`.
+    - `bots`: `SkillSituation::isWaiting` and `burstShots`.
+    - `render`: `AreaVolume::way` and `stripTransform`.
+572. **An enemy right above or below** (night choice, owner review pending; T34; PLAN 9). `escape` with `aim_point` is false when the enemy is less than 1 unit away horizontally, because then no direction leads away from it.
+573. **Open points of the design** (open points for T35, no change made; night choice, owner review pending; T34). They are under "Open points for the owner" of the ticket: Drift does nothing for a bot, a crouched player in Tar can hardly move, a full charge has no limit in time, and a shield together with a damage reduction. The ticket also has two counts from the matches of bots: they seldom use Blink, and they killed nobody with the thumper.
+
+Proposed text for PLAN and the ADR, for the owner:
+
+- PLAN 14, roster and skill rows, and PLAN 8, weapon rows: the tables of the section "Night design" of T34.
+- PLAN 14, deliveries and effects: the tables "Deliveries" and "Effects" of the design. "Several skills on one tick apply in the order Movement, Control, Protect, and each one starts from the place where the user is then."
+- PLAN 14, strip: "A player is inside when its origin is from 0 to the length along the strip, at most `radius` to each side, and at most `radius` above or below its line. A wall ends the strip."
+- PLAN 8, weapon columns: "`chargeTicks`: ticks of held fire for a full charge, for `Charge` only."
+- PLAN 8, weapon kinds: the rules under "Weapon kind `Charge`" of the design, with "A reload key with a full magazine does not end the charge."
+- PLAN 9, "Skill use": the table "Triggers" of the design and the five new rules of decision 564.
+- PLAN 9, "Gunplay": "A bot charges while it may fire, and releases a full charge when its view and its speed are right. It keeps a full charge until it can shoot, reloads or switches."
+- PLAN 10, "Effects": "A strip is a translucent box of the volume that slows. The order of the tints is gravity, shield, heal, damage reduction, speed, air, slow of a trigger."
+- ADR 6.6: `Area::way`, `PlayerState::airEffect` and `chargeTimer`.
+- ADR 6.7: "`Charge`: no event while it charges. The release of a full charge has the events of `Hitscan`." "For a teleport, `pos` and `pos2` of `SkillUse` are the origins before and after it."
+- ADR 6.9: `bots` also reads `fireInterval` and `chargeTicks` of a weapon.

@@ -57,8 +57,8 @@ inline constexpr int32_t kStrideTicks = 75;
 float legSwing(const WorldState &state, int slot);
 
 // The colour of the model of `player`: the team colour, mixed with the colour of a skill while a
-// timed effect of the kind Tint runs. The first one of gravity, shield, heal, reduction and speed
-// counts, and after them the slow of a trigger.
+// timed effect of the kind Tint runs. The first one of gravity, shield, heal, reduction, speed and
+// air counts, and after them the slow of a trigger.
 glm::vec3 playerColor(int slot, const PlayerState &player);
 
 // The model of every living player but `viewSlot`, in world coordinates. The place is blended as

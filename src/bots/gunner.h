@@ -43,6 +43,10 @@ struct DifficultyRow {
 // A `difficulty` outside 1 to 5 gives the nearest row.
 const DifficultyRow &difficultyRow(int difficulty);
 
+// The shots of one burst with the weapon `row`. A weapon that is faster than the base weapon and
+// not a `Beam` gets the burst of the table times the whole factor between the two intervals.
+int burstShots(const WeaponRow &row, const DifficultyRow &difficulty);
+
 // Two independent normal numbers with the mean 0: x yaw, y pitch, in degrees. Draws two numbers.
 glm::vec2 drawAimError(Pcg32 &rng, float deviation);
 
@@ -104,6 +108,9 @@ class Gunner {
     // yaw of the player. Its direction in the world stays the same while the view turns, and it
     // wins over the strafe. `idleView` is the view to turn to with no target. `skillView` is the
     // view of a skill and wins over both: the bot then fires only when its weapon aims well too.
+    //
+    // With the kind `Charge` it holds fire until the charge is full, and the shot is the release.
+    // It keeps a full charge until it can shoot, also with no target.
     UserCmd act(const World &world, const UserCmd &movement, ViewAngles idleView,
                 std::optional<ViewAngles> skillView = std::nullopt);
 
@@ -150,7 +157,10 @@ class Gunner {
     uint64_t lastShotTick = 0; // valid with shotsOfBurst above 0
 
     // The decisions of the last `plan`.
-    bool canFire = false; // but for the view and the speed
+    bool canFire = false;     // but for the view and the speed
+    bool isCharging = false;  // the weapon has the kind `Charge`
+    bool isCharged = false;   // and its charge is full
+    bool keepsCharge = false; // no switch and no reload ends it
     bool wantsReload = false;
     bool mustStop = false; // to shoot
     bool canZoom = false;  // but for the movement and the speed

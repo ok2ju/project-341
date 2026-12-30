@@ -1,6 +1,6 @@
 # T34 Characters 7 to 12
 
-Status: todo
+Status: done
 Depends on: T33
 Read: PLAN sections 5, 6, 7, 8, 9, 10, 11, 14
 
@@ -302,16 +302,239 @@ A hint for "Invalidates" of `plan.md`, from a search and not from a build:
 ## Test scenarios
 
 Folder: tests/acceptance/T34-characters-7-to-12/
-Run: `ctest --preset debug -L T34-characters-7-to-12`, and `ctest --preset release -L T34-characters-7-to-12` for the `slow` cases
+Run: `ctest --preset debug -L T34-characters-7-to-12`, and `ctest --preset release -L T34-characters-7-to-12` for the six `slow` cases of A3
 
-_The test table from `/core:write-test-scenarios` goes here before any code is written._
+Today the program does not compile. The first error of each of its 14 source files is the missing constant `kTeleportRise` of `sim/skill.h`, which `plan.md` names (`newcomers.h:15`). Two builds gave the same errors. All other errors are names of the Interface too.
+
+The column "Today" gives the first failed line with the interface declared, empty bodies and no new row (plan step 1). The second part shows the first failure with the new rows of the three tables and still no code. The column "Green at" was measured: the reference was added step by step.
+
+| Test | Criterion | Today | Green at |
+|------|-----------|-------|----------|
+| choice: the signature weapon of each new character inside its range (table) | R28 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| burst: only a fast weapon that is not a beam gets a longer one (table: each weapon at each difficulty) | R28 | fails: `the roster has no such character`. With the rows only: `CHECK( burstShots(weaponTable()[id], level) == level.burstShots * (isStinger ? baseInterval / row.fireInterval : 1) )` | step 5 |
+| burst: a bot with the stinger fires its whole number of shots and then stops | R28 | fails: `the roster has no such character`. With the rows only: `REQUIRE( wanted > static_cast<std::size_t>(difficultyRow(kMaxDifficulty).burstShots) )` | step 5 |
+| aim: the dart gun aims at the middle of the body or of the head with a lead (table) | R28 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| own splash: no thumper shot at an enemy so near that the splash reaches the bot | R28 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| stop: a bot shoots the coil gun and the hand cannon at rest and the other four in a strafe (table) | R28 | fails: `the roster has no such character`. With the rows only it passes, because the coil gun still fires like the other weapons. It fails again once step 3 has `Charge` | step 5 |
+| charge of a bot: when it holds fire and when it releases (table: 11 rows) | R29 | fails: `the roster has no such character`. With the rows only: `CHECK( holds(rig.cmd, kButtonFire) == row.isFireHeld )` | step 5 |
+| charge of a bot: it shoots with a full charge only and hits an enemy at rest | R29 | fails: `the roster has no such character`. With the rows only: `CHECK( before == row.chargeTicks )` | step 5 |
+| charge of a bot: a small one ends with the target and a full one waits for the next target (table) | R29 | fails: `the roster has no such character`. With the rows only: `REQUIRE( duel.player().chargeTimer == wanted )` | step 5 |
+| retreat: a hurt bot goes to each new character but Pike (table) | R28 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| charge: it grows by one each tick up to its end and stays there without a shot | R20 | fails: `the roster has no such character`. With the rows only: `CHECK( chargeOf(world) == std::min(n, fullCharge()) )` | step 3 |
+| charge: a release one tick early gives nothing and a release of a full charge shoots | R20 | fails: `the roster has no such character`. With the rows only: `REQUIRE( chargeOf(world) == ticks )` | step 3 |
+| charge shot: a trace with the damage of its row on each zone (table: 3 zones) | R21 | fails: `the roster has no such character`. With the rows only: `REQUIRE( world.events().size() == expected.size() )` | step 3 |
+| charge shot: it follows the view of the release plus the recoil and adds its recoil | R21 | fails: `the roster has no such character`. With the rows only: `REQUIRE( chargeOf(world) == fullCharge() )` | step 3 |
+| charge shot: the next charge starts when the refire time is over | R21 | fails: `the roster has no such character`. With the rows only: `REQUIRE( magazine(world) == coilGun().row().magazine - 1 )` | step 3 |
+| charge: an empty magazine with fire held reloads and then charges | R21 | fails: `the roster has no such character`. With the rows only: `CHECK( magazine(world) == coilGun().row().magazine )` | step 3 |
+| charge: what ends it without a shot (table) | R22 | fails: `the roster has no such character`. With the rows only: `CHECK( chargeOf(world) == (row.isEnded ? 0 : std::min(charge + 1, fullCharge())) )` | step 3 |
+| charge: a release with a switch or a reload in the same command gives no shot | R22 | fails: `the roster has no such character`. With the rows only: `CHECK( chargeOf(ended) == 0 )` | step 3 |
+| charge: the end of the round ends it and no shot leaves (table: 3 releases) | R22 | fails: `the roster has no such character`. With the rows only: `CHECK( chargeOf(world) == 0 )` | step 3 |
+| spread: it falls in a straight line with the charge and the penalties still count | R23 | fails: `the roster has no such character`. With the rows only: `CHECK( isNear(spreadWith(charge, [](PlayerState &) {}), still, 1e-6f) )` | step 3 |
+| spread: a full charge at rest hits exactly along the view and one in motion does not | R23 | fails: `the roster has no such character`. With the rows only: `REQUIRE( found.size() == 1U )` | step 3 |
+| move: Slip pushes along the keys of the same command and level (table: 8 key directions and none at 3 pitches) | R3 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| ally: Cord and Relay act on the user and leave the teammate alone (table) | R6 | fails: `the roster has no such character`. With the rows only: `CHECK( isNearVector(playerOf(world, user).tetherPoint, target) )` | step 2 |
+| ally: Cord brings the user to a teammate at the end of its range | R6 | fails: `the roster has no such character`. With the rows only: `CHECK( gapX(playerOf(world, kUser), playerOf(world, kTeammate)) < roster::kTetherArriveDistance )` | step 2 |
+| ally: Cord and Relay are not used with no teammate in reach (table: 2 skills and 5 rows) | R6 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| around self: Shroud and Mire lie at the origin of the user and stay there (table) | R7 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| around self: a bot loses sight of the user of Shroud | R7 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| reach: a sphere counts at the radius and through walls and not for the dead (table: 5 skills) | R8 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| reach: a protect sphere reaches the user inside and one that reaches nobody is not used (table: 5 skills) | R8 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| three skills in one tick: control and protect start where the movement skill put the user (table: Pike and Ember) | R9 | fails: `the roster has no such character`. With the rows only: `REQUIRE( found.size() == 1U )` | step 2 |
+| targets: control acts on enemies only and protect on the own team only (table: both skills of each character) | A2 | fails: `CHECK( characterTable().size() == roster::kNames.size() + kNames.size() )`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| air factor: one air move gains its share for exactly its duration and the ground does not change (table: 2 config values) | R13 | fails: `the roster has no such character`. With the rows only: `CHECK( running(playerOf(world, kUser).airEffect) == Running{drift().row().durationTicks, drift().id()} ) is NO` | step 2 |
+| air factor: the steady speed on the ground stays and a strafe ends faster | R13 | fails: `the roster has no such character`. With the rows only: `REQUIRE( playerOf(running, kUser).airEffect.ticksLeft > 0 )` | step 2 |
+| air factor: the extra air control does not change | R13 | fails: `the roster has no such character` (by reading). With the rows only: not measured; one broken variant fails it: the factor also multiplies `airControl` | step 2 (by reading) |
+| pull with a cone: each enemy gains direction times amount toward the user | R14 | fails: `the roster has no such character`. With the rows only: `CHECK( isNearVector(gain, glm::normalize(user - raised) * reel().row().amount) )` | step 2 |
+| pull with a cone: with no direction nothing changes | R14 | fails: `the roster has no such character`. With the rows only: `CHECK_FALSE( isTouched(world, idle, kEnemy) )` | step 2 |
+| knockback: a cone and a sphere around the user push away from the user and Surge from its point (table) | R14, R15 | fails: `the roster has no such character`. With the rows only: `CHECK( isNearVector(gain, pushFrom(point, kBetween, surge().row().amount), 0.2f) )` | step 2 |
+| knockback trigger: it waits for its own team and an enemy fires it (both sides of the radius) | R16 | fails: `the roster has no such character`. With the rows only: `CHECK( skills::activeAreas(world) == 0 )` | step 2 |
+| knockback trigger: an enemy that already stands there fires it in the next tick | R16 | fails: `the roster has no such character`. With the rows only: `CHECK( skills::activeAreas(world) == 1 )` | step 2 |
+| knockback trigger: with no direction it pushes straight up | R16 | fails: `the roster has no such character` (by reading). With the rows only: not measured; one broken variant fails it: no push without a direction | step 2 (by reading) |
+| knockback trigger: it ends after its duration without firing and fires in RoundEnd | R16 | fails: `the roster has no such character`. With the rows only: `CHECK( skills::activeAreas(world) == 0 )` | step 2 |
+| damage reduction: the larger one and then the longer one stays (table: 6 pairs) | R17 | fails: `the roster has no such character`. With the rows only: `CHECK( running(playerOf(world, target).reductionEffect) == Running{ticks, expected.id()} )` | step 2 |
+| slow: the smallest of a strip and a sphere counts in both orders of the array | R18 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| death: it ends the air factor and the charge of the victim and its areas go on (both slots as the victim) | R19 | fails: `the roster has no such character`. With the rows only: `CHECK( running(dead.airEffect) == kNotRunning )` | step 3 |
+| round end: the air factor and the strip and the trigger go on | R19, R16 | fails: `the roster has no such character`. With the rows only: `CHECK( isNear(firstGain(world, kUser), firstGain(plain, kUser) * drift().row().amount, 0.01f) )` | step 2 |
+| round start: no effect and no charge and no area is left and play goes on as without them | R19 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| full area array: a skill that needs a place is not used and starts no cooldown (table: 4 skills) | R19 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| looks: a strip has its start and way and a sphere has no way (table: 5 areas) | R30 | fails: `the roster has no such character`. With the rows only: `CHECK( strip.way == way )` | step 4 |
+| looks: the box of a strip is the volume that slows (table: 4 yaws and 3 lengths) | R30 | fails: `the roster has no such character`. With the rows only: `CHECK( visuals::samePoints(corners, stripCorners(start, volume.way, radius)) )` | step 4 |
+| looks: the air factor tints after the speed factor and before the slow of a trigger (table: 6 other effects) | R30 | fails: `the roster has no such character`. With the rows only: `CHECK( airColour != playerColor(kEnemy, plain) )` | step 4 |
+| looks: Blink and Flicker and Relay show a beam between the two places of the user (table) | R30 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| match: the first pair of teams fights on arena01 with seed 1 | A3 | not run at step 1 (`slow`) | step 6 |
+| match: the first pair of teams fights on arena01 with seed 2 | A3 | not run at step 1 (`slow`) | step 6 |
+| match: the first pair of teams fights on arena01 with seed 3 | A3 | not run at step 1 (`slow`) | step 6 |
+| match: the second pair of teams fights on arena01 with seed 1 | A3 | not run at step 1 (`slow`) | step 6 |
+| match: the second pair of teams fights on arena01 with seed 2 | A3 | not run at step 1 (`slow`) | step 6 |
+| match: the second pair of teams fights on arena01 with seed 3 | A3 | not run at step 1 (`slow`) | step 6 |
+| memory: a tick with every new part allocates nothing and a restored copy goes on with the same hash (7 copy points) | R25 | fails: `the roster has no such character`. With the rows only: `CHECK( content.teleport )` | step 3 |
+| press: a hurt bot turns its back to the enemy and gets away with Blink and Cord (table: 2 skills) | R27 | fails: `the roster has no such character`. With the rows only: `REQUIRE( playToPress(duel, skill, mostCalls()) )` | step 5 |
+| press: a hurt bot does not use Cord with a teammate beside the enemy only | R27 | fails: `the roster has no such character`. With the rows only: `CHECK_FALSE( playToPress(duel, cord(), 2 * mostCalls()) )` | step 5 |
+| press: a hurt bot faces the enemy and moves back with Flicker | R27 | fails: `the roster has no such character`. With the rows only: `REQUIRE( playToPress(duel, skill, isHurt ? mostCalls() : 2 * mostCalls()) == isHurt )` | step 5 |
+| press: Slip pushes the bot where the keys of the same command go | R27, R3 | fails: `the roster has no such character`. With the rows only: `REQUIRE( skills::uses(duel.world) == skills::useOf(skill, kUser) )` | step 2 |
+| press: a bot on a long way uses Drift and Relay and none with an enemy in view (table: 2 skills) | R27 | fails: `the roster has no such character`. With the rows only: `CHECK( skills::running(duel.player().airEffect).skill == int{skill.id()} )` | step 5 |
+| press: a hurt bot hides in Shroud and slows a near enemy with Mire (table: 2 skills) | R27 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| press: a bot protects itself with Patch and Bulwark and Ward (table) | R27 | fails: `the roster has no such character`. With the rows only: `REQUIRE( playToPress(duel, patch(), isHurt ? mostCalls() : 2 * mostCalls()) == isHurt )` | step 5 |
+| press: a bot protects the teammate that fights with Plate and Screen (table: 2 skills) | R27 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| press: a bot heals a hurt teammate far away with Spring | R27 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| press: a bot pulls a group toward itself with Reel and leaves one enemy alone | R27 | fails: `the roster has no such character`. With the rows only: `CHECK( gainAlong(duel, slot, enemy.velocity, playerOf(before, kUser).origin - enemy.origin) >= kFewestShare * ` | step 2 |
+| press: a bot puts Tar and Surge and Kicker on the zone of the enemy and not on its own (table: 3 skills) | R27 | fails: `the roster has no such character`. With the rows only: `REQUIRE( skills::uses(duel.world) == skills::useOf(skill, kUser) )` | step 2 |
+| dart gun: a direct hit has the damage of its zone and nobody beside it gets anything (table: 3 zones) | R24 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| dart gun: a shot flies with its speed and an impact on the map hurts nobody | R24 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| thumper: a jump with one shot at the own feet stays under the south shelf at every delay | R24 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| thumper: a held trigger with a jump at each landing stays under the south shelf too | R24 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| strip: it starts at the user and runs along the yaw at any pitch (table: 4 yaws and 3 pitches) | R4 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| strip: a wall ends it and nobody behind the wall is slowed | R4 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| strip: an enemy inside its box is slowed and one outside is not (table: 6 limits from both sides at 3 yaws) | R5 | fails: `the roster has no such character`. With the rows only: `CHECK( isNear(firstGain(with, slot), normal * (isSlowed ? row.amount : 1.0f), 0.01f) )` | step 2 |
+| tables: the names and the IDs of the characters 6 to 11 and the columns of a kind | R1 | fails: `REQUIRE( characterTable().size() >= kFirst + kNames.size() )`. The rows alone turn it green | step 2 |
+| tables: no two characters share a delivery and effect pair in one category | R1 | passes as a guard; fails when two rows share a pair (see "Proof") | always |
+| time to kill: each fast signature weapon beats the base weapon at its own distance (table: 4 weapons) | R2 | fails: `the roster has no such character`. With the rows only: `REQUIRE( damage > 0 )` | step 3 |
+| hits to kill: the coil gun and the thumper need two and the hand cannon one at the head | R2 | fails: `the roster has no such character`. With the rows only: `CHECK( 2 * damage >= kFullHealth )` | step 3 |
+| teleport: in the open the user is at its goal and keeps its velocity (table: 3 skills standing and crouched) | R10 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| teleport: it keeps the velocity and the move of the tick comes after it (table: 3 skills) | R10 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| teleport: the goal of Flicker is its range and the goal of Blink is its point raised | R10 | fails: `the roster has no such character`. With the rows only: `CHECK( isNearVector( useEvent(back.world).pos2, glm::vec3(0.0f, 0.0f, 200.0f) - viewForward(30.0f, 0.0f) * fli` | step 2 |
+| teleport: what blocks a player stops it short and nothing else does (table: 3 skills and 7 rows) | R11 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| teleport: under a ceiling the way down is as short as the way up | R11 | fails: `the roster has no such character` (by reading). With the rows only: not measured; one broken variant fails it: the way down is always the step height | step 2 (by reading) |
+| teleport: a crouched user passes under a beam that stops a standing one | R11 | fails: `the roster has no such character` (by reading). With the rows only: not measured; one broken variant fails it: the box of the wrong stance, both ways | step 2 (by reading) |
+| teleport: a ramp does not stop a Blink to a point on it (table: 2 starts) | R11 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| teleport: it counts as used when the user cannot move (table: Blink and Flicker) | R11 | fails: `the roster has no such character`. With the rows only: `REQUIRE( uses(world) == useOf(skill, slot) )` | step 2 |
+| teleport: it never ends in a brush or in a player or outside arena01 (table: 3 skills and 80 views) | R12 | fails: `the roster has no such character`. With the rows only: `CHECK( uses >= 60 )` | step 2 |
+| self low: low health alone and no enemy is needed (both sides of the threshold) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( aim.has_value() == isUnder )` | step 5 |
+| escape with a point: the floor at the end of a free way away from the enemy (table: 8 maps) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( isNearVector(*result->point, *expected, kPointError) )` | step 5 |
+| escape with a point: the way is level and leads away from the nearest visible enemy | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+| escape: in the wait each known enemy counts and before it a visible one only (table: 2 skills and 5 sets of beliefs) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+| escape with a teammate: the nearest one that is far enough and not nearer to the enemy (table) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+| traverse with a teammate: the nearest one that is far enough on a long way (table) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+| traverse with a teammate: a cloud between and a dead teammate stop it | R26 | fails: `the roster has no such character` (by reading). With the rows only: not measured; one broken variant fails it: Relay ignores the cloud | step 5 (by reading) |
+| traverse with no aim: Drift needs a free way and gives no point | R26 | fails: `the roster has no such character`. The rows alone turn it green | step 2 |
+| zone deny with a strip: the centre of the zone and a wall may stop the way near it only (table) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+| enemy group with a cone: only enemies in view count (table: 6 groups) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+| escape with back: an enemy beyond the range counts and the wait changes nothing (table: 5 rows) | R26 | fails: `the roster has no such character`. With the rows only: `CHECK( result.has_value() == expected.has_value() )` | step 5 |
+
+Not tested:
+
+- A2 (b) and R31: the other test programs.
+- M1 to M5: commands in `plan.md`. M1 compares the numbers of the rows with the design. No test here does.
+- What is drawn: the box of a strip on the screen, the tint, the beam. The tests read the values that the renderer gets. M4 and M5 run it, and the owner looks at it at T35.
+- The thumper beside a wall. R24 asks for flat ground.
+- The pause of a bot between two shots of the coil gun.
+- "The air factor changes the config": `useSkills` gets a constant config, so no broken variant could be made. R13 checks two config values and the air move after the effect.
+- Windows.
+
+Before the program of T28 compiles, the unlock step must change `use_test.cpp` of T28, as "Invalidates" of `plan.md` says.
 
 ## Acceptance checks
 
-- [ ] [test] one test for each new rule.
-- [ ] [test] These table tests pass for all 12 characters: the target rule of T28 (Control skills do not affect teammates; Protect skills do not affect enemies), the head part and the skill row mapping of T29, and the trigger check of T30.
-- [ ] [test] `slow`: the match test of T23 with all 12 characters.
+- [x] [test] one test for each new rule.
+  - Command: `ctest --preset debug -L T34-characters-7-to-12`. The table above names the rule of each case, R1 to R30.
+- [x] [test] These table tests pass for all 12 characters: the target rule of T28 (Control skills do not affect teammates; Protect skills do not affect enemies), the head part and the skill row mapping of T29, and the trigger check of T30.
+  - Command: the same command, the case `targets:`, and `ctest --preset debug -L "T29-skill-and-character-visuals|T30-bot-skill-and-weapon-use"`.
+- [x] [test] `slow`: the match test of T23 with all 12 characters.
+  - Command: `ctest --preset release -L T34-characters-7-to-12`, the six cases `match:`.
+
+`plan.md` adds five `[manual]` checks:
+
+- [x] M1: the rows equal the design.
+  - Command: `python3 .scratch/T34-characters-7-to-12/compare_rows.py`
+  - Pass: `0 differences`.
+- [x] M2: the tick time.
+  - Command: `ctest --preset timing -L T23-headless-matches`, and `build/release/project341 --headless --ticks 75000 --seed 1` with each pair of lists of the design
+  - Pass: the 99 % tick time is at most 1.0 ms in each.
+- [x] M3: the first six characters play as before.
+  - Command: `build/release/project341 --headless --ticks 75000 --seed S` for the seeds 1, 2 and 3, with `--chars-a Bolt,Mast,Bolt,Mast,Bolt --chars-b Mast,Bolt,Mast,Bolt,Mast` and with `--chars-a Kite,Wren,Flint,Moss,Bolt --chars-b Moss,Flint,Wren,Kite,Mast`
+  - Pass: rounds, kills and stuck events equal those before the ticket.
+- [x] M4: the new drawing is clean.
+  - Command: `build/debug/project341 --seed 1 --ticks 7500 --chars-a Pike,Dune,Rook,Vale,Ember --chars-b Quill,Bolt,Mast,Kite,Wren`
+  - Pass: exit code 0 and no log line with `GL error`.
+- [ ] M5: `build/debug/project341 --seed 1 --ticks 1250`, exit code 0 and no log line with `GL error`. Run by `tools/night.py`.
 
 ## Results
 
-_commands run, output summary, commit_
+Run on the development Mac on 2026-12-30, in a night run, before the commit of the code. Windows not verified.
+
+The match test, in release. `Stuck` must be under 20. No run had an invalid state, and a second run of each seed gave the same hash. The pairs of lists are under "The match test" of the design.
+
+| Pair | Seed | Kills | Rounds | Stuck | Own splash deaths |
+|---|---|---|---|---|---|
+| 1 | 1 | 80 | 12 | 11 | 0 |
+| 1 | 2 | 79 | 12 | 13 | 0 |
+| 1 | 3 | 87 | 12 | 11 | 0 |
+| 2 | 1 | 88 | 12 | 6 | 0 |
+| 2 | 2 | 79 | 12 | 15 | 0 |
+| 2 | 3 | 82 | 12 | 18 | 0 |
+
+Uses of each skill. The columns are the pair and the seed.
+
+| Skill | 1, seed 1 | 1, seed 2 | 1, seed 3 | 2, seed 1 | 2, seed 2 | 2, seed 3 | Sum |
+|---|---|---|---|---|---|---|---|
+| Dash | 1 | 5 | 5 | 5 | 4 | 4 | 24 |
+| Slow field | 8 | 9 | 6 | 8 | 4 | 7 | 42 |
+| Guard | 6 | 4 | 4 | 7 | 1 | 7 | 29 |
+| Float | 13 | 16 | 13 | 0 | 0 | 0 | 42 |
+| Shove | 3 | 3 | 2 | 0 | 0 | 0 | 8 |
+| Mend | 10 | 7 | 8 | 0 | 0 | 0 | 25 |
+| Tether | 21 | 21 | 23 | 0 | 0 | 0 | 65 |
+| Smoke | 6 | 3 | 5 | 0 | 0 | 0 | 14 |
+| Brace | 11 | 12 | 10 | 0 | 0 | 0 | 33 |
+| Lift | 21 | 21 | 21 | 18 | 18 | 15 | 114 |
+| Blast | 3 | 2 | 3 | 1 | 4 | 4 | 17 |
+| Cover | 12 | 12 | 12 | 12 | 12 | 12 | 72 |
+| Sprint | 0 | 0 | 0 | 18 | 17 | 17 | 52 |
+| Drag | 0 | 0 | 0 | 8 | 8 | 8 | 24 |
+| Rally | 0 | 0 | 0 | 7 | 10 | 9 | 26 |
+| Hop | 0 | 0 | 0 | 5 | 8 | 7 | 20 |
+| Snare | 0 | 0 | 0 | 3 | 3 | 5 | 11 |
+| Canopy | 0 | 0 | 0 | 12 | 12 | 12 | 36 |
+| Blink | 0 | 0 | 0 | 1 | 1 | 0 | 2 |
+| Tar | 5 | 6 | 4 | 4 | 2 | 3 | 24 |
+| Patch | 8 | 8 | 7 | 9 | 9 | 10 | 51 |
+| Slip | 6 | 4 | 5 | 2 | 3 | 6 | 26 |
+| Shroud | 3 | 5 | 5 | 2 | 5 | 7 | 27 |
+| Plate | 11 | 11 | 12 | 12 | 10 | 12 | 68 |
+| Drift | 17 | 14 | 16 | 16 | 16 | 12 | 91 |
+| Reel | 1 | 1 | 0 | 2 | 3 | 2 | 9 |
+| Bulwark | 3 | 4 | 6 | 5 | 3 | 3 | 24 |
+| Cord | 5 | 6 | 3 | 5 | 4 | 6 | 29 |
+| Surge | 4 | 5 | 7 | 4 | 1 | 6 | 27 |
+| Spring | 11 | 11 | 12 | 12 | 11 | 11 | 68 |
+| Flicker | 11 | 11 | 7 | 10 | 10 | 10 | 59 |
+| Kicker | 4 | 6 | 3 | 3 | 2 | 2 | 20 |
+| Screen | 12 | 12 | 12 | 12 | 12 | 12 | 72 |
+| Relay | 3 | 5 | 4 | 4 | 2 | 2 | 20 |
+| Mire | 3 | 1 | 4 | 2 | 1 | 0 | 11 |
+| Ward | 7 | 5 | 5 | 3 | 6 | 4 | 30 |
+
+Kills with each weapon.
+
+| Weapon | 1, seed 1 | 1, seed 2 | 1, seed 3 | 2, seed 1 | 2, seed 2 | 2, seed 3 | Sum |
+|---|---|---|---|---|---|---|---|
+| Base weapon | 56 | 45 | 52 | 63 | 52 | 45 | 313 |
+| Scatter gun | 6 | 4 | 7 | 8 | 2 | 10 | 37 |
+| Long rifle | 0 | 2 | 3 | 0 | 0 | 0 | 5 |
+| Rail | 5 | 5 | 2 | 0 | 0 | 0 | 12 |
+| Launcher | 2 | 2 | 4 | 3 | 3 | 2 | 16 |
+| Lobber | 0 | 0 | 0 | 2 | 0 | 2 | 4 |
+| Lance | 0 | 0 | 0 | 2 | 2 | 3 | 7 |
+| Coil gun | 0 | 3 | 2 | 1 | 3 | 1 | 10 |
+| Stinger | 8 | 11 | 8 | 2 | 8 | 5 | 42 |
+| Hand cannon | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Dart gun | 1 | 1 | 3 | 2 | 4 | 3 | 14 |
+| Choke gun | 1 | 6 | 6 | 5 | 5 | 11 | 34 |
+| Thumper | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- **Points for T35 from these six runs:** the bots killed nobody with the thumper and one player with the hand cannon, and they used Blink 2 times. The tests show that a bot can use each of them. No check asks for a number.
+- **The second pair with seed 3 has 18 stuck events, 2 under the count that fails.** Another platform can count other numbers, so watch this test in the first Windows run.
+- M1: `0 differences in 489 values: 18 skills, 6 weapons, 6 models, 6 weapon views`.
+- M2: `tick_ms_p99=0.371` in the timing test, and `tick_ms_p99=0.37` with each pair of lists.
+- M3: with the first lists the seeds 1, 2 and 3 give `rounds_a` 9, 8, 11, `rounds_b` 3, 4, 1, `kills_a` 46, 45, 57, `kills_b` 26, 34, 25 and `stuck` 5, 2, 2. With the second lists they give 9, 7, 8, then 3, 5, 4, then 52, 44, 48, then 22, 38, 29 and `stuck` 19, 7, 9. All equal the values before the ticket.
+- M4: exit code 0 and no `GL error`, 7500 ticks and 6331 frames. `tools/night.py` ran it.
+- M5 is open: run by `tools/night.py`.
+- `ctest --preset debug`: 946 of 946 tests passed. `ctest --preset release`: 965 of 965 passed. The `lint` build and `format-check` are clean.
+- The code review added two regular tests to `tests/skill_use_test.cpp` for rules that no acceptance test covers: a skill along the movement needs no aim, and `SkillUser` starts the wait of an `escape` that turns the bot away only for a visible enemy. The locked test of that wait sets `isWaiting` itself. Each one failed with a broken variant of the code.
+- `git diff 906627d -- tests/acceptance/T34-characters-7-to-12/` printed nothing, and `git status --porcelain` of that folder printed nothing.
+- Locked tests of older tickets: T28 (commit 38a403e) changed in the step "unlock", before the code. Decision 570 has the reason. The code step changed none.
+- **RULE CHANGE, decision 564:** five rules of PLAN 9 for bots. The design of the ticket has the reasons.
+- **Not verified:** how the skills, the weapons and the looks feel in play, and how a strip looks. T35 judges them.
+- Decisions 563 to 573 are in `docs/DECISIONS.md`. All are night choices, owner review pending. T35 has the numbers to try.
+
+- Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.
