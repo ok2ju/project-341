@@ -19,7 +19,7 @@ TEST_CASE("input: releasing the mouse releases fire and zoom and keeps the keys"
     input.press(Action::Jump);
     CHECK(input.buildCmd(kLevelView).buttons == (kButtonFire | kButtonZoom | kButtonJump));
 
-    input.releaseMouseButtons();
+    input.releaseMouseButtons(defaultKeyBindings());
 
     CHECK(input.buildCmd(kLevelView).buttons == kButtonJump);
 }

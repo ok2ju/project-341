@@ -44,6 +44,21 @@ constexpr ImVec2 kPanelPosition{16.0f, 128.0f};
 constexpr float kMeterHeight = 0.6f; // of the display, from the top
 constexpr float kMeterPadding = 4.0f;
 constexpr ImU32 kMeterBackground = IM_COL32(0, 0, 0, 160);
+constexpr ImVec2 kFpsPosition{16.0f, 2.0f}; // over the debug overlay. The HUD has nothing there
+
+constexpr std::size_t kMaxMeterText = 16;
+using MeterText = std::array<char, kMaxMeterText>;
+
+// White text on a dark rectangle, under the panels.
+void drawMeter(ImVec2 position, const MeterText &text) {
+    const ImVec2 size = ImGui::CalcTextSize(text.data());
+    ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+    drawList->AddRectFilled(
+        {position.x - kMeterPadding, position.y - kMeterPadding},
+        {position.x + size.x + kMeterPadding, position.y + size.y + kMeterPadding},
+        kMeterBackground);
+    drawList->AddText(position, IM_COL32_WHITE, text.data());
+}
 
 } // namespace
 
@@ -80,19 +95,18 @@ bool drawMoveTuningPanel(MoveTuning &tuning) {
 }
 
 void drawSpeedMeter(float speed) {
-    constexpr std::size_t kMaxText = 16;
-    std::array<char, kMaxText> text{};
+    MeterText text{};
     std::snprintf(text.data(), text.size(), "%.0f", static_cast<double>(speed));
-
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const ImVec2 size = ImGui::CalcTextSize(text.data());
-    const float left = (display.x - size.x) / 2.0f;
-    const float top = display.y * kMeterHeight;
-    ImDrawList *drawList = ImGui::GetBackgroundDrawList(); // under the panels
-    drawList->AddRectFilled({left - kMeterPadding, top - kMeterPadding},
-                            {left + size.x + kMeterPadding, top + size.y + kMeterPadding},
-                            kMeterBackground);
-    drawList->AddText({left, top}, IM_COL32_WHITE, text.data());
+    const float left = (display.x - ImGui::CalcTextSize(text.data()).x) / 2.0f;
+    drawMeter({left, display.y * kMeterHeight}, text);
+}
+
+void drawFps() {
+    MeterText text{};
+    std::snprintf(text.data(), text.size(), "%.0f FPS",
+                  static_cast<double>(ImGui::GetIO().Framerate));
+    drawMeter(kFpsPosition, text);
 }
 
 float horizontalSpeed(glm::vec3 velocity) { return glm::length(glm::vec2(velocity.x, velocity.y)); }

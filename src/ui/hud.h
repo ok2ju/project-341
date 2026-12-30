@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace p341 {
 
@@ -76,6 +77,9 @@ struct HudTeamView {
     float alpha;                  // of the frame, 0 to 1
     Camera camera;                // of the frame
     const MapData *map = nullptr; // for the line of sight to an enemy. Null: no name tags
+    // The names of the fire key and the jump key, for the spectator line.
+    std::string_view nextPlayerKey = "Left mouse";
+    std::string_view fastForwardKey = "Space";
 };
 
 // What the HUD shows. It is valid for one call of hudLayout.
@@ -85,8 +89,9 @@ struct HudView {
     int viewSlot;
     int width; // of the view in pixels, above 0
     int height;
-    float horizontalFov;       // degrees at 16:9, as `projectionMatrix` takes it
-    bool scoreboardOn = false; // Tab is held. The scoreboard hides the rest of the HUD
+    float horizontalFov; // degrees at 16:9, as `projectionMatrix` takes it
+    bool scoreboardOn =
+        false; // the scoreboard key is held. The scoreboard hides the rest of the HUD
     // Empty: no markers, no name tags, no health list, no spectator line.
     std::optional<HudTeamView> team = std::nullopt;
 };

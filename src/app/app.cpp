@@ -6,9 +6,11 @@
 #include "app/match.h"
 #include "app/nav_lines.h"
 #include "app/options.h"
+#include "app/settings.h"
 #include "app/spectator.h"
 #include "app/zoom.h"
 #include "audio/audio.h"
+#include "core/config.h"
 #include "core/log.h"
 #include "core/names.h"
 #include "render/camera.h"
@@ -42,9 +44,11 @@ namespace p341 {
 
 namespace {
 
-// The window until T37 adds the settings.
-constexpr int kWindowWidth = 1280;
-constexpr int kWindowHeight = 720;
+// The window with the resolution "desktop". A window of the desktop size does not fit under its own
+// title bar.
+constexpr ScreenSize kDefaultWindowSize{.width = 1280, .height = 720};
+
+constexpr const char *kSettingsFile = "settings.toml";
 
 constexpr int kDepthBits = 24; // 16 bits make far walls flicker
 
@@ -60,30 +64,42 @@ using ContextPtr = std::unique_ptr<SDL_GLContextState, decltype(&SDL_GL_DestroyC
 // What the player does with the window. handleEvent and updateCapture change it.
 struct PlayerInput {
     InputState actions;
+    KeyBindings keys;
     ViewAngles view{};
     float sensitivity = kDefaultSensitivity; // of the mouse, lower while the human is zoomed
     bool overlayOpen = false;
-    bool speedMeterOn = false;  // the overlay switches it, until T37 adds the setting
-    bool scoreboardOn = false;  // Tab is held
+    bool speedMeterOn = false; // from the settings. The overlay switches it for this run
+    bool fpsOn = false;
     bool navLinesOn = false;    // the overlay switches it and shows the lines while it is open
     bool captured = false;      // the mouse is in relative mode
     bool captureFailed = false; // the last change of `captured` failed and is logged
     bool quit = false;
 };
 
+std::string_view inputOf(const KeyBindings &keys, Action action) {
+    return keys.inputs.at(static_cast<std::size_t>(action));
+}
+
 int64_t nowNs() { return static_cast<int64_t>(SDL_GetTicksNS()); }
 
 double toMilliseconds(int64_t ns) { return static_cast<double>(ns) / kNanosecondsPerMillisecond; }
 
-void openLogFile() {
-    // The log file sits in the settings folder (ADR 12).
+// The folder of the settings file and of the log file (ADR 12), in UTF-8 with a separator at the
+// end. Empty when the system has none.
+std::optional<std::string> findSettingsDir() {
     char *prefPath = SDL_GetPrefPath(kSettingsOrg, kSettingsApp);
     if (prefPath == nullptr) {
-        logWarn(std::string("no settings folder, so no log file: ") + SDL_GetError());
-        return;
+        logWarn(std::string("no settings folder, so no settings file and no log file: ") +
+                SDL_GetError());
+        return std::nullopt;
     }
-    const std::string logPath = std::string(prefPath) + kExecutableName + ".log";
+    std::string folder = prefPath;
     SDL_free(prefPath);
+    return folder;
+}
+
+void openLogFile(const std::string &settingsDir) {
+    const std::string logPath = settingsDir + kExecutableName + ".log";
     if (!logOpenFile(logPath)) {
         logWarn("the log file does not open: " + logPath);
     }
@@ -109,53 +125,103 @@ std::optional<std::string> findAssetDir() {
 // The message of a findAssetDir that just failed.
 std::string noAssetDir() { return std::string("no folder of the executable: ") + SDL_GetError(); }
 
-void toggleFullscreen(SDL_Window *window) {
-    const bool isFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
-    if (!SDL_SetWindowFullscreen(window, !isFullscreen)) {
+// The sizes of the fullscreen modes of the main display. A size with several refresh rates is there
+// more than once.
+std::vector<ScreenSize> displaySizes() {
+    int count = 0;
+    SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+    if (modes == nullptr) {
+        logWarn(std::string("no list of display modes: ") + SDL_GetError());
+        return {};
+    }
+    std::vector<ScreenSize> sizes;
+    for (const SDL_DisplayMode *mode : std::span(modes, static_cast<std::size_t>(count))) {
+        sizes.push_back({.width = mode->w, .height = mode->h});
+    }
+    SDL_free(static_cast<void *>(modes));
+    return sizes;
+}
+
+// Reads the settings file. When there is none, writes one with the defaults, for the player to
+// edit.
+Settings readSettings(const std::string &settingsDir) {
+    const std::string path = settingsDir + kSettingsFile;
+    const Settings settings = loadSettings(path, displaySizes());
+    if (readConfig(path).status == ConfigStatus::Missing && !saveSettings(path, settings)) {
+        logWarn("the settings file cannot be written: " + path);
+    }
+    return settings;
+}
+
+void setFullscreen(SDL_Window *window, bool isOn) {
+    if (!SDL_SetWindowFullscreen(window, isOn)) {
         logWarn(std::string("fullscreen does not change: ") + SDL_GetError());
     }
 }
 
-void handleKeyDown(const SDL_KeyboardEvent &key, SDL_Window *window, PlayerInput &input) {
-    if (key.repeat) {
+void toggleFullscreen(SDL_Window *window) {
+    setFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
+}
+
+// Gives the window the resolution of the settings for each time it is in fullscreen, now or after
+// Alt+Enter. Without one, fullscreen keeps the desktop mode.
+void setWindowMode(SDL_Window *window, const Settings &settings) {
+    if (settings.resolution) {
+        SDL_DisplayMode mode{};
+        if (!SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
+                                                 settings.resolution->width,
+                                                 settings.resolution->height, 0.0f, true, &mode) ||
+            !SDL_SetWindowFullscreenMode(window, &mode)) {
+            logWarn(std::string("the resolution does not change: ") + SDL_GetError());
+        }
+    }
+    if (settings.fullscreen) {
+        setFullscreen(window, true);
+    }
+}
+
+// The press or the release of a key or a mouse button. `canPlay` is false while the input belongs
+// to a panel or to the desktop: only the debug overlay then takes a press.
+void handleInput(std::string_view name, bool isDown, bool canPlay, PlayerInput &input) {
+    const std::optional<Action> action = boundAction(input.keys, name);
+    if (!action) {
         return;
     }
-    if (key.scancode == SDL_SCANCODE_F1) {
+    if (!isDown) {
+        input.actions.release(*action);
+    } else if (*action == Action::DebugOverlay) {
         input.overlayOpen = !input.overlayOpen;
-    } else if (key.scancode == SDL_SCANCODE_TAB) {
-        input.scoreboardOn = true;
-    } else if (key.scancode == SDL_SCANCODE_RETURN && (key.mod & SDL_KMOD_ALT) != 0) {
-        toggleFullscreen(window);
-    } else if (const auto action = actionForKey(SDL_GetScancodeName(key.scancode));
-               action && !ImGui::GetIO().WantTextInput) { // a field of the panel takes the key
+    } else if (canPlay) {
         input.actions.press(*action);
     }
 }
 
-std::optional<Action> actionForSdlButton(uint8_t button) {
-    switch (button) {
-    case SDL_BUTTON_LEFT:
-        return actionForMouseButton(MouseButton::Left);
-    case SDL_BUTTON_RIGHT:
-        return actionForMouseButton(MouseButton::Right);
-    default:
-        return std::nullopt;
-    }
-}
-
-void handleMouseEvent(const SDL_Event &event, PlayerInput &input) {
-    if (!input.captured) {
+void handleKey(const SDL_KeyboardEvent &key, SDL_Window *window, PlayerInput &input) {
+    if (key.repeat) {
         return;
     }
-    if (event.type == SDL_EVENT_MOUSE_MOTION) {
-        input.view =
-            applyMouse(input.view, event.motion.xrel, event.motion.yrel, input.sensitivity);
-    } else if (const auto action = actionForSdlButton(event.button.button)) {
-        if (event.button.down) {
-            input.actions.press(*action);
-        } else {
-            input.actions.release(*action);
-        }
+    if (key.down && key.scancode == SDL_SCANCODE_RETURN && (key.mod & SDL_KMOD_ALT) != 0) {
+        toggleFullscreen(window); // no binding can change this key
+        return;
+    }
+    const bool canPlay = !ImGui::GetIO().WantTextInput; // a field of the panel takes the key
+    handleInput(SDL_GetScancodeName(key.scancode), key.down, canPlay, input);
+}
+
+std::optional<MouseButton> mouseButtonOf(uint8_t sdlButton) {
+    switch (sdlButton) {
+    case SDL_BUTTON_LEFT:
+        return MouseButton::Left;
+    case SDL_BUTTON_RIGHT:
+        return MouseButton::Right;
+    case SDL_BUTTON_MIDDLE:
+        return MouseButton::Middle;
+    case SDL_BUTTON_X1:
+        return MouseButton::X1;
+    case SDL_BUTTON_X2:
+        return MouseButton::X2;
+    default:
+        return std::nullopt;
     }
 }
 
@@ -165,19 +231,20 @@ void handleEvent(const SDL_Event &event, SDL_Window *window, PlayerInput &input)
         input.quit = true;
         break;
     case SDL_EVENT_KEY_DOWN:
-        handleKeyDown(event.key, window, input);
-        break;
     case SDL_EVENT_KEY_UP:
-        if (event.key.scancode == SDL_SCANCODE_TAB) {
-            input.scoreboardOn = false;
-        } else if (const auto action = actionForKey(SDL_GetScancodeName(event.key.scancode))) {
-            input.actions.release(*action);
-        }
+        handleKey(event.key, window, input);
         break;
     case SDL_EVENT_MOUSE_MOTION:
+        if (input.captured) {
+            input.view =
+                applyMouse(input.view, event.motion.xrel, event.motion.yrel, input.sensitivity);
+        }
+        break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        handleMouseEvent(event, input);
+        if (const std::optional<MouseButton> button = mouseButtonOf(event.button.button)) {
+            handleInput(mouseButtonName(*button), event.button.down, input.captured, input);
+        }
         break;
     default:
         break;
@@ -202,7 +269,7 @@ void updateCapture(SDL_Window *window, PlayerInput &input) {
     }
     input.captured = captured;
     if (!captured) {
-        input.actions.releaseMouseButtons();
+        input.actions.releaseMouseButtons(input.keys);
     }
 }
 
@@ -221,8 +288,9 @@ struct FrameEye {
 };
 
 // Through the eyes of the human, who turns the camera with `view`, or of the player that the human
-// watches.
-FrameEye frameEye(const Match &match, int viewSlot, ViewAngles view, float alpha) {
+// watches. `horizontalFov` is that of the settings.
+FrameEye frameEye(const Match &match, int viewSlot, ViewAngles view, float alpha,
+                  float horizontalFov) {
     const WorldState &previous = match.previous();
     const WorldState &current = match.world().state();
     return {
@@ -231,7 +299,7 @@ FrameEye frameEye(const Match &match, int viewSlot, ViewAngles view, float alpha
         .camera = viewSlot == kHumanSlot
                       ? viewCamera(previous, current, alpha, viewSlot, view.yaw, view.pitch)
                       : spectatorCamera(previous, current, alpha, viewSlot),
-        .horizontalFov = zoomedFov(current, viewSlot, kDefaultHorizontalFov),
+        .horizontalFov = zoomedFov(current, viewSlot, horizontalFov),
     };
 }
 
@@ -260,6 +328,9 @@ void drawUi(PlayerInput &input, Match &match, int viewSlot, double frameMs, doub
             match.world().state().players[static_cast<std::size_t>(viewSlot)];
         drawSpeedMeter(horizontalSpeed(viewer.velocity));
     }
+    if (input.fpsOn) {
+        drawFps();
+    }
 }
 
 // Moves the view slot after a tick, turns `view` at a round start, then hands the events of the
@@ -276,7 +347,8 @@ void showTick(const Match &match, uint16_t buttons, Spectator &spectator, ViewAn
 
 // The world and the HUD over it. The size is in pixels.
 void drawView(Renderer &renderer, const Match &match, const HudState &hud, const FrameEye &eye,
-              bool scoreboardOn, std::span<const DebugLine> lines, int width, int height) {
+              const KeyBindings &keys, bool scoreboardOn, std::span<const DebugLine> lines,
+              int width, int height) {
     const World &world = match.world();
     renderer.draw(
         {
@@ -308,6 +380,8 @@ void drawView(Renderer &renderer, const Match &match, const HudState &hud, const
                     .alpha = eye.alpha,
                     .camera = eye.camera,
                     .map = &world.map(),
+                    .nextPlayerKey = inputOf(keys, Action::Fire),
+                    .fastForwardKey = inputOf(keys, Action::Jump),
                 },
         },
         hud, renderer.font());
@@ -334,7 +408,8 @@ void drawFrame(SDL_Window *window, PlayerInput &input, Match &match, Renderer &r
             lines.insert(lines.end(), graphLines.begin(), graphLines.end());
         }
     }
-    drawView(renderer, match, hud, eye, input.scoreboardOn, lines, width, height);
+    drawView(renderer, match, hud, eye, input.keys, input.actions.isHeld(Action::Scoreboard), lines,
+             width, height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
 }
@@ -351,9 +426,13 @@ void moveListener(Audio &audio, const Camera &camera) {
 }
 
 // The loop of ADR 7. It ends when the window closes or after `tickLimit` ticks.
-void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match, Renderer &renderer,
-             Audio &audio) {
+void runLoop(SDL_Window *window, const Settings &settings, std::optional<int64_t> tickLimit,
+             Match &match, Renderer &renderer, Audio &audio) {
     PlayerInput input;
+    input.actions.setZoomMode(settings.zoomMode);
+    input.keys = settings.keys;
+    input.speedMeterOn = settings.speedMeter;
+    input.fpsOn = settings.fps;
     input.view = startView(match);
     Spectator spectator(kHumanSlot);
     HudState hud;
@@ -369,6 +448,9 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         ++ticks;
         tickMs = toMilliseconds(nowNs() - startNs);
         showTick(match, cmd.buttons, spectator, input.view, renderer, hud);
+        if (roundStartView(match.world(), kHumanSlot)) {
+            input.actions.endToggledZoom();
+        }
         audio.tick(match.world().events(), match.world().state(), spectator.viewSlot());
     };
 
@@ -377,7 +459,7 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         frameStartNs = nowNs();
 
         input.sensitivity = zoomedSensitivity(match.world().state(), kHumanSlot,
-                                              kDefaultSensitivity, kDefaultHorizontalFov);
+                                              settings.sensitivity, settings.horizontalFov);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL3_ProcessEvent(&event);
@@ -389,14 +471,15 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
         const int maxTicks = static_cast<int>(std::min<int64_t>(ticksLeft, kMaxTicksPerFrame));
         runFrameTicks(clock, input.actions, input.view, nowNs(), maxTicks, onTick,
                       spectator.speed());
-        const FrameEye eye = frameEye(match, spectator.viewSlot(), input.view, clock.alpha());
+        const FrameEye eye = frameEye(match, spectator.viewSlot(), input.view, clock.alpha(),
+                                      settings.horizontalFov);
         moveListener(audio, eye.camera);
 
         drawFrame(window, input, match, renderer, hud, eye,
                   toMilliseconds(frameStartNs - previousStartNs), tickMs);
         ++frames;
 
-        const int64_t waitNs = frameLimitWaitNs(nowNs() - frameStartNs, kDefaultFrameLimit);
+        const int64_t waitNs = frameLimitWaitNs(nowNs() - frameStartNs, settings.frameLimit);
         SDL_DelayPrecise(static_cast<uint64_t>(waitNs));
     }
     logInfo("ticks=" + std::to_string(ticks) + " frames=" + std::to_string(frames));
@@ -404,7 +487,8 @@ void runLoop(SDL_Window *window, std::optional<int64_t> tickLimit, Match &match,
 }
 
 // Runs the ticks of `options` with a human who does nothing, then draws one frame off-screen and
-// saves it. It reads no clock, so one seed always gives one picture. Returns the exit code.
+// saves it. It reads no clock and no settings, so one seed always gives one picture. Returns the
+// exit code.
 int runScreenshot(const Options &options, const std::string &file, ScreenSize size, Match &match,
                   Renderer &renderer) {
     ViewAngles view = startView(match);
@@ -422,8 +506,9 @@ int runScreenshot(const Options &options, const std::string &file, ScreenSize si
         logError("OpenGL cannot draw a screenshot of this size");
         return 1;
     }
-    drawView(renderer, match, hud, frameEye(match, spectator.viewSlot(), view, 1.0f), false, {},
-             size.width, size.height);
+    drawView(renderer, match, hud,
+             frameEye(match, spectator.viewSlot(), view, 1.0f, kDefaultHorizontalFov),
+             defaultKeyBindings(), false, {}, size.width, size.height);
     if (!target.save(file)) {
         logError("the screenshot cannot be saved: " + file);
         return 1;
@@ -432,12 +517,14 @@ int runScreenshot(const Options &options, const std::string &file, ScreenSize si
     return 0;
 }
 
-// Opens the window and runs the game in it. For a screenshot the window stays hidden. Returns the
-// exit code.
-int runGame(const Options &options) {
+// Opens the window and runs the game in it. For a screenshot the window stays hidden and the
+// settings are the defaults. Returns the exit code.
+int runGame(const Options &options, const std::optional<std::string> &settingsDir) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return startupFailure(std::string("SDL does not start: ") + SDL_GetError());
     }
+    const Settings settings =
+        settingsDir && !options.screenshot ? readSettings(*settingsDir) : Settings{};
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
@@ -446,8 +533,10 @@ int runGame(const Options &options) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, kDepthBits);
     const SDL_WindowFlags windowFlags =
         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (options.screenshot ? SDL_WINDOW_HIDDEN : 0);
-    const WindowPtr window(SDL_CreateWindow(kDisplayName, kWindowWidth, kWindowHeight, windowFlags),
-                           SDL_DestroyWindow);
+    const ScreenSize windowSize = settings.resolution.value_or(kDefaultWindowSize);
+    const WindowPtr window(
+        SDL_CreateWindow(kDisplayName, windowSize.width, windowSize.height, windowFlags),
+        SDL_DestroyWindow);
     if (!window) {
         return startupFailure(std::string("the window does not open: ") + SDL_GetError());
     }
@@ -455,9 +544,9 @@ int runGame(const Options &options) {
     if (!context) {
         return startupFailure(std::string("no OpenGL 4.1 context: ") + SDL_GetError());
     }
-    if (!SDL_GL_SetSwapInterval(0)) {
-        // A driver may force vsync. The game still runs.
-        logWarn(std::string("vsync does not switch off: ") + SDL_GetError());
+    if (!SDL_GL_SetSwapInterval(settings.vsync ? 1 : 0)) {
+        // A driver may force vsync or refuse it. The game still runs.
+        logWarn(std::string("vsync does not change: ") + SDL_GetError());
     }
     if (!loadGl(SDL_GL_GetProcAddress)) {
         return startupFailure("the OpenGL functions do not load");
@@ -490,7 +579,7 @@ int runGame(const Options &options) {
     } else {
         logWarn("audio: no sound device, sound is off");
     }
-    audio.setMasterVolume(kDefaultMasterVolume); // until T37 adds the setting
+    audio.setMasterVolume(settings.masterVolume);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -500,7 +589,8 @@ int runGame(const Options &options) {
         return startupFailure("Dear ImGui does not start");
     }
 
-    runLoop(window.get(), options.ticks, match, renderer, audio);
+    setWindowMode(window.get(), settings);
+    runLoop(window.get(), settings, options.ticks, match, renderer, audio);
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
@@ -522,7 +612,10 @@ int runWithoutWindow(const Options &options) {
 } // namespace
 
 int runApp(int argc, char **argv) {
-    openLogFile();
+    const std::optional<std::string> settingsDir = findSettingsDir();
+    if (settingsDir) {
+        openLogFile(*settingsDir);
+    }
     logInfo(kDisplayName);
 
     std::vector<std::string_view> args;
@@ -536,8 +629,8 @@ int runApp(int argc, char **argv) {
         return 1;
     }
 
-    const int exitCode =
-        parsed.options.headless ? runWithoutWindow(parsed.options) : runGame(parsed.options);
+    const int exitCode = parsed.options.headless ? runWithoutWindow(parsed.options)
+                                                 : runGame(parsed.options, settingsDir);
     SDL_Quit();
     return exitCode;
 }

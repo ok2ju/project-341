@@ -70,15 +70,17 @@ The log file is `%APPDATA%\project-341\project-341\project341.log`.
 
 On both systems the build copies `assets/` next to the executable, into `build/<preset>/assets`.
 
-The program opens a window of 1280 x 720 and starts a match on the map. The human is slot 0, and bots play every other slot at the difficulty of their team. PLAN 4 lists the keys. Close the window to end it.
+The program opens in fullscreen and starts a match on the map. The human is slot 0, and bots play every other slot at the difficulty of their team. PLAN 4 lists the default keys. Alt+Enter leaves fullscreen, and closing the window ends the program.
+
+The settings are in `settings.toml`, in the folder of the log file. "Settings" below lists them. This table has the default keys:
 
 | Key       | Does                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
 | F1        | Opens and closes the debug overlay: the frame time, the tick time, the switch of the speed meter, the switch of the navigation graph and the panel with the movement values. It also draws the box of each other player at its current position as lines, and, when its switch is on, each link of the navigation graph: a walk in green, a jump in blue, a drop in orange and a jump pad in pink. The open overlay releases the mouse |
 | Tab       | Shows the scoreboard while it is held. The scoreboard hides the rest of the HUD            |
-| Alt+Enter | Switches between the window and fullscreen                                                 |
+| Alt+Enter | Switches between the window and fullscreen, for this run only. No setting changes this key |
 
-The right mouse button zooms while it is held, with the long rifle of Mast in hand. The other weapons have no zoom. The coil gun of Pike shoots when you release the fire button after a full charge: hold the button for about half a second. At rest the crosshair is then closed. While you run or jump, it stays partly open. The twelve characters are Bolt, Mast, Kite, Wren, Flint, Moss, Pike, Dune, Rook, Vale, Ember and Quill.
+The right mouse button zooms while it is held, or switches the zoom with `zoom_mode = "toggle"`, with the long rifle of Mast in hand. The other weapons have no zoom. The coil gun of Pike shoots when you release the fire button after a full charge: hold the button for about half a second. At rest the crosshair is then closed. While you run or jump, it stays partly open. The twelve characters are Bolt, Mast, Kite, Wren, Flint, Moss, Pike, Dune, Rook, Vale, Ember and Quill.
 
 Q, E and F use the movement, the control and the protect skill of the character. The three icons at the bottom centre show them in this order, each with the seconds until the skill is ready.
 
@@ -100,7 +102,7 @@ The flags. A flag and its value are two arguments, as in `--team-size 3`. Only `
 | `--seed S`                 | the match seed, 0 to 2^64 - 1. Default: from the clock             |
 | `--ticks N`                | runs N ticks, 0 or more, then exits with code 0. 125 ticks are 1 s |
 | `--headless`               | no value. Runs matches with bots only, with no window and no sound, prints a report and exits. Needs `--ticks`. Not allowed with `--bots 0`, `--screenshot` or `--size` |
-| `--quality LEVEL`          | `low` or `high`                                                    |
+| `--quality LEVEL`          | `low` or `high`. It has no effect until T39                        |
 | `--screenshot FILE`        | draws one frame off-screen, saves it as a PNG file and exits. Needs `--size` |
 | `--size WxH`               | the size of the screenshot in pixels, 1 to 8192 each, as in `1920x1080`. Needs `--screenshot` |
 
@@ -108,7 +110,7 @@ The values of the movement panel are never saved. Drag a value to change it, or 
 
 `--map`, `--team-size`, `--bots 0`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds`, `--seed`, `--ticks`, `--headless`, `--screenshot` and `--size` change what the program does. The other flags are read and checked, and they work once their tickets are done. The log line `match: map=... players=... seed=...` shows what the program started.
 
-A screenshot run shows no window. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
+A screenshot run shows no window and does not read the settings file. It runs the ticks of `--ticks` first, by default none, with a human who does nothing. The folder of the file must exist. A file that cannot be saved writes an `[error]` line and gives exit code 1. This run shows the banner of the first round end:
 
 ```
 ./build/debug/project341 --screenshot hud.png --size 1920x1080 --seed 1 --ticks 6300
@@ -151,6 +153,47 @@ A debug build logs each OpenGL error as a line that contains `GL error`. These r
 ./build/debug/project341 --map boost01 --bots 0 --ticks 250
 ./build/debug/project341 --bots 0 --ticks 250
 ```
+
+## Settings
+
+The game reads `settings.toml` when it starts. When there is no file, it writes one with the defaults. Edit it with a text editor while the game is closed.
+
+- macOS: `~/Library/Application Support/project-341/project-341/settings.toml`
+- Windows: `%APPDATA%\project-341\project-341\settings.toml`
+
+| Name | Values | Default |
+| --- | --- | --- |
+| `sensitivity` | 0.1 to 20 | `3.0` |
+| `horizontal_fov` | 80 to 130, in degrees at 16:9 | `100.0` |
+| `zoom_mode` | `"hold"`, `"toggle"` | `"hold"` |
+| `frame_limit` | 30 to 1000, or 0 for no limit | `250` |
+| `vsync` | `true`, `false` | `false` |
+| `fullscreen` | `true`, `false` | `true` |
+| `resolution` | `"desktop"`, or the size of a mode of the main display, as `"1920x1080"` | `"desktop"` |
+| `quality` | `"low"`, `"high"`. No effect until T39 | `"high"` |
+| `master_volume` | 0 to 100 | `80` |
+| `speed_meter`, `fps` | `true`, `false` | `false` |
+| `team_size`, `difficulty` | 1 to 5. No effect until T38: use `--team-size` and `--skill` | `5`, `3` |
+
+The table `[keys]` gives each action one key or mouse button:
+
+| Name | Default | Name | Default |
+| --- | --- | --- | --- |
+| `move_forward` | `"W"` | `weapon_base` | `"1"` |
+| `move_back` | `"S"` | `weapon_signature` | `"2"` |
+| `move_left` | `"A"` | `skill_movement` | `"Q"` |
+| `move_right` | `"D"` | `skill_control` | `"E"` |
+| `jump` | `"Space"` | `skill_protect` | `"F"` |
+| `crouch` | `"Left Ctrl"` | `scoreboard` | `"Tab"` |
+| `walk` | `"Left Shift"` | `pause` | `"Escape"`. No effect until T38 |
+| `fire` | `"Left mouse"` | `debug_overlay` | `"F1"` |
+| `reload` | `"R"` | `zoom` | `"Right mouse"` |
+
+- A key has the name of its SDL scancode, such as `"G"`, `"Left Ctrl"` or `"Keypad Enter"`. SDL gives five keys another name on each system: `"Left Option"`, `"Right Option"`, `"Left Command"`, `"Right Command"` and `"Application"` on macOS are `"Left Alt"`, `"Right Alt"`, `"Left Windows"`, `"Right Windows"` and `"Menu"` on Windows. Use the names of the system that the game runs on. The mouse buttons are `"Left mouse"`, `"Right mouse"`, `"Middle mouse"`, `"Mouse 4"` and `"Mouse 5"`. Upper and lower case make no difference.
+- With `fullscreen = false`, the window has the size of `resolution`. With `"desktop"` it is 1280 x 720.
+- A wrong value gives the default of that setting and one `[warn]` line in the log with its name. A file that is not valid TOML gives the default of every setting and one `[warn]` line. The game does not change the file.
+- Two actions with one key: each of them that is not on its default key goes back to it, with a `[warn]` line. Two actions can swap their keys.
+- A headless run and a screenshot run do not read the file.
 
 ## Maps
 
