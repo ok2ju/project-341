@@ -4,6 +4,8 @@
 #include "bots/gunner.h"
 #include "sim/limits.h"
 #include "sim/match_config.h"
+#include "sim/user_cmd.h"
+#include "sim/view.h"
 #include "sim/world_state.h"
 
 #include "acceptance/T22-aiming-and-gunplay/gunfight.h"
@@ -104,4 +106,29 @@ TEST_CASE("gunner: a reload gives no strafe when the enemy of the goal Fight is 
     }
     CHECK(reloadCalls > 0);
     CHECK(movingCalls == 0);
+}
+
+// `planStrafe` looks for a drop across the view of the weapon. A skill turns the view away from it,
+// and the strafe has to stay on the way that was checked.
+TEST_CASE("gunner: a strafe keeps its direction in the world while a skill has the view") {
+    constexpr float kSkillTurn = 150.0f; // degrees from the view of the weapon
+    constexpr float kTolerance = 0.001f;
+    Duel duel(openField(), decide::plainConfig(1), kDifficulty);
+    meet(duel);
+    loopToFight(duel);
+    duel.hasReload = true; // a bot with the base weapon strafes only in a reload
+    duel.loop();
+    const auto wayOf = [](const UserCmd &cmd) {
+        return glm::normalize((viewForward(cmd.yaw, 0.0f) * cmd.forward) +
+                              (viewRight(cmd.yaw) * cmd.right));
+    };
+    Gunner gunner = duel.gunner();
+    const UserCmd noMove{};
+    const ViewAngles idle{.yaw = 0.0f, .pitch = 0.0f};
+    const UserCmd plain = gunner.act(duel.world, noMove, idle);
+    REQUIRE(isStrafe(plain));
+    const ViewAngles skillView{.yaw = duel.player().yaw + kSkillTurn, .pitch = 0.0f};
+    const UserCmd turned = gunner.act(duel.world, noMove, idle, skillView);
+    REQUIRE(turnSize(viewOf(plain), viewOf(turned)) > 1.0f);
+    CHECK(glm::distance(wayOf(plain), wayOf(turned)) <= kTolerance);
 }

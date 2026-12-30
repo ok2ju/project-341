@@ -31,6 +31,17 @@ enum class SkillEffect : uint8_t {
     HealOverTime,
 };
 
+// When a bot uses a skill (PLAN 9). A ticket adds the triggers that its skills use. `bots` reads
+// it, and the simulation does not.
+enum class BotTrigger : uint8_t {
+    None,         // never. No skill of the table has it
+    Engage,       // a visible enemy is `t1` to `t2` units away
+    EnemyGroup,   // at least `t1` known enemies are within `t2` units of one of them
+    CoverRetreat, // health is under `t1` and a visible enemy is within `t2` units
+    AllyLow,      // a teammate in sight within `t2` units has health under `t1`
+    FightStart,   // the bot starts a fight with an enemy within `t1` units
+};
+
 // How a skill looks and sounds (PLAN 10). The simulation does not read it.
 enum class EffectKind : uint8_t { AreaVolume, Burst, Beam, Tint };
 
@@ -48,6 +59,8 @@ struct SkillRow {
     // Impulse and Knockback: units per second. GravityFactor and SlowArea: a factor. Shield and
     // HealOverTime: points, a whole number.
     float amount;
+    BotTrigger botTrigger;
+    float t1, t2; // the thresholds of `botTrigger`. `t2` is 0 when the trigger does not use it
     EffectKind effectKind;
     glm::vec3 colour; // of the effect and of the HUD icon. Each part is 0 to 1
 };

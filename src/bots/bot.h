@@ -5,6 +5,7 @@
 #include "bots/nav_graph.h"
 #include "bots/path_follower.h"
 #include "bots/perception.h"
+#include "bots/skill_use.h"
 #include "core/pcg32.h"
 #include "sim/user_cmd.h"
 #include "sim/view.h"
@@ -13,6 +14,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace p341 {
@@ -31,11 +33,15 @@ inline constexpr float kZoneScoreContested = 0.9f; // the enemy counter runs
 inline constexpr float kHelpScore = 0.55f;
 inline constexpr float kLanePostScore = 0.5f; // also the score of Follow
 inline constexpr float kChaseScore = 0.45f;
+inline constexpr float kRetreatScore = 0.75f;
 inline constexpr float kHoldScore = 0.1f;
+
+inline constexpr int kRetreatHealth = 35; // PLAN 9 [tune]: a bot under it retreats
 
 // The goals in the order of the table in PLAN 9. On equal scores the earlier one wins.
 enum class GoalKind : uint8_t {
     Fight,    // a visible enemy
+    Retreat,  // a hurt bot goes to a teammate that can protect it
     Zone,     // go to the zone
     Help,     // a teammate in a fight
     LanePost, // take the post of the lane, until the first contact or the zone unlock
@@ -51,7 +57,8 @@ struct BotGoal {
     int slot; // the enemy, the teammate or the human. Else -1
 };
 
-// One bot (ADR 6.8, ADR 9): perception, then the decision, then the aim and the command.
+// One bot (ADR 6.8, ADR 9): perception, then the decision, then the aim, the skills and the
+// command.
 class Bot {
   public:
     // Forgets everything and seeds the generator of the bot from `seed` and `newSlot`. A slot
@@ -63,8 +70,9 @@ class Bot {
     //
     // The bot decides in the call where (tick + slot) % kDecisionTicks is 0. The command moves the
     // player to its goal, out of the way of the human or as its fight needs. It turns the view and
-    // holds fire and reload by the rules of `Gunner`, at the difficulty of `team`. It never holds
-    // walk, crouch, zoom or a skill button, and it requests no weapon.
+    // holds fire, reload and zoom and requests a weapon by the rules of `Gunner`, and it presses
+    // the skill buttons by the rules of `SkillUser`, at the difficulty of `team`. It never holds
+    // walk or crouch.
     UserCmd think(const World &world, const NavGraph &graph, BotTeam &team);
 
     // The enemies that the bot saw or heard. Valid until the next `think` or `reset`. Empty before
@@ -84,12 +92,15 @@ class Bot {
   private:
     void startRound(int humanSlot);
     void decide(const World &world, const NavGraph &graph, BotTeam &team);
+    SkillCommand useSkills(const World &world, const DifficultyRow &difficulty,
+                           std::optional<glm::vec3> newFight, bool isDecision);
     UserCmd move(const World &world, const NavGraph &graph, Footwork footwork);
     ViewAngles idleView(const World &world, const BotTeam &team, const UserCmd &movement) const;
 
     Perception perception;
     PathFollower follower;
     Gunner gunnerStage;
+    SkillUser skillUser;
     Pcg32 rng;
     BotGoal currentGoal{.kind = GoalKind::Hold, .target = glm::vec3(0.0f), .slot = -1};
     glm::vec3 destination{0.0f}; // where a moving goal leads. The last decision set it
