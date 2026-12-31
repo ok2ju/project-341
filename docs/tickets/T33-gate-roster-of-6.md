@@ -1,6 +1,6 @@
 # T33 Gate: roster of 6
 
-Status: needs-owner-check
+Status: done
 Depends on: T32
 Read: PLAN sections 8, 14
 
@@ -15,7 +15,7 @@ Read: PLAN sections 8, 14
 
 the rows of the four new characters.
 
-Current numbers, copied from the section "Night design (owner review pending)" of T32. PLAN does not have them yet. Every number is **[tune]**.
+Current numbers, copied from the section "Night design (owner review pending)" of T32. PLAN 8 and 14 hold them since 2026-12-31 (decision 667). Every number is **[tune]**.
 
 #### Skill rows
 
@@ -104,13 +104,17 @@ A dash is a column that the weapon does not use.
 
 ### Final values
 
+The owner closed the gate on 2026-12-31 with the current values (decision 667). No value changed: the final values are the rows of Kite, Wren, Flint and Moss under "Values to try" above, the night design of T32. They go into PLAN 8 and 14 with this answer (decisions 548 and 667).
+
 ## Test scenarios
 
 none
 
 ## Acceptance checks
 
-- [ ] [owner] OWNER CHECK: the 6 characters are distinct, fair and fun.
+- [x] [owner] OWNER CHECK: the 6 characters are distinct, fair and fun.
+
+Closed by the owner on 2026-12-31 with the current values (decision 667). The text below is the guide for the play sessions.
 
 OWNER: Build in release: `cmake --preset release`, then `cmake --build --preset release`. This gate has no Windows checklist (decision 188). To play on Windows, run both commands from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`). In the commands below, use `build\release\project341.exe` in place of `./build/release/project341`.
 
@@ -119,7 +123,7 @@ OWNER: What the build has. Claude read this from the code and did not see the ga
 - You are slot 0, team A (blue). The first name of `--chars-a` is your character, and the second one is your escort. The names need a capital letter. Each list needs one name for each player of the team.
 - Skill keys: Q is Movement, E is Control, F is Protect. 1 is the base weapon and 2 is the signature weapon. None of the four new weapons has a zoom. The other keys are as in T25.
 - There is no menu and no Esc yet: close the window to quit.
-- The rows of the four characters are a night design (decision 548). PLAN does not have them until you accept them.
+- The rows of the four characters are a night design (decision 548). PLAN did not have them until the owner accepted them on 2026-12-31 (decision 667).
 
 OWNER: Sessions 1 to 4, each new character alone on the map. No round ends, so ammunition does not come back, and lost health comes back only through Rally: start again for a fresh state.
 
@@ -207,3 +211,4 @@ Rounds that the character of the row won, to rounds that the character of the co
 - Stuck events in these 60 runs: 21 on average and 56 at most (Bolt against Wren, seed 11), per 150000 ticks. The limit of the match test, under 20 in 75000 ticks, holds for its own line-ups and seeds only. Three of the 60 runs are above that rate, with 41, 41 and 56. Their causes were not examined; `docs/BACKLOG.md` has two known causes from T32.
 - Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried, and the commands with `--bots 0` did not run, because `--headless` does not go with them. What the text above says about looks and reach comes from the code and from T32.
 - Windows: not verified.
+- The OWNER CHECK: closed by the owner on 2026-12-31 with the current values (decision 667). Claude saw no play session. `ctest --preset release -j 12` passed on the same code on 2026-12-31: 1053 tests, 0 failed. The open points of this gate that the owner did not name stay as the game has them.

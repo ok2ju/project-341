@@ -134,7 +134,7 @@ Run on the development Mac on 2026-12-29, in a night run, before the commit of t
 - **Not seen in a picture of the game** (three more pictures, at ticks 2200, 2800 and 3200, show no enemy): the particles of a burst, the tag of an enemy, and the views of the scatter gun and the long rifle. The tests cover their data. A drawing of the weapon boxes outside the game, with the field of view of the game, showed three different shapes.
 - **Not verified:** how the looks and the sounds work in play. Nobody listened to the four new sounds. The bots use no skill before T30. T31 judges them.
 - **Open for the owner:** the beam of Mend starts at the user, so for 0.4 seconds it is a wide bar at the bottom centre of the view of the user. The names of two teammates that stand close together touch each other.
-- Decisions 508 to 525 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 508 to 525 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - The code: `src/sim/model_box.h` and four files in `assets/sounds` are new. Changed: `character`, `skill` and `weapon` in `src/sim`, `models`, `effects` and `renderer` in `src/render`, `hud` in `src/ui`, `sounds` in `src/audio`, `src/app/app.cpp`, `src/CMakeLists.txt`, `tools/gen_sounds.py` and `docs/BUILDING.md`.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

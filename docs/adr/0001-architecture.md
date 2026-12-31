@@ -96,7 +96,7 @@ Each module is a folder under `src/` and one CMake static library.
 | `bots` | Navigation graph, path follower, perception, team plan, decisions, aiming and gunplay. Output is `UserCmd` | core, map, sim | glm |
 | `render` | Everything OpenGL: world, characters, weapon view, effects, 2D quads and text, screenshots | core, map, sim (read only) | glad, glm, stb_truetype, stb_image_write |
 | `audio` | Load sounds and play them, positional or not | core, map, sim (read only) | miniaudio, glm |
-| `ui` | HUD, scoreboards, kill feed, round banner, menus, draft screen, debug panels | core, map, sim (read only), render (2D drawing, the camera projection and the team colours) | Dear ImGui, glm |
+| `ui` | HUD, scoreboards, kill feed, round banner, menus, draft screen, debug panels | core, map, sim (read only), render (2D drawing, the camera, the blended player boxes and the team colours) | Dear ImGui, glm |
 | `app` | Window, input, main loop, app states, settings, command line, run modes, spectating | everything | SDL3, Dear ImGui backends |
 
 "Read only" means the module receives `const` references and has no way to change the world.
@@ -180,7 +180,7 @@ struct UserCmd {            // the only way any player or bot acts
 ```
 
 - Angles are absolute, not deltas, so a repeated or missing command cannot make the view drift.
-- Buttons are levels: 1 while held. `app` makes sure a short press is seen for one tick (PLAN 4). Where a rule needs a new press (jump without autohop, a `pressed` skill), the simulation compares with the buttons of the last command, which it keeps in `WorldState`.
+- Buttons are levels: 1 while held. `app` makes sure a short press is seen for one tick (PLAN 4). Where a rule needs a new press (jump without autohop, a skill), the simulation compares with the buttons of the last command, which it keeps in `WorldState`.
 - `weapon` is a slot, not a weapon ID (PLAN 8).
 - The simulation never writes view angles. Recoil is a separate offset in `WorldState` (PLAN 8).
 - A dead player's command is ignored. While the human is dead, `app` itself uses the fire key and the jump key (section 7).
@@ -207,7 +207,7 @@ struct MatchConfig {
 
 - PLAN 8 gives the default and the meaning of every field. This block gives names and types only, so each value has one source.
 - With a smaller `teamSize`, the first `teamSize` slots of each team are active (PLAN 1).
-- The simulation accepts any character IDs, duplicates included. Uniqueness is a rule of the draft (section 6.10).
+- The simulation accepts any character IDs that have a row, duplicates included. Uniqueness is a rule of the draft (section 6.10).
 - A ticket that adds a field also adds its neutral value to the helper in `tests/support/` (section 13).
 - The difficulty of each team is not a field, because the simulation does not use it. `app` holds both values and passes them to the bots (section 6.8, decision 118).
 
@@ -247,7 +247,7 @@ float      currentSpread(const WorldState&, int slot);
 bool       isValid(const World&);    // false on NaN, a player in a solid, or a player outside the map
 ```
 
-- `load` resets everything, seeds the generator and places every active player on its spawn point, with team A on side 0. It returns an error when a side has fewer spawn points than `teamSize`, or when the zone is on and the map has no zone (PLAN 7). With `solo` it needs one spawn point on side 0 only and ignores `teamSize`. The `MapData` MUST outlive the `World`; the world keeps a pointer to it.
+- `load` resets everything, seeds the generator and places every active player on its spawn point, with team A on side 0. It returns an error when a side has fewer spawn points than `teamSize`, or when the zone is on and the map has no zone (PLAN 7). With `solo` it needs one spawn point on side 0 only and ignores `teamSize`. It also returns an error when an active slot has a character ID with no row. The `MapData` MUST outlive the `World`; the world keeps a pointer to it.
 - `tick` needs `cmds.size() == kMaxPlayers`. `cmds[i]` belongs to slot `i`. Commands for inactive slots are ignored.
 - `events()` is valid until the next `tick`, which overwrites it.
 - `setMoveTuning` exists for the T08 tuning panel. It is called between ticks. Tests of determinism and headless runs never call it.
@@ -269,9 +269,9 @@ bool       isValid(const World&);    // false on NaN, a player in a solid, or a 
 | Part | Holds |
 | --- | --- |
 | Match | tick number; phase (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) and phase timer; round timer; rounds won per team; the result of the last round (a team, or a draw); the map side of team A; the zone: unlocked or not, the team whose counter gained on this tick, the counter of each team; the PCG32 generator |
-| `players[10]` | active, alive, character; origin, velocity, view angles, grounded, crouched, touching a jump pad, the buttons of the last command, the ground distance since the last footstep; health, shield and its timer; the weapon slot in hand and the pending one, switch timer, refire timer, reload timer, zoom timer and zoomed or not, magazine and reserve per weapon slot, `recoilOffset`; the cooldown of each skill, the running `held` skill, one fixed field per timed effect (PLAN 14); kills, deaths |
-| `projectiles[128]` | active, owner, weapon, origin, velocity, ticks left |
-| `areas[32]` | active, owner, skill, origin, ticks left |
+| `players[10]` | active, alive, character; origin, velocity, view angles, grounded, crouched, touching a jump pad, the buttons of the last command, the ground distance since the last footstep; health, shield and its timer; the weapon slot in hand and the pending one, switch timer, refire timer, reload timer, zoom timer and zoomed or not, magazine and reserve per weapon slot, `recoilOffset`; the cooldown of each skill, one fixed field per timed effect (PLAN 14), `tetherEffect`, `speedEffect`, `reductionEffect` and `slowEffect` among them; `tetherPoint`, `beamShots`, `airEffect`, `chargeTimer`; kills, deaths |
+| `projectiles[128]` | `Projectile`: active, owner, weapon, origin, velocity, ticks left |
+| `areas[32]` | owner, skill, origin, `Area::way`, ticks left (0 = free) |
 
 Rules for this struct:
 
@@ -303,22 +303,25 @@ struct GameEvent {
 | `Land` | a player goes from airborne to grounded | `player`, `pos` | audio, bot hearing |
 | `Footstep` | a player has run the footstep distance of PLAN 6 | `player`, `pos` | audio, bot hearing |
 | `JumpPad` | a player first touches a jump pad | `player`, `pos` | audio, bot hearing |
-| `WeaponSwitch` | a weapon switch starts | `player`, `param` = new weapon | audio |
+| `WeaponSwitch` | a weapon switch starts | `player`, `param` = new weapon, `pos` | audio |
 | `WeaponFire` | a shot is fired | `player`, `param` = weapon, `pos` = eye | audio, bot hearing, render (muzzle flash) |
 | `Impact` | one trace of a shot ends, or a projectile ends | `player` = shooter, `param` = weapon, `pos` = start of the trace, `pos2` = end point, `other` = the player hit there. For a projectile `pos` equals `pos2` | render (tracer, sparks at `pos2` when no player was hit, explosion when the weapon has splash), audio (explosion) |
 | `Damage` | a player loses health or shield | `player` = victim, `other` = attacker, `zone`, `amount`, `pos` | render (hit flash), ui (hit marker), audio (hit sound for the attacker), bots ("in a fight") |
 | `Death` | a player dies | `player` = victim, `other` = killer (same slot = own splash), `param` = weapon, `zone` | ui (kill feed), audio, render (death burst at the victim's origin) |
-| `SkillUse` | a skill is used | `player`, `param` = skill, `pos` = the user's origin, `pos2` = the target point | audio, bot hearing, render (burst and beam effects) |
+| `SkillUse` | a skill is used | `player`, `param` = skill, `pos` = the user's origin, `pos2`: for `self` and `view` the origin of the user; for `aim_point` the point; for `aim_ally` the origin of the teammate; for `cone` the eye plus the view direction times `range` | audio, bot hearing, render (burst and beam effects) |
 | `ZoneUnlock` | the zone unlocks | none | ui, audio |
 | `MatchPhase` | the match phase changes, and on the first tick of every round | `param` = the phase | ui, audio, bots (round start) |
 
+- `Damage.amount` is the damage after the reduction.
 - Events are one-way notices. Dropping all of them MUST NOT change the simulation.
 - The list holds at most `kMaxEvents` per tick. Extra events are dropped and counted in the log.
 - The list is the class `EventList` in `sim/game_event.h`. Its `dropped()` gives the number of events that the last tick dropped.
 - The first tick of every round, the first tick after `load` included, emits `MatchPhase` with the first phase of the round: `Freeze`, or `Playing` when `freezeTicks` is 0. For bots, that event is the round start (section 9, rule 8).
 - Lasting things are state, not events. Projectile trails are drawn from `projectiles`, area volumes from `areas`, the tint of a timed effect from the player's effect fields, and the round-end banner from the result of the last round.
 - A shot with several pellets emits one `WeaponFire` and one `Impact` per pellet. A penetrating shot emits one `Impact`, at the map hit, and one `Damage` per enemy.
-- The events of the `Beam` and `Charge` kinds are fixed together with their rules, when the first such weapon is built (PLAN 8).
+- The events of the `Beam` kind are in PLAN 8.
+- `Charge`: no event while it charges. The release of a full charge has the events of `Hitscan`.
+- For a teleport, `pos` and `pos2` of `SkillUse` are the origins before and after it.
 
 Changes from the first version: `Impact` replaces `Explosion` and the end point that `WeaponFire` carried. `Damage` and `Death` carry the zone in a field of its own. `Spawn` is gone: a round start is one `MatchPhase` event. The item events are gone. There is no reload event, because PLAN names no reload sound.
 
@@ -359,11 +362,13 @@ public:
 - `seed` is the match seed. A `BotTeam` seeds its generator from the seed and the team; a `Bot` from the seed and its slot (PLAN 9).
 - `difficulty` is 1–5 and belongs to the team. `app` gets it from the menu or the command line.
 - A `BotTeam` holds the round plan, the claimed positions and the "in a fight" state of its members. `update` draws the plan at the start of each round (section 9, rule 8). `lane`, `claim`, `inFight` and `escortSlot` let tests read that data. A slot is in a fight for 2 s after it deals or takes damage (PLAN 9).
-- A `Belief` holds an enemy's slot, the believed position, its age in ticks and whether the enemy was seen or heard. A `BotGoal` holds the goal kind and its target. Tests read both.
+- A `Belief` holds an enemy's slot, the believed position, its age in ticks and whether the enemy was seen or heard. A `Belief` also holds whether the enemy was crouched when the bot last saw it. A `BotGoal` holds the goal kind and its target. Tests read both.
 - `PathFollower::step` returns a command with only the movement part set: `forward`, `right`, jump and crouch, for a player that looks along `yaw`. It contains the avoidance and the stuck rule. Every `Bot` uses one; tests of bot movement drive it directly. `path()` shows the current path, so a test can see that a stuck event picked a new one.
-- `PathFollower::stand` returns a command that only yields to the human. A caller calls `step` or `stand` once per tick, so the follower also sees a jump pad flight and a landing of a player that stands (decision 395).
+- `PathFollower::stand` returns a command that only yields to the human. A caller calls `step` or `stand` once per tick, so the follower also sees a jump pad flight and a landing of a player that stands (decision 395). The next `step` searches again when the player has moved more than `kPathArriveDistance` on the ground since the last `step`.
 
 `BotTeam` with its four accessors, the accessors of `Bot` and `PathFollower` are new in this version.
+
+`Gunner` is the aiming stage. `bots/gunner.h` holds `Gunner`, `DifficultyRow`, `difficultyRow`, `drawAimError`, `drawHeadAim`, `viewToPoint` and `Footwork`. There are also `Bot::gunner`, `BotTeam::difficulty`, `BotTeam::laneTarget` and `moveCommand`, and `Match::botTeam`, `HeadlessResult` and `runHeadlessMatch` in `app/match.h`.
 
 ### 6.9 Characters, skills and weapons: the tables (module `sim`)
 
@@ -376,7 +381,7 @@ std::span<const CharacterRow> characterTable();   // the roster
 - A `WeaponRow` holds the columns of PLAN 8. A `SkillRow` and a `CharacterRow` hold the columns of PLAN 14.
 - The tables are constants compiled into `sim`. No file is read at run time.
 - An ID is the index of a row in its table, as `uint8_t`. `kNone` means no row. A slot whose character is `kNone` has the base weapon only and no skills: this is how matches run until T26, and it is the neutral value for tests.
-- One table serves every module. `sim` reads the gameplay columns. `bots` reads `botRangeMin`, `botRangeMax`, `botTrigger`, `t1` and `t2`, and of the gameplay columns `category`, `delivery`, `range`, `spreadMove`, `zoomFov`, `magazine`, `projectileSpeed` and `splashRadius`. Presentation reads `codeName`, `effectKind`, `colour` and the box table of the model. A row holds plain data only: no OpenGL type, no file name.
+- One table serves every module. `sim` reads the gameplay columns. `bots` reads `botRangeMin`, `botRangeMax`, `botTrigger`, `t1` and `t2`, and of the gameplay columns `category`, `delivery`, `range`, `spreadMove`, `zoomFov`, `magazine`, `projectileSpeed` and `splashRadius`. Presentation reads `codeName`, `effectKind`, `colour` and the box table of the model. Presentation also reads `viewBoxes` and `radius`. `bots` also reads `kind` and `gravity` of a weapon and `radius` of a skill. `render` also reads `kind` and `splashRadius` of a weapon and `effect` of a skill. `audio` also reads `splashRadius`. `bots` also reads `fireInterval` and `chargeTicks` of a weapon. A row holds plain data only: no OpenGL type, no file name.
 - No character, skill or weapon has code of its own. Code exists per weapon kind, per delivery and per effect. A new character is new rows.
 
 ### 6.10 The draft (module `sim`)
@@ -398,13 +403,47 @@ std::array<uint8_t, kMaxPlayers> draftCharacters(const DraftState&,
 
 - These are the six steps of PLAN 15. They are pure functions: equal arguments give equal results, and they read no clock, no global random function and no `World`.
 - A `DraftState` holds the seed, the list of turns, the number of turns done, and the bans and picks of each team in pick order. It is a plain value with no pointers.
+- `draftApply` is also empty for a finished draft. Turn k uses draw k + 1 of the generator of the seed; draw 0 is the coin.
 - The roster is an argument, so a test can pass a small roster or other weights. The game passes `characterTable()`.
 - The bot captain is `draftBotChoice`. It is not part of the `bots` module.
-- `draftCharacters` needs a finished draft. It gives the character of each slot in the order of PLAN 15. `humanCharacter` is one of the picks of team A and goes to slot 0; the other picks of team A fill the next slots in pick order. The picks of team B fill slots 5–9 in pick order. With `kNone`, the picks of team A fill slots 0–4 in pick order. An inactive slot gets `kNone`.
+- `draftCharacters` needs a finished draft. It gives the character of each slot in the order of PLAN 15. `humanCharacter` is one of the picks of team A and goes to slot 0; the other picks of team A fill the next slots in pick order. The picks of team B fill slots 5–9 in pick order. A `humanCharacter` that is not a pick of team A acts like `kNone`. With `kNone`, the picks of team A fill slots 0–4 in pick order. An inactive slot gets `kNone`.
 - `autoDraft` uses the small-roster rule of PLAN 15 when the roster is too small for a full draft: no bans, and each pick is a weighted random character. T26 builds it with that rule only, and T36 adds the full draft. With only one of `--chars-a` and `--chars-b`, `app` still runs `autoDraft` for both teams and uses the picks of the missing team.
 - `app` runs the turns, and `ui` shows the state and collects the human's choices. When the draft is done, `app` copies the result of `draftCharacters` into `MatchConfig.characters`. Until T36 builds that function, `app` copies the picks of `autoDraft` in pick order.
 
 The module and these signatures are this document's answer to PLAN 15.
+
+### 6.11 The settings file (module `core`)
+
+```cpp
+// A table with nothing in it. It has the name of the table, such as "keys".
+struct ConfigEmptyTable {
+    bool operator==(const ConfigEmptyTable &) const = default;
+};
+
+// monostate: a value of a type that the game does not use, such as an array or a date.
+using ConfigValue =
+    std::variant<std::monostate, bool, int64_t, double, std::string, ConfigEmptyTable>;
+// The value `jump` of the table `keys` has the name "keys.jump".
+using ConfigValues = std::map<std::string, ConfigValue>;
+
+enum class ConfigStatus : uint8_t { Ok, Missing, Broken };
+
+struct ConfigFile {
+    ConfigStatus status = ConfigStatus::Missing;
+    std::string message; // why the file is Broken. Else empty
+    ConfigValues values; // empty unless Ok
+};
+
+// `path` is UTF-8, as SDL returns it. Broken is also a file that cannot be read.
+ConfigFile readConfig(const std::string &path);
+
+// Writes a second file beside `path` and renames it, so a failed write leaves the old file as it
+// was. Returns false on a failure. The part of a name before the first dot is its table. A
+// monostate and an empty table are left out.
+bool writeConfig(const std::string &path, const ConfigValues &values);
+```
+
+`app` owns the names, the ranges and the defaults of the settings. An empty table comes as a value with the name of the table, so that `app` can log it.
 
 ## 7. One frame, step by step
 
@@ -424,13 +463,13 @@ The module and these signatures are this document's answer to PLAN 15.
 **The view slot** is slot 0 while the human is alive.
 
 - The camera of a living human uses the view angles from step 1 plus the `recoilOffset` of the current state, with no blending.
-- While the human is dead, `app` chooses a living teammate as the view slot: first the escort bot, or the next living teammate in slot order when the escort is dead. Each new press of the fire key, and the death of the watched player, moves it to the next living teammate in slot order (PLAN 10). The camera uses that player's view angles plus its `recoilOffset`, blended like positions.
-- The field of view is the `zoomFov` of the weapon in hand while the view slot is zoomed, and `app` scales the mouse sensitivity with it (PLAN 10). The zoom state itself is in `WorldState`.
+- While the human is dead, `app` chooses a living teammate as the view slot: first the escort bot, or the next living teammate in slot order when the escort is dead. Each new press of the fire key, and the death of the watched player, moves it to the next living teammate in slot order (PLAN 10). The camera uses that player's view angles plus its `recoilOffset`, blended like positions. With no living teammate the view slot does not change.
+- The field of view is the `zoomFov` of the weapon in hand while the view slot is zoomed, and `app` scales the mouse sensitivity with it (PLAN 10). The zoom state itself is in `WorldState`. At `MatchEnd` the zoom is ignored.
 - The jump key fast-forwards, and only while the human is dead. Fast-forward ends by itself when the round ends: when the phase becomes `RoundEnd`.
 
 Why positions are blended but angles are not: blending hides the 8 ms steps at high frame rates and costs at most one tick of delay on positions. The player would feel the same delay on the mouse, so the camera angles skip it.
 
-While the app is in a menu, in the draft or paused, steps 2 and 3 do not run.
+While the app is in a menu, in the draft or paused, step 3 does not run. Step 2 only counts the time that passes, for `--ticks`.
 
 ## 8. Simulation rules
 
@@ -457,15 +496,16 @@ What each phase runs:
 | --- | --- |
 | `Freeze` | 1 and 2. Step 3 only stores the view angles |
 | `Playing` | all |
-| `RoundEnd` | 1 to 4. In step 2 heal over time is not applied: it stopped when the round ended. In step 3 players move, but fire and skills are ignored. No damage is applied |
+| `RoundEnd` | 1 to 4. In step 2 heal over time is not applied: it stopped when the round ended. In step 3 players move, but fire and skills are ignored. No damage is applied. Players can switch, reload and zoom. |
 | `MatchEnd` | 1 only |
 
 With `solo`, the phase stays `Playing`, step 5 does nothing and step 6 never ends the round.
 
-Two known costs of slot order in step 3:
+Known costs of slot order in step 3:
 
 - If two players would kill each other with instant-hit weapons in the same tick, the lower slot fires first and survives. Team A holds the lower slots, so team A wins every such trade. PLAN 8 accepts this for v1, and T25 measures it.
 - Players move in slot order, each against the current positions of the others, so the lower slot gets a contested spot.
+- An area slows a player of a lower slot for one tick less.
 
 Projectiles and splash are resolved in step 4 and can kill both teams in one tick. That is the draw of PLAN 8.
 
@@ -482,6 +522,7 @@ A bot is a function from what it has perceived to a `UserCmd`. It runs in four s
    ├─ decisions ──┤   every 31 ticks: score the goals, pick one, test the skill triggers.
    ├─ navigation ─┤   the path follower: path over the NavGraph, avoidance, stuck rule.
    └─ aiming ─────┘   turn limits, aim error, weapon choice, bursts, reload, zoom.
+                      skill use beside aiming.
               │
               ▼
            UserCmd
@@ -500,9 +541,9 @@ A bot is a function from what it has perceived to a `UserCmd`. It runs in four s
 
 | Module | Gets | Does |
 | --- | --- | --- |
-| `render` | `MapData` once; the tables; events after each tick; `previous`, current state, `alpha`, the view slot and the camera angles each frame; debug lines | Builds brush meshes grouped by material at load. Builds the character models from the box tables. Turns events into pooled particles. Draws the world with the zone, the characters in team colours, the weapon view and the effects. Offers 2D quads and text to `ui`. Writes screenshots |
-| `audio` | the tables; events after each tick; listener position and direction each frame | Plays one sound per event at its position, chosen by weapon kind or effect kind. Does nothing when there is no sound device |
-| `ui` | the tables; `MatchConfig`; events after each tick; current state and the view slot each frame; the `DraftState` in the draft | Draws the HUD, the scoreboards, the kill feed, the round banner, the menus and the draft screen through `render`'s 2D functions. Draws debug panels with Dear ImGui |
+| `render` | `MapData` once for each match; the tables; events after each tick; `previous`, current state, `alpha`, the view slot and the camera each frame; debug lines; the quality each frame | Builds brush meshes grouped by material at load. Builds the character models from the box tables. Turns events into pooled particles. Draws the world with the zone, the characters in team colours, the weapon view and the effects. Offers 2D quads and text to `ui`. Writes screenshots |
+| `audio` | the tables; events after each tick; listener position and direction each frame | Plays one sound per event at its position, chosen by weapon kind or effect kind, but at most one hit sound per tick. Does nothing when there is no sound device |
+| `ui` | the tables; `MatchConfig`; events after each tick; current state and the view slot each frame; the `DraftState` in the draft; the previous state, `alpha` and the camera for the teammate markers, the slot of the human, and whether Tab is held; `MapData`, for the line of sight of the name tags | Draws the HUD, the scoreboards, the kill feed, the round banner, the menus and the draft screen through `render`'s 2D functions. Draws debug panels with Dear ImGui |
 
 1. Presentation never changes the world and the simulation never calls presentation.
 2. Anything presentation needs MUST be in `WorldState`, in a `GameEvent` or in a table row. If it is missing, add it there; do not add a way to ask the `World`.
@@ -526,7 +567,9 @@ A bot is a function from what it has perceived to a `UserCmd`. It runs in four s
 | Paused | Playing (resume), Settings, Menu (leave the match) |
 | Results | Menu |
 
-The match phases (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) belong to `sim`. The app states belong to `app` and decide whether ticks run and which screen is drawn. The screens inside a state, and every move between screens, are the menu state model of PLAN 10: a function with no window. Until T38 adds the menu and the draft screen, the app starts in Playing with a match set by the command line (PLAN 11). From T38 on, any match flag still starts in Playing, and with no match flag the app starts in Menu.
+In the state `Results`: The world does not tick.
+
+The match phases (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) belong to `sim`. The app states belong to `app` and decide whether ticks run and which screen is drawn. The screens inside a state, and every move between screens, are the menu state model of PLAN 10: a function with no window. Until T38 adds the menu and the draft screen, the app starts in Playing with a match set by the command line (PLAN 11). From T38 on, any match flag still starts in Playing, and with no match flag the app starts in Menu. A benchmark starts in Playing.
 
 **Starting a match.** `app` fills a `MatchConfig` from the menu or the command line, gets the characters from the draft, from `--chars-a` and `--chars-b`, or from `autoDraft`, loads the map, calls `World::load`, builds the `NavGraph` and resets the bot teams and the bots. In the game, slot 0 is the human and bots fill the other active slots. An error from `loadMap` or `World::load` is a startup failure (section 12).
 
@@ -536,7 +579,7 @@ The match phases (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) belong to `sim`. 
 | --- | --- | --- |
 | Game | section 7 | Playing. `--bots 0` sets `MatchConfig.solo`: the same loop with no bots. `--ticks N` ends the run after N ticks with exit code 0 |
 | Headless | steps 3.2 to 3.4 of section 7, plus `isValid`, as fast as possible. Every active slot is a bot. When a match ends, the next one starts with the seed raised by 1 | Tests, CI matches, tick timing, the report of PLAN 11 |
-| Benchmark | section 7 with a fixed seed, a fixed tick count and bots in every slot | Frame-time measurement (T40). Prints `frame_ms_p99` |
+| Benchmark | section 7 with a fixed seed, a fixed tick count and bots in every slot. The camera is on slot 0 and moves to the next living teammate when that bot dies. | Frame-time measurement (T40). Prints `frame_ms_p99` |
 | Screenshot | one frame drawn off-screen at a given size | HUD layout checks (T15) |
 
 ## 12. Cross-cutting rules
@@ -544,7 +587,7 @@ The match phases (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) belong to `sim`. 
 - **Threads.** The game runs on one thread. miniaudio runs its own device thread; `audio` talks to it only through miniaudio's functions. There is no job system.
 - **Time.** Only `app` reads the clock. `sim` and `bots` count ticks. The draft functions read no clock.
 - **Seeds.** A match has one seed, from `--seed` or from the clock when the match starts. The world generator, the bot generators, the team generators and the auto-draft are all seeded from it.
-- **Errors.** Loaders return an error value with a message: `loadMap` and `World::load`. A startup failure (no OpenGL context, bad map, a map that does not fit the match) is logged, shown in a message box, and ends with a non-zero exit code. Assertions guard programmer errors in debug builds.
+- **Errors.** Loaders return an error value with a message: `loadMap` and `World::load`. A startup failure (no OpenGL context, bad map, a map that does not fit the match) is logged, shown in a message box, and ends with a non-zero exit code. A headless run shows no message box. Assertions guard programmer errors in debug builds.
 - **Logging.** `core` writes log lines to stderr and to a file in the settings folder. On a crash `core` appends one `[crash]` block to that file and exits with code 3 (decision 652). At the start `app` keeps the log of the run before as `<executable>.previous.log`.
 - **Settings.** `core` reads and writes TOML. `app` owns the settings values. An invalid value falls back to its default with a log line. PLAN 10 lists the settings.
 - **Files.** Assets load from the `assets` folder in the folder that `SDL_GetBasePath` returns: next to the executable, or `Contents/Resources` in the macOS app. Settings and logs go to `SDL_GetPrefPath`. Tests get the asset folder through a compile definition from CMake.
@@ -581,7 +624,7 @@ Each acceptance folder builds its own program, so a test for code that does not 
 | Bots | Beliefs and goal read from `Bot`; lane, claim, escort and "in a fight" read from `BotTeam`; the path follower driven as a unit, with its path read back; whole matches for the rest |
 | Main loop | Loop logic driven by a fake clock |
 | HUD layout | A pure layout function checked at each target resolution |
-| Other logic of `app`, `render`, `audio` and `ui` that a `[test]` check names | A function with no window, GPU or audio device, named in `plan.md`: interpolation (T08), effects from events (T14), the table from event to sound (T16), the view slot and fast-forward (T24), the model table (T29), the menu state model (T38), quality to render passes (T39) |
+| Other logic of `app`, `render`, `audio` and `ui` that a `[test]` check names | A function with no window, GPU or audio device, named in `plan.md`: interpolation (T08), effects from events (T14), the table from event to sound (T16), the view slot and fast-forward (T24), the model table (T29), and the area volumes, the skill particles and the name tags, and the projectiles, the clouds and the explosions (T32), the settings file, the key bindings and the zoom mode (T37), the menu state model (T38), quality to render passes, the shadow matrix and the light uniforms (T39), the report, the percentile and the exit code of a headless run (T23), the CSV and the report of a benchmark (T40) |
 | Random draws | The spread sampler (T13) and the skill-use draw (T30) are functions that a test calls 10,000 times with a seed |
 | Timing | Test programs labelled `timing`. The result is recorded in the ticket and never asserted in CI |
 | `render`, `audio`, feel | Debug-build `glGetError` checks in a `--ticks` run, screenshots, and the owner's play checks at the gate tickets |

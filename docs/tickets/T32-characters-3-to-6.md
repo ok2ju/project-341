@@ -12,7 +12,7 @@ the four rows, the new deliveries, effects and weapon kinds, the damage steps an
 
 ## Night design (owner review pending)
 
-Claude drafted this section on 2026-12-30 under decision 461. It counts as approved rows and rules of PLAN 8, 9, 10 and 14 for this ticket until the owner changes it. PLAN itself does not change. Every number is **[tune]**. The gate T33 copies its values from here.
+Claude drafted this section on 2026-12-30 under decision 461. It counts as approved rows and rules of PLAN 8, 9, 10 and 14 for this ticket until the owner changes it. PLAN itself does not change. Approved by the owner on 2026-12-31 (decision 667): its rows and rules are now in PLAN 8 and 14, and PLAN holds them. The heading stays, because T33 cites it by name. Every number is **[tune]**. The gate T33 copies its values from here.
 
 The four characters are Kite, Wren, Flint and Moss. Reason: they are the next four archetype lines of PLAN 14, and no line needs a change.
 
@@ -480,6 +480,6 @@ Run on the development Mac on 2026-12-30, in a night run, before the commit of t
 - **Not verified:** how the skills, the weapons and the looks feel in play. T33 judges them.
 - **Not covered by a test:** a second damage reduction with another `amount`, and that the smallest of several slows counts. The rows have only one such value each. T34 can close both.
 - Two causes of stuck events are left. They are in `docs/BACKLOG.md`.
-- Decisions 548 to 562 are in `docs/DECISIONS.md`. All are night choices, owner review pending. T33 has the numbers to try.
+- Decisions 548 to 562 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665). T33 has the numbers to try.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

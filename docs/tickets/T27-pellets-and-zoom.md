@@ -110,7 +110,7 @@ Run on the development Mac on 2026-12-29, in a night run, before the commit of t
 - No locked test of an older ticket changed.
 - **Not verified:** the mouse in a zoomed window, and the sound of the scatter gun. The night session has no display and no sound. T31 judges them.
 - The bots keep the base weapon in hand and never zoom until T30.
-- Decisions 476 to 487 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 476 to 487 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - The code: `src/app/zoom.h` and `zoom.cpp` are new. Changed: `weapon` and `world_state.h` in `src/sim`, `app.cpp` in `src/app`, `renderer` in `src/render`, and `audio` in `src/audio`.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

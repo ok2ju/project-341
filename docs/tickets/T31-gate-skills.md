@@ -1,6 +1,6 @@
 # T31 Gate: skills
 
-Status: needs-owner-check
+Status: done
 Depends on: T26, T27, T28, T29, T30
 Read: PLAN sections 8, 14
 
@@ -68,13 +68,17 @@ The switch time (section 8):
 
 ### Final values
 
+The owner closed the gate on 2026-12-31 with the current values (decision 667). No value changed: the final values are the values under "Values to try" above. PLAN holds them already, so PLAN does not change for this gate.
+
 ## Test scenarios
 
 none
 
 ## Acceptance checks
 
-- [ ] [owner] OWNER CHECK: both characters are fun, their skills are easy to read, and the bots use them sensibly.
+- [x] [owner] OWNER CHECK: both characters are fun, their skills are easy to read, and the bots use them sensibly.
+
+Closed by the owner on 2026-12-31 with the current values (decision 667). The text below is the guide for the play sessions.
 
 OWNER: Build in release: `cmake --preset release`, then `cmake --build --preset release`. This gate has no Windows checklist (decision 188). To play on Windows, run both commands from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`). In the commands below, use `build\release\project341.exe` in place of `./build/release/project341`.
 
@@ -158,3 +162,4 @@ Run on the development Mac on 2026-12-30, in a night run, branch `T31-gate-skill
 
 - Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried, and the two commands with `--bots 0` did not run, because `--headless` does not go with them.
 - Windows: not verified.
+- The OWNER CHECK: closed by the owner on 2026-12-31 with the current values (decision 667). Claude saw no play session. `ctest --preset release -j 12` passed on the same code on 2026-12-31: 1053 tests, 0 failed. The open points of this gate that the owner did not name stay as the game has them.

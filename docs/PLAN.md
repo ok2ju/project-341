@@ -263,7 +263,7 @@ Trace traceBox(const MapData&, glm::vec3 from, glm::vec3 to, glm::vec3 mins, glm
 - `side` names a map side, not a team. The spawn index of a spawn point is its position among the spawn points of its side, in file order, starting at 0.
 - The `zone` brush is not solid. It is drawn with its material, so the zone is visible. A player is in the zone when the player box overlaps the volume.
 - The map has three lanes. Lane 0 and lane 2 are the outer lanes: their midpoints are the first and the second `lane` entity in the file. Lane 1 is the middle lane, and its target is the zone. Bots and the balance test use these points; the simulation does not.
-- `light`: `color` is three integers 0–255 (red, green, blue) separated by spaces. `radius` is in units; the light reaches zero at that distance.
+- `light`: `color` is three integers 0–255 (red, green, blue) separated by spaces. `radius` is in units; the light reaches zero at that distance. Inside the radius the light falls with `(1 − d / radius)²`. A point light casts no shadow.
 - Materials are `floor`, `wall`, `trim`, `pad`, `zone` and `sky`. An unknown name draws as `wall` with a log message.
 - A `sky` face blocks movement but is not drawn and casts no shadow. Without it, the ceiling would shade the whole map from the sun.
 - A `trigger_push` brush is not solid. It is drawn with its material, so the pad is visible.
@@ -285,7 +285,7 @@ An entity of an unknown class is not an error: it is skipped with a log message.
 
 `World::load` MUST return an error when a side has fewer spawn points than `teamSize`, or when the zone is on (section 8) and the map has no `zone`. With `solo`, it needs one spawn point on side 0 only and ignores `teamSize`.
 
-**Jump pad:** player origin at touch is `p`, target is `t`. `time = sqrt((t.z − p.z) / 400)`, vertical velocity = `800 × time`, horizontal velocity = horizontal offset / time. This replaces the player's velocity, so the target is the top of the arc. A player touches the pad when the player box overlaps the volume. While that lasts, recompute every tick; emit the jump pad event on the first tick only. `loadMap` MUST return an error unless the target Z is greater than the volume's maximum Z + 24, so that `t.z − p.z` is always positive.
+**Jump pad:** player origin at touch is `p`, target is `t`. `time = sqrt((t.z − p.z) / 400)`, vertical velocity = `800 × time`, horizontal velocity = horizontal offset / time. This replaces the player's velocity, so the target is the top of the arc. A player touches the pad when the player box overlaps the volume. While that lasts, recompute every tick; emit the jump pad event on the first tick only. With a gravity factor, 800 and 400 are multiplied by it. `loadMap` MUST return an error unless the target Z is greater than the volume's maximum Z + 24, so that `t.z − p.z` is always positive.
 
 ### The map: `arena01`
 
@@ -417,6 +417,7 @@ The simulation counts every duration in ticks. A time given in seconds is conver
 - Every character carries exactly 2 weapons: the shared base weapon in slot 1 and its signature weapon in slot 2. `UserCmd.weapon` asks for a slot; 0 means no change.
 - A round starts with slot 1 in hand.
 - Switching takes 50 ticks **[tune]**, the same for all weapons. The weapon cannot fire during the switch. The simulation never switches weapons by itself.
+- The new weapon is in hand when the switch ends. The reload and the recoil of the old weapon end when it starts. A request for the old weapon during a switch starts a new switch. No reload starts during a switch.
 - There is one fire button and no alternate fire. Zoom is the one exception.
 
 **Weapon row**
@@ -428,12 +429,14 @@ One data row per weapon. No weapon has code of its own beyond its kind. v1 has 1
 | `kind`                                                   | `Hitscan`, `Penetrating`, `Projectile`, `Beam` or `Charge`                              | `Hitscan`              |
 | `damage`                                                 | damage of one hit, before falloff and the zone multiplier                               | 20                     |
 | `fireInterval`                                           | ticks between two shots                                                                 | 12                     |
+| `chargeTicks` | ticks of held fire for a full charge, for `Charge` only | – |
 | `falloffStart`, `falloffEnd`, `falloffMin`               | distance where damage starts to drop, distance where it stops, and the factor from there on | 1024, 2048, 0.6 |
 | `pelletCount`                                            | traces per shot                                                                         | 1                      |
 | `projectileSpeed`                                        | units per second, `Projectile` only                                                     | –                      |
 | `gravity`                                                | the projectile falls with gravity 800                                                   | –                      |
 | `splashRadius`                                           | 0 means no splash                                                                       | 0                      |
 | `knockback`                                              | speed added per point of damage                                                         | 0                      |
+| `beamRange` | units, for `Beam` only. For a beam, `WeaponFire` comes on each 12th shot. | – |
 | `magazine`                                               | shots in a full magazine                                                                | 30                     |
 | `reloadTicks`                                            | ticks for one reload                                                                    | 250                    |
 | `reserve`                                                | spare shots at round start; −1 means infinite                               | −1                     |
@@ -443,6 +446,7 @@ One data row per weapon. No weapon has code of its own beyond its kind. v1 has 1
 | `recoilPitch`, `recoilYaw`, `recoilMax`, `recoilRecover` | degrees per shot, degrees per shot, degrees, degrees per second                         | 0.9, 0.3, 5, 5         |
 | `zoomFov`, `spreadZoomed`                                | horizontal field of view while zoomed (0 means no zoom), and the spread that replaces `spreadStill` | 0, –       |
 | `botRangeMin`, `botRangeMax`                             | distance range in which a bot uses this weapon (section 9)                              | –                      |
+| `viewBoxes`                                              | the boxes of the weapon view (section 10)                                               | its own boxes          |
 
 A signature weapon is stronger than the base weapon inside one niche and weaker outside it. Its reserve is finite: about 2–3 magazines **[tune]**.
 
@@ -451,6 +455,47 @@ Time-to-kill targets, with perfect aim on a standing target **[tune]**:
 - Base weapon: 5 body hits or 3 head hits. No one-headshot kill.
 - Sniper: one head hit kills; one body hit does not; two body hits kill.
 - Other signature weapons: faster than the base weapon inside their niche.
+
+**Signature weapons of Kite, Wren, Flint and Moss [tune]**
+
+| Column | Kite: rail | Wren: launcher | Flint: lobber | Moss: lance |
+| --- | --- | --- | --- | --- |
+| `kind` | `Penetrating` | `Projectile` | `Projectile` | `Beam` |
+| `damage` | 55 | 60 | 80 | 3 |
+| `fireInterval` | 60 | 45 | 90 | 1 |
+| `falloffStart`, `falloffEnd`, `falloffMin` | 8192, 8192, 1 | 8192, 8192, 1 | 8192, 8192, 1 | 8192, 8192, 1 |
+| `pelletCount` | 1 | 1 | 1 | 1 |
+| `projectileSpeed` | – | 1100 | 950 | – |
+| `gravity` | no | no | yes | no |
+| `splashRadius`, `knockback` | 0, 0 | 140, 2.5 | 180, 2.5 | 0, 0 |
+| `beamRange` | – | – | – | 320 |
+| `magazine`, `reloadTicks`, `reserve` | 6, 300, 12 | 5, 300, 10 | 4, 300, 8 | 100, 300, 300 |
+| `headMultiplier`, `legMultiplier` | 1.5, 0.85 | 1, 1 | 1, 1 | 1, 1 |
+| `spreadStill`, `spreadMove`, `spreadAir` | 0, 0.04, 0.08 | 0, 0.01, 0.02 | 0, 0.01, 0.02 | 0, 0, 0 |
+| `recoilPitch`, `recoilYaw`, `recoilMax`, `recoilRecover` | 3, 0.5, 6, 8 | 2, 0.5, 5, 8 | 3, 0.5, 6, 8 | 0, 0, 0, 0 |
+| `zoomFov`, `spreadZoomed` | 0, – | 0, – | 0, – | 0, – |
+| `botRangeMin`, `botRangeMax` | 1000, 8192 | 250, 1000 | 300, 800 | 0, 300 |
+
+**Signature weapons of Pike, Dune, Rook, Vale, Ember and Quill [tune]**
+
+| Column | Pike: coil gun | Dune: stinger | Rook: hand cannon | Vale: dart gun | Ember: choke gun | Quill: thumper |
+| --- | --- | --- | --- | --- | --- | --- |
+| `kind` | `Charge` | `Hitscan` | `Hitscan` | `Projectile` | `Hitscan` | `Projectile` |
+| `damage` | 90 | 10 | 40 | 35 | 10 | 50 |
+| `fireInterval` | 15 | 4 | 40 | 20 | 40 | 100 |
+| `chargeTicks` | 60 | – | – | – | – | – |
+| `falloffStart`, `falloffEnd`, `falloffMin` | 8192, 8192, 1 | 512, 1024, 0.4 | 900, 1800, 0.5 | 8192, 8192, 1 | 800, 1600, 0.5 | 8192, 8192, 1 |
+| `pelletCount` | 1 | 1 | 1 | 1 | 6 | 1 |
+| `projectileSpeed` | – | – | – | 2200 | – | 1000 |
+| `gravity` | no | no | no | no | no | no |
+| `splashRadius`, `knockback` | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 220, 4.8 |
+| `beamRange` | – | – | – | – | – | – |
+| `magazine`, `reloadTicks`, `reserve` | 4, 375, 8 | 50, 275, 100 | 6, 300, 12 | 15, 275, 30 | 6, 300, 12 | 5, 300, 10 |
+| `headMultiplier`, `legMultiplier` | 1, 1 | 1.5, 0.85 | 2.5, 0.85 | 1.5, 0.85 | 1.5, 0.85 | 1, 1 |
+| `spreadStill`, `spreadMove`, `spreadAir` | 0.04, 0.06, 0.1 | 0.01, 0.015, 0.03 | 0.002, 0.05, 0.08 | 0, 0.01, 0.02 | 0.015, 0.01, 0.02 | 0, 0.01, 0.02 |
+| `recoilPitch`, `recoilYaw`, `recoilMax`, `recoilRecover` | 4, 0.5, 8, 10 | 0.25, 0.25, 4, 6 | 3.5, 0.6, 7, 9 | 1, 0.3, 4, 8 | 2.5, 0.4, 5, 8 | 2, 0.5, 5, 8 |
+| `zoomFov`, `spreadZoomed` | 0, – | 0, – | 0, – | 0, – | 0, – | 0, – |
+| `botRangeMin`, `botRangeMax` | 1000, 8192 | 0, 550 | 350, 900 | 250, 1000 | 0, 900 | 300, 600 |
 
 **Firing**
 
@@ -466,10 +511,56 @@ Time-to-kill targets, with perfect aim on a standing target **[tune]**:
 | `Hitscan`     | `pelletCount` traces. Each trace has its own spread offset and hits the first enemy or the map. `damage` is the damage of one trace |
 | `Penetrating` | One trace. It hits every enemy on the line up to the map hit, each at full damage                                                 |
 | `Projectile`  | Launches one projectile (below). It is straight, or arcing when `gravity` is set. It has splash on impact when `splashRadius` > 0 |
-| `Beam`        | A short-range trace on every tick while fire is held. Its columns and rules are written when the first beam weapon is built       |
-| `Charge`      | Fire is held to charge and released to shoot. Its columns and rules are written when the first charge weapon is built             |
+| `Beam`        | A short-range trace on every tick while fire is held.       |
+| `Charge`      | Fire is held to charge and released to shoot.             |
+
+The pellets of one shot apply in order. A pellet after a death passes through the dead player.
 
 Not allowed in v1: homing or lock-on, deployables, bouncing projectiles, anything that needs its own entity logic, status effects from weapons.
+
+**`Penetrating`**
+
+- One trace against the map gives the end. Each living enemy whose hit volumes the line meets before that end is hit, with its own zone and its own distance. The shot loses no damage when it passes through a player.
+- The hits apply in slot order. Reason: they do not depend on each other.
+- One `WeaponFire`, one `Impact` at the end on the map with `other` = `kNone`, one `Damage` for each enemy (ADR 6.7).
+
+**`Projectile`**
+
+- The shot takes its direction, its spread and its recoil like a trace. The launch is in step 3 of the tick, and the projectile makes its first move in step 4 of the same tick.
+- The projectile starts 14 units along the shot direction from the eye. When a trace over these 14 units hits an enemy or the map, no projectile starts and the impact is there, at once in step 3. The shot still counts: it has a `WeaponFire`, uses ammunition and sets the refire timer.
+- With no free place the shot does not happen, also when the first 14 units are blocked: no `WeaponFire`, no ammunition, no refire time, no random number.
+- One tick of a projectile: with `gravity`, the vertical speed changes by 800 × dt as in the gravity formula of PLAN 6, and the move uses the mean of the old and the new value. Then `traceShot` for the owner runs over the way of the tick.
+- Projectiles move in array order. A new one takes the first free place. `ticksLeft` starts at 1875 (15 s), and 0 is a free place. Step 4 moves a projectile and then takes 1 from `ticksLeft`, so it makes at most 1875 moves. A projectile whose time ends has an impact where it is, with splash. Reason: ADR 6.7 wants an `Impact` when a projectile ends, and one path for every end is simplest.
+- An impact emits one `Impact` with `pos` = `pos2` and `other` = the player that was hit directly. Then come the direct hit and the splash.
+- Splash reaches each living enemy but the one hit directly, and the owner when it lives. They are handled in slot order. The distance and the line of sight are those of PLAN 8: the line of sight tests the map only, so neither players nor clouds stop splash.
+- The projectiles of a dead owner fly on and count kills for it. A round start removes all projectiles.
+- In `RoundEnd` projectiles fly and have impacts, but they give no damage and no knockback.
+
+**`Beam`**
+
+- It follows the rules of `Hitscan`, with one trace of `beamRange` in place of 8192. `fireInterval` 1 gives a trace on every tick while fire is held, and each tick takes 1 from the magazine. No other rule of firing, reload or switch changes.
+- The state counts the shots of the running beam in `beamShots`. A tick without a shot of a beam sets it to 0.
+- `WeaponFire` comes with shot 1, 13, 25 and so on of a beam: every 12 ticks (`kBeamEventTicks`), the fire interval of the base weapon. Reason: the fire sound, the hearing of bots and the bursts of bots then work as they are.
+- `Impact` and `Damage` come on every tick.
+
+**Damage steps that T32 builds first**
+
+- Step 2, knockback: `direction × knockback × d` with the `d` of step 1. Splash with no direction pushes straight up, as decision 505 does for a skill.
+- Step 3, own splash: half damage, and the full knockback of step 2.
+- Step 4, damage reduction: `d = floor(d × (1 − amount))`. It also holds for own splash.
+- `Damage.amount` is `d` after step 4: what the shield and the health take together. When this is 0, there is no `Damage` event, but the push of step 2 stays.
+- For splash, `Damage.zone` and `Death.zone` are `None`, and `Damage.pos` is the point of the player box nearest to the impact.
+- A death by own splash has `other` = the victim. It counts one death and no kill.
+
+**`Charge`**
+
+- The state counts the charge of the weapon in hand in `chargeTimer`, from 0 to `chargeTicks`.
+- On a tick on which fire is held and all other conditions of firing hold (alive, `Playing`, no switch, no reload, refire timer 0, a shot in the magazine), `chargeTimer` grows by 1 up to `chargeTicks`. There is no shot on such a tick.
+- On the first tick without fire, a full charge gives one shot and `chargeTimer` becomes 0. Any smaller charge is lost: no shot, no ammunition, no refire time, no event. The shot needs the same other conditions.
+- A full charge stays as long as fire is held. The weapon never shoots by itself.
+- A switch, a reload, a death, the end of `Playing` and a round start set `chargeTimer` to 0. No shot leaves. A reload key with a full magazine does not end the charge. Moving, jumping and skills do not change it.
+- The shot is one trace like `Hitscan`: view of the command of the release tick, recoil, spread, 1 from the magazine, `fireInterval` as refire timer, one `WeaponFire`, one `Impact`, and one `Damage` when it hits. Charging emits no event, so bots hear only the shot.
+- `currentSpread` uses `spreadStill × (1 − chargeTimer / chargeTicks)` in place of `spreadStill` for this kind. The shot computes its spread before `chargeTimer` becomes 0. So a shot at rest has no spread.
 
 **Hit zones**
 
@@ -534,6 +625,7 @@ For each player hit, in this order. Every fraction rounds down.
 - The simulation owns the zoom state. Zoom is active when the weapon has `zoomFov`, the bit is set, no reload and no switch is running, and the zoom-in time of 25 ticks **[tune]** has passed.
 - There is one zoom level. Zoom drops after each shot. With the bit still held, it returns after the fire interval plus the zoom-in time.
 - Zoom does not slow movement. `app` changes the field of view and scales the mouse sensitivity with it. There is no scope art.
+- The zoom-in time starts when the refire timer is 0. A stopped zoom-in loses its progress. A death ends the zoom. `MatchEnd` shows no zoom.
 
 **Match values**
 
@@ -588,6 +680,7 @@ Bots are individuals with team-aware goals. There is no commander logic. Bots co
 **Perception**
 
 - A bot knows an enemy's position only if the enemy is within a 120° view (60° to each side of the bot's view direction) and has clear line of sight, or made a sound inside the hearing radius of that sound. Line of sight is a ray from the bot's eye to the enemy's origin.
+- A cloud between a bot and an enemy hides the enemy, but not one within 48 units.
 - A sound is a `GameEvent` caused by that enemy. Hearing ignores walls. A sound gives an approximate position, ±64 units.
 
 | Sound                         | Hearing radius **[tune]** |
@@ -615,7 +708,9 @@ Bots are individuals with team-aware goals. There is no commander logic. Bots co
 | Hold                       | 0.1                                                           | stay, facing the last known enemy or the lane |
 
 - First contact for a bot: it perceives an enemy, or it or a teammate is in a fight.
-- If a bot moves less than 32 units in 1 s while trying to travel, it MUST pick a new path. That is one stuck event.
+- If a bot moves less than 32 units in 1 s while trying to travel, it MUST pick a new path. That is one stuck event. This rule does not apply when, inside that second, the bot was at least 32 units away along the floor and its destination moved by at least 32 units. The bot only turned round then: it picks no new path for it and counts no event.
+- The nearest teammate is the one with the shortest travel time. Every Protect delivery but `self` counts as a skill that works on allies.
+- A bot that retreats does not stop to shoot.
 
 **Round plan**
 
@@ -635,42 +730,69 @@ Bots are individuals with team-aware goals. There is no commander logic. Bots co
 
 **Avoidance**
 
-- A bot sidesteps a teammate found by a trace of 48 units along its movement direction.
+- A bot sidesteps a teammate found by a trace of 48 units along its movement direction. When the goal is the next waypoint, the trace ends at the goal. A bot does not sidestep a teammate that has a higher slot and moves faster than 80 units per second. It keeps the side of a sidestep until 31 ticks pass without one, and takes the other side after 16 sidesteps in a row under 20 units per second. A stuck event frees the side.
 - A bot yields when it stands inside the human's movement path: a strip 30 units wide that reaches 96 units ahead of the human along its horizontal velocity. A yielding bot steps out of the strip at right angles, toward the nearer edge. A human that stands still has no strip.
 - The claimed positions keep two bots off the same spot.
 - The stuck rule above is the last resort.
 
 **Skill use**
 
-Skill use is data. Each skill row (section 14) names one bot trigger and at most two thresholds, `t1` and `t2`. On every decision tick, for each skill: if the skill is ready and its trigger is true, the bot draws from its generator against the skill-use chance of its difficulty; on success it aims at the trigger's aim point and presses the key. When the row has a `range`, the aim point must be inside it. A skill that no trigger describes does not ship in v1.
+Skill use is data. Each skill row (section 14) names one bot trigger and at most two thresholds, `t1` and `t2`. On every decision tick, for each skill: if the skill is ready and its trigger is true, the bot draws from its generator against the skill-use chance of its difficulty; on success it aims at the trigger's aim point and presses the key. When the row has a `range`, the aim point must be inside it. When `range` is above 0, a trigger is false for an aim point further than `range` from the eye. A skill that no trigger describes does not ship in v1. The rule of `range` does not count for `back`: its aim point is the enemy, and its `range` is the length of the way.
+
+While an `escape` skill with `aim_point` or `aim_ally` waits for its aim, each enemy that the bot knows counts. To start the wait, an enemy must be visible. For `escape` and `traverse` with `aim_point` or `aim_ally`, `t2` is the smallest gain. `escape` also leaves out a teammate that is nearer to the enemy than the bot. With `cone`, `enemy_group` counts visible enemies only.
 
 | Category | Trigger | True when                                                                         | Aim point                         |
 | -------- | ------------------- | --------------------------------------------------------------------------------- | --------------------------------- |
-| Movement | `traverse`          | no enemy is perceived and the path to the goal is longer than `t1` units          | the next waypoint                 |
-| Movement | `engage`            | a visible enemy is between `t1` and `t2` units away                               | the enemy                         |
+| Movement | `traverse` | the way through all waypoints is longer than `t1`, and the last free waypoint is at least `t2` units away. The bot knows no enemy. | the last free waypoint |
+| Movement | `traverse` with `aim_ally` | The bot knows no enemy, and its way through all waypoints is longer than `t1`, as in T32. A teammate for the rule below is at least `t2` units nearer to the last waypoint than the bot, in a straight line. No free waypoint is needed | the nearest such teammate |
+| Movement | `engage`            | a visible enemy is between `t1` and `t2` units away. The nearest visible enemy in that range counts.                               | the enemy                         |
 | Movement | `escape`            | health is under `t1` and an enemy is visible                                      | away from the enemy               |
-| Control  | `enemy_group`       | at least `t1` perceived enemies are within `t2` units of one of them              | the middle of that group          |
+| Movement | `escape` with `aim_point` | Health is under `t1`, an enemy is visible, and the bot has a free way of `t2` units straight away from the nearest visible enemy. The way is horizontal. It is free when the player box, raised by 18, moves along it and hits no map | the floor under the end of that way |
+| Movement | `escape` with `aim_ally` | Health is under `t1`, an enemy is visible, and a teammate for the rule below is at least `t2` units from the bot. That teammate is not nearer to the nearest visible enemy than the bot is | the nearest such teammate |
+| Control  | `enemy_group`       | at least `t1` perceived enemies are within `t2` units of one of them. A heard or a remembered enemy counts too, and the enemy in the middle counts itself.              | the middle of that group          |
+| Control | `enemy_group` with `cone` | The rule of T30, but only enemies that the bot sees count | the middle of the group |
 | Control  | `zone_deny`         | the enemy zone counter runs and the zone is within `t1` units                     | the centre of the zone            |
+| Control | `zone_deny` with `line` | The rule of T32. In addition, a ray at the height of the bot's origin toward the centre of the zone may stop at most `radius` units before the centre, measured horizontally | the centre of the zone |
 | Control  | `cover_retreat`     | health is under `t1` and a visible enemy is within `t2` units                     | halfway between bot and enemy     |
-| Protect  | `self_low`          | health is under `t1`                                                              | none                              |
-| Protect  | `ally_low`          | a teammate in line of sight within `t2` units has health under `t1`               | that teammate                     |
+| Protect | `self_low` | The health of the bot is under `t1`. No enemy is needed | none |
+| Protect  | `ally_low`          | a teammate in line of sight within `t2` units has health under `t1`. With several such teammates the one with the lowest health counts.               | that teammate                     |
 | Protect  | `fight_start`       | the bot's goal changes to "fight a visible enemy" and the enemy is within `t1` units | none                           |
 | Protect  | `ally_in_fight`     | a teammate in line of sight within `t1` units is in a fight                       | that teammate                     |
 
+A visible enemy counts for each trigger but `fight_start` only after the reaction. The bot turns to the aim point for at most 1 s and presses when its view arrives. The skill has no aim error.
+
+Several skills can wait for their aim. The view goes to Movement, then Control, then Protect, and to the weapon last. The time of each skill runs also while another one has the view.
+
 The delivery of the skill (section 14) sets how the bot aims:
 
-- `aim_point`: when the aim point is a position, the bot aims at the floor under it. A ray aimed at the enemies themselves would pass them and stop on the wall behind.
+- `aim_point`: when the aim point is a position, the bot aims at the floor under it. A ray aimed at the enemies themselves would pass them and stop on the wall behind. The trigger is false when a wall stops the ray more than `radius` units before that point.
 - `back`: the bot faces the enemy, because the skill moves against the view direction.
 - `aim_ally`: the bot aims at a teammate: the one that the trigger names, otherwise the nearest living teammate inside `range` with line of sight. With no such teammate the trigger is false.
 
 **Gunplay**
 
-- Weapon choice: when the target's distance is inside `botRangeMin`–`botRangeMax` of the signature weapon and that weapon has ammunition, the bot uses it; otherwise the base weapon.
+- Weapon choice: when the target's distance is inside `botRangeMin`–`botRangeMax` of the signature weapon and that weapon has ammunition, the bot uses it; otherwise the base weapon. Ammunition is the magazine plus the reserve.
 - When the weapon's `spreadMove` is above 0.02 **[tune]**, the bot stops before firing: it releases the movement keys and fires only while its horizontal speed is at most 80, the speed with no penalty. Otherwise it fires while it strafes, changing direction every 0.4–1.2 s. A bot never presses the walk button in v1.
-- The bot fires in bursts. Burst length and recoil compensation depend on the difficulty. Recoil compensation is the share of `recoilOffset` that the bot subtracts from its aim. Head aim is the share of bursts aimed at the head box instead of the body box.
+- The bot fires in bursts. Burst length and recoil compensation depend on the difficulty. Recoil compensation is the share of `recoilOffset` that the bot subtracts from its aim. Head aim is the share of bursts aimed at the head box instead of the body box. A weapon that is not a `Beam` gets the burst of the difficulty table times the `fireInterval` of the base weapon divided by its own. This factor is rounded down and is at least 1.
+- The reaction time starts when the bot first sees an enemy. It starts again when that enemy comes back into sight after it was not visible for 1 s **[tune]** (`kSightGapTicks`). A sound alone does not start it.
+- With no visible enemy, the bot looks at the last known position of an enemy. With no belief it looks in its walking direction. When it stands with no belief, it looks at the target of its lane. The escort that stands looks where the human looks.
+- The pause between bursts is 0.3 s **[tune]** at every difficulty (`kBurstPauseTicks`, 38 ticks). A gap of `kBurstPauseTicks` without a shot ends a burst. A change of the target does not.
+- The bot fires only while its view is within 2 degrees **[tune]** of its aim point (`kFireAngle`). The aim point includes the aim error.
+- With a weapon above the `spreadMove` limit the bot stands while it shoots, also in the pause between bursts. It strafes while it reloads, but only with the goal `Fight`. With another goal it walks on while it reloads. It never strafes toward a drop.
+- The bot aims, stands and shoots with every goal, not only with `Fight`. Exception: a bot that retreats does not stop to shoot.
+- The enemy of the goal `Fight` stays the target for as long as it is visible and ready. With no such enemy the target is the nearest visible enemy that is ready.
+- While only reactions run, the view does not turn.
+- The bot looks at eye height above a remembered position and above the target of its lane. A point less than 1 unit away horizontally keeps the view.
+- While a skill has the view, the strafe stays across the view of the weapon. In the command that requests a switch the bot holds no fire, reload or zoom, and in the command that starts a reload it holds no zoom.
+- With no target the bot keeps its weapon. A bot that zooms fires only when the zoom is active.
+- A bot charges while it may fire, and releases a full charge when its view and its speed are right. It keeps a full charge until it can shoot, reloads or switches.
 - The bot reloads when the magazine is empty, or when no enemy is visible and the magazine is under half.
 - The bot zooms when the target is beyond 900 units **[tune]** and the bot stands still.
-- For a projectile weapon the bot leads the target using its velocity. With splash, it aims at the feet of a grounded enemy and does not fire if the predicted impact is within the splash radius of the bot.
+- Lead, for `Projectile`: `t` = distance to the enemy / `projectileSpeed`. The aim is the believed position plus the horizontal velocity × `t`. One repeat with the distance to that aim gives the final `t` and the final aim. Every distance runs from the eye, and the 14 units of the start do not count. Reason: two steps are enough at these speeds.
+- A belief gets the velocity of the enemy and whether it is grounded, both from sight. A sound gives zero and grounded.
+- With splash, the aim is the middle of the bottom of the body box when the enemy is grounded, and the centre of the body box when not. The head aim share does not count.
+- With `gravity`, the pitch is the lower of the two angles that reach the aim. With `v` = `projectileSpeed`, `g` = 800, the horizontal distance `h` and the height `z` of the aim above the eye: `tan(pitch) = (v² − sqrt(v⁴ − g × (g × h² + 2 × z × v²))) / (g × h)`. In the repeat `t` is `h / (v × cos(pitch))`, and the pitch is computed again for the final aim. With no such angle the bot does not fire.
+- The predicted impact is the end of a ray to the aim, or the aim itself with `gravity`. The bot does not fire when that point is at most `splashRadius` from the nearest point of its own box.
 
 **Difficulty [tune]**
 
@@ -682,7 +804,7 @@ The delivery of the skill (section 14) sets how the bot aims:
 | 4          | 230 ms   | 600°/s     | 1.8°      | 45 %     | 75 %                | 5 shots  | 85 %      |
 | 5          | 160 ms   | 900°/s     | 1°        | 60 %     | 90 %                | 4 shots  | 100 %     |
 
-Reaction is the delay between first perceiving an enemy and starting to aim and fire at it. Aim error is the standard deviation of a random offset that moves smoothly to a new value every 0.3 s. The default difficulty is 3. Each team has its own difficulty: the menu shows one "difficulty" 1–5 that sets both, and the command line can set them apart (section 11).
+Reaction is the delay between first seeing an enemy and starting to aim and fire at it. Aim error is the standard deviation of a random offset that moves smoothly to a new value every 0.3 s. The default difficulty is 3. Each team has its own difficulty: the menu shows one "difficulty" 1–5 that sets both, and the command line can set them apart (section 11).
 
 **What tests can observe**
 
@@ -694,16 +816,16 @@ Reaction is the delay between first perceiving an enemy and starting to aim and 
 
 ## 10. Presentation
 
-- **World:** flat-shaded brushes with grid textures generated in code, chosen by material name. One sun with a 2048 shadow map, sky and ground ambient light, up to 16 point lights. Each point light takes its colour and radius from its `light` entity. The sun direction, the sun colour and the two ambient colours are constants in `render`, set in T39.
-- **Characters:** built from boxes out of a data table, with code-driven leg and torso motion and no model files. The head part sits exactly where the head box is. The team colour dominates: team A is blue (0.25, 0.55, 1.0) and team B is orange (1.0, 0.45, 0.15). Silhouette detail and a name tag identify the character. A player's name is the code name of its character; a player with no character is named `Player 1` to `Player 10`, by slot + 1. A dead player's model is not drawn: one burst of particles marks the spot where it died.
-- **Weapon view:** the weapon in hand, built from boxes, at the lower right of the first-person view.
-- **Effects:** tracers, bullet sparks, hit flash, projectile trails, explosions. Skill effects come from a small set of effect kinds chosen by the skill row: area volume, burst, beam, tint, with one colour per skill. Pooled, at most 4096 particles. Effects come only from `GameEvent`, except what lasts: projectile trails are drawn from `projectiles`, area volumes from the active skill effects in `WorldState`, and the tint of a timed effect from the effect fields of the player.
-- **HUD:** health, shield, magazine and reserve, three cooldown icons, dynamic crosshair, hit marker, round timer, round score, living players per team, zone state with both counters, kill feed with the hit zone, teammate markers through walls, a team health list, optional speed meter and FPS. Icons are generated from simple glyphs.
-- **Round and match screens:** a round-end banner, a match-end scoreboard, and a scoreboard on Tab: one row per player with character, kills, deaths and alive state, grouped by team. T15 builds the content of the match-end scoreboard; T38 builds the app state around it, the match result screen.
-- **Menus:** main menu (start, settings, quit), match setup (team size and difficulty), the draft screen, pause (resume, settings, leave the match), the match result screen (back to the main menu) and the settings screens, which return to the screen they were opened from. Esc goes one screen back, and in a match it opens pause. The menu state model is a function with no window: the current screen and one input (up, down, accept, back, or a click on an item) give the next screen. Every screen works with the keyboard only and with the mouse only.
+- **World:** flat-shaded brushes with grid textures generated in code, chosen by material name. One sun with a 2048 shadow map, sky and ground ambient light, up to 16 point lights. Each point light takes its colour and radius from its `light` entity. The sun direction, the sun colour and the two ambient colours are constants in `render`, set in T39. Low quality draws no shadow pass, and the sun then lights every face that looks at it. The point lights and the ambient light are equal at both levels. The level and the players cast shadows. The zone, the skill areas, the projectiles and the weapon in hand cast none.
+- **Characters:** built from boxes out of a data table, with code-driven leg and torso motion and no model files. The head part sits exactly where the head box is. The team colour dominates: team A is blue (0.25, 0.55, 1.0) and team B is orange (1.0, 0.45, 0.15). Silhouette detail and a name tag identify the character. A player's name is the code name of its character; a player with no character is named `Player 1` to `Player 10`, by slot + 1. A dead player's model is not drawn: one burst of particles marks the spot where it died. The box table holds the boxes that differ from character to character. They stay inside the body box and outside the head box. An enemy has a name tag only in line of sight.
+- **Weapon view:** the weapon in hand, built from boxes, at the lower right of the first-person view. Its size does not change with the field of view. Each weapon has its own boxes. All are the same grey and end at the same point in front.
+- **Effects:** tracers, bullet sparks, hit flash, projectile trails, explosions. Skill effects come from a small set of effect kinds chosen by the skill row: area volume, burst, beam, tint, with one colour per skill. Pooled, at most 4096 particles. Effects come only from `GameEvent`, except what lasts: projectile trails are drawn from `projectiles`, area volumes from the active skill effects in `WorldState`, and the tint of a timed effect from the effect fields of the player. A tint also colours the weapon view of the player in view. An impact with splash is an explosion as wide as the splash. A beam gives no sparks. A projectile is a small box with a line behind it. A strip is a translucent box of the volume that slows. The order of the tints is gravity, shield, heal, damage reduction, speed, air, slow of a trigger.
+- **HUD:** health, shield, magazine and reserve, three cooldown icons, dynamic crosshair, hit marker, round timer, round score, living players per team, zone state with both counters, kill feed with the hit zone, teammate markers through walls, a team health list, optional speed meter and FPS. Icons are generated from simple glyphs. A teammate outside the view has no marker. The shield shows only above 0. A cooldown icon shows the category as a glyph in the colour of the skill, and the seconds that are left. With `skillsOn` false the icons are hidden.
+- **Round and match screens:** a round-end banner, a match-end scoreboard, and a scoreboard on Tab: one row per player with character, kills, deaths and alive state, grouped by team. T15 builds the content of the match-end scoreboard; T38 builds the app state around it, the match result screen. The scoreboard hides the rest of the HUD.
+- **Menus:** main menu (start, settings, quit), match setup (team size and difficulty), the draft screen, pause (resume, settings, leave the match), the match result screen (back to the main menu) and the settings screens, which return to the screen they were opened from. Esc goes one screen back. The menu state model is a function with no window: the current screen and one input (up, down, accept, back, or a click on an item) give the next screen. Every screen works with the keyboard only and with the mouse only. Two more inputs exist: a captured key on the key screen, and the end of the match. A number has a screen with two steps up and two steps down. The key bindings have a screen that captures the next key or mouse button. Esc is fixed in a menu. In a match the pause action opens pause. Over a match a menu hides the HUD, except the scoreboard of the match result.
 - **Spectating:** a dead human watches a living teammate in first person. The first one is the escort bot, or the next living teammate in slot order when the escort is dead. The fire key cycles through the living teammates in slot order. When the watched player dies, the view moves to the next one in the same order. The jump key fast-forwards the simulation at 4× until the round ends (section 4).
-- **Zoom:** `app` changes the field of view to `zoomFov` and scales the mouse sensitivity by `zoomFov / fov`. There is no scope art.
-- **Sound:** generated by `tools/gen_sounds.py` as 16-bit 48 kHz WAV. One sound per weapon kind and per effect kind, varied by pitch or filter. Positional for the world, plus a non-positional hit sound. The WAV files are committed.
+- **Zoom:** `app` changes the field of view to `zoomFov` and scales the mouse sensitivity by `zoomFov / fov`. There is no scope art. The view changes in one frame.
+- **Sound:** generated by `tools/gen_sounds.py` as 16-bit 48 kHz WAV. One sound per weapon kind and per effect kind, varied by pitch or filter. Positional for the world, plus a non-positional hit sound. At most one hit sound per tick. An impact with splash has a sound at its place. The hits of a beam sound as often as its fire. The WAV files are committed.
 - **Font:** one OFL-licensed font, with its licence committed. T15 picks it and records it in `docs/DECISIONS.md`.
 - **Files:** assets load from the `assets` folder in the folder that `SDL_GetBasePath` returns: next to the executable, or `Contents/Resources` in the macOS app. The build copies `assets/` next to the executable.
 
@@ -715,17 +837,19 @@ A TOML file in the folder returned by `SDL_GetPrefPath`. A value outside its ran
 | ------------------- | ----------------------------------- | ------------- |
 | Mouse sensitivity   | 0.1 to 20                           | 3.0           |
 | Horizontal FOV      | 80 to 130                           | 100           |
-| Zoom mode           | hold, toggle                        | hold          |
+| Zoom mode | hold, toggle. A toggled zoom ends with a second press, a weapon key, the release of the mouse, a change of the zoom mode and a round start. | hold |
 | Frame limit         | 30 to 1000, or 0 for none           | 250           |
 | Vsync               | off, on                             | off           |
 | Fullscreen          | off, on                             | on            |
-| Resolution          | one of the display's modes          | desktop mode  |
+| Resolution | one of the display's modes. `desktop` in the file stands for the desktop mode | desktop mode |
 | Quality             | low, high                           | high          |
 | Master volume       | 0 to 100                            | 80            |
 | Speed meter, FPS    | off, on                             | off           |
-| Key bindings        | one SDL scancode name or mouse button per action of section 4 | section 4 |
+| Key bindings | one SDL scancode name or mouse button per action of section 4, except Alt+Enter, which is fixed. A key that another action has is refused, and the two keys are not swapped. A key has the name that SDL gives it on that system | section 4 |
 | Team size           | 1 to 5                              | 5             |
 | Difficulty          | 1 to 5                              | 3             |
+
+Two actions with one key in the file: each of them that is not on its default goes back to its default. With fullscreen off the resolution is the window size, and the desktop mode gives 1280 x 720. Screenshots and headless runs ignore the file. The file is `settings.toml` in the settings folder. When there is no file, the game writes one with the defaults. It never changes a broken file by itself. Alt+Enter and the speed meter switch of the debug overlay change the current run only and not the file.
 
 ## 11. Testing
 
@@ -751,7 +875,7 @@ Every acceptance check carries one tag.
 - Logic that can run headless is split out and tagged `[test]`.
 - The scenario skill receives the `[test]` checks only. A ticket with no `[test]` check skips the scenario step.
 - Timing checks are always `[manual]`. They live in test programs labelled `timing`. The `debug` and `release` presets exclude that label; the `timing` preset runs it in release on the development Mac. CI never runs it.
-- Tests that run whole matches carry the label `slow`, set per test case. The `debug` preset skips them; the `release` preset runs them.
+- Tests that run whole matches carry the label `slow`, set per test case, except a match of one round that takes about 1 s in debug. The `debug` preset skips them; the `release` preset runs them.
 
 **Tests first**
 
@@ -796,6 +920,8 @@ tick_ms_max=0.90
 
 `matches` counts finished matches. `winners` holds one letter per finished match, in order: `a` or `b`. `rounds_a` and `rounds_b` add up over all matches of the run. `hash` is the state hash after the last tick.
 
+An invalid state stops the run, and the report still comes. The counts include the last match, also when it did not end. The percentiles are nearest ranks of the time of one tick, bots included. A match that does not start and a report that cannot be written also give exit code 1.
+
 **Command line**
 
 | Flag                               | Meaning                                                                                                              |
@@ -805,21 +931,23 @@ tick_ms_max=0.90
 | `--bots 0`                         | Solo: the human alone on the map, no rounds, no timer, no win check. Any other value is an error                     |
 | `--skill K`                        | Difficulty 1–5 for both teams. Default 3                                                                             |
 | `--skill-a K`, `--skill-b K`       | Difficulty for one team. Each wins over `--skill`, in any order                                                      |
-| `--chars-a LIST`, `--chars-b LIST` | Characters of one team: `teamSize` code names separated by commas, in slot order. Duplicates are allowed             |
+| `--chars-a LIST`, `--chars-b LIST` | Characters of one team: `teamSize` code names separated by commas, in slot order. Duplicates are allowed. The case of the letters must match. With `--bots 0`, `--chars-a` takes one name and `--chars-b` is an error. |
 | `--rounds N`                       | `roundsToWin`: the rounds a team needs to win the match, 1 or more. Default 7                                        |
 | `--seed S`                         | Match seed. Default: taken from the clock when the match starts                                                      |
-| `--ticks N`                        | Run N ticks, then exit with code 0. Works with and without `--headless`                                              |
-| `--quality LEVEL`                  | Quality `low` or `high` for this run. It overrides the setting and is not saved                                      |
-| `--headless`                       | No window or sound. Needs `--ticks N`. Prints the report, exits                                                      |
-| `--benchmark FILE`                 | T40: replay a seeded bot match, write frame times to a CSV file, print `frame_ms_p99`                                |
+| `--ticks N` | Run N ticks, then exit with code 0. Works with and without `--headless`. On a menu screen the ticks count as time and the world stands still. |
+| `--quality LEVEL` | Quality `low` or `high` for this run. It overrides the setting and is not saved. It holds for the whole run, also after a change of the setting in the menu. |
+| `--headless`                       | No window or sound. Needs `--ticks N`. Prints the report, exits. `--headless` does not go with `--bots 0`, `--screenshot` or `--size`.                                                      |
+| `--benchmark FILE` | T40: replay a seeded bot match, write frame times to a CSV file, print `frame_ms_p99`. `--benchmark` does not go with `--headless`, `--screenshot`, `--size` or `--bots 0`. |
 | `--screenshot FILE --size WxH`     | T15: draw one frame off-screen at that size, save a PNG, exit                                                        |
 | `--version`                        | T42: print the name and the version, exit with code 0. No window, no log file                                        |
 
 - When `--chars-a` or `--chars-b` is absent, the seeded auto-draft (section 15) fills that team.
 - The match flags are `--map`, `--team-size`, `--bots`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds` and `--seed`. Any of them starts straight into the match; with none of them the menu opens. Until T38 adds the menu, the game always starts straight into a match.
-- Until T22, bot slots hold idle players that send empty commands. Until T26, every player has the base weapon only and no skills. Until T36, the auto-draft uses the small-roster rule of section 15 for every roster.
+- The match flags count for the first match only. `--headless` and `--screenshot` never open the menu.
+- `--benchmark` is no match flag, and it never opens the menu: it starts straight into a match (decision 635). No key and no mouse button reaches the game in a benchmark. A benchmark that ends before its tick count gives exit code 1 and no report (decision 645).
+- Until T26, every player has the base weapon only and no skills. Until T36, the auto-draft uses the small-roster rule of section 15 for every roster.
 - Without `--headless`, `--ticks N` runs the game in its window for N ticks. A debug build logs every OpenGL error as a line that contains `GL error`, so such a run shows whether the drawing is clean.
-- The benchmark uses seed 1 and 7500 ticks **[tune]**, with vsync off and the frame limit off. It prints `frame_ms_p99`, the 99 % frame time in milliseconds. The rest is the owner's call in T40.
+- The benchmark uses seed 1 and 7500 ticks **[tune]**, with vsync off and the frame limit off, in a window of 1920×1080. It does not read the settings file. It writes one CSV row for each frame and prints `frame_ms_p99`, the 99 % frame time in milliseconds, as a nearest rank. `--seed` and `--ticks` change the run.
 
 **Code style and static checks**
 
@@ -1045,7 +1173,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 - Depends on: T26. Read: 6, 7, 8, 14.
 - Do: the three skill buttons, skill rows, cooldowns, `MatchConfig.skillsOn`, the deliveries and effects that Bolt and Mast use, effect storage, the `SkillUse` event, the reset at round start.
 - Do not: build a delivery or an effect that no built character uses.
-- Accept: `[test]` one test for each rule under "Skill mechanism" except `held`. `[test]` One test for each delivery and each effect of the six skills, with the values of their rows. `[test]` Knockback from a skill stops at a player box. `[test]` Control skills do not affect teammates; Protect skills do not affect enemies. `[test]` A full area array blocks the skill and starts no cooldown. `[test]` No effect is left after a round start. `[test]` No allocation in `tick`; two equal runs give equal hashes.
+- Accept: `[test]` one test for each rule under "Skill mechanism". `[test]` One test for each delivery and each effect of the six skills, with the values of their rows. `[test]` Knockback from a skill stops at a player box. `[test]` Control skills do not affect teammates; Protect skills do not affect enemies. `[test]` A full area array blocks the skill and starts no cooldown. `[test]` No effect is left after a round start. `[test]` No allocation in `tick`; two equal runs give equal hashes.
 
 **T29 Skill and character visuals**
 
@@ -1072,7 +1200,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 
 - Depends on: T31. Read: 5, 6, 7, 8, 9, 10, 11, 14.
 - Starts as `blocked`: the owner first approves the full rows of four more characters, the exact rules of the effects and weapon kinds they need, who a Protect area reaches with the `aim_point` and `around_self` deliveries, and whether a vision cloud blocks bot sight and the `cone` and `aim_ally` deliveries. All of it goes into section 14 and section 8. The unblock step copies the approved rows into T33 and gives both `--chars` lists of the match test.
-- Do: the four rows, the new deliveries, effects and weapon kinds, the damage steps and the `held` rule where they are the first to use them, their visuals, sounds and bot triggers, bot use of the new weapon kinds.
+- Do: the four rows, the new deliveries, effects and weapon kinds, the damage steps where they are the first to use them, their visuals, sounds and bot triggers, bot use of the new weapon kinds.
 - Accept: `[test]` one test for each new rule. `[test]` These table tests pass for all 6 characters: the target rule of T28 (Control skills do not affect teammates; Protect skills do not affect enemies), the head part and the skill row mapping of T29, and the trigger check of T30. `[test]` `slow`, the smoke test of milestone 6: the match test of T23 with all 6 characters.
 
 **T33 Gate: roster of 6**
@@ -1086,7 +1214,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 
 - Depends on: T33. Read: 5, 6, 7, 8, 9, 10, 11, 14.
 - Starts as `blocked`, like T32, for the last six characters. The unblock step copies the approved rows into T35 and gives both `--chars` lists of the match test.
-- Do: the six rows, the new deliveries, effects and weapon kinds, the damage steps and the `held` rule where they are the first to use them, their visuals, sounds and bot triggers, bot use of the new weapon kinds.
+- Do: the six rows, the new deliveries, effects and weapon kinds, the damage steps where they are the first to use them, their visuals, sounds and bot triggers, bot use of the new weapon kinds.
 - Accept: `[test]` one test for each new rule. `[test]` These table tests pass for all 12 characters: the target rule of T28 (Control skills do not affect teammates; Protect skills do not affect enemies), the head part and the skill row mapping of T29, and the trigger check of T30. `[test]` `slow`: the match test of T23 with all 12 characters.
 
 **T35 Gate: roster of 12**
@@ -1120,7 +1248,7 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 
 - Depends on: T37. Read: 7, 10.
 - Do: the light list for the owner, shadow map, ambient light, point lights, quality levels low and high.
-- Accept: `[test]` low quality switches the shadow pass off. `[manual]` `project341 --ticks 1250` in a debug build, once with `--quality low` and once with `--quality high`, exits with code 0 and logs no `GL error` line.
+- Accept: `[test]` low quality switches the shadow pass off. `[manual]` `project341 --seed 1 --ticks 1250` in a debug build, once with `--quality low` and once with `--quality high`, exits with code 0 and logs no `GL error` line.
 
 **T40 Performance pass**
 
@@ -1146,8 +1274,16 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 
 - Depends on: T36, T37, T38, T39, T40, T41, T42. Read: 1, 10, 15.
 - Checklist: the Windows zip on a PC with no developer tools; the macOS app zip on the development Mac; a full match from the menu through the draft; every settings screen; the benchmark on the owner's Windows PC.
-- Values to try: the light list, the quality levels, the draft weights.
+- Values to try: the light list of section 7, the sun and ambient constants of `render/lighting.h`, the quality levels, the draft weights.
 - Accept: `[owner]` OWNER CHECK: both zips run, the benchmark prints a `frame_ms_p99` at or under 4.17 on the owner's Windows PC, players stay easy to see everywhere, and the draft and menus are clear.
+
+**T45 Windows console window**
+
+- Depends on: T42. Read: 1, 2, 11.
+- Do: a release build on Windows opens no console window of its own. A start from a terminal, or with the output in a pipe or a file, still prints the line of `--version`, the reports of `--headless` and `--benchmark`, the `[error]` line of a wrong command line and the `[crash]` block. The exit codes stay. macOS does not change.
+- Do not: add a dependency; change what the program prints, or the debug build.
+- Accept: `[manual]` the Windows exe of a release build is a program of the GUI subsystem. `[manual]` The tests that read the output of the game still pass on Windows.
+- OWNER: start the exe of the new zip by double click on the Windows PC, and run `--version` and `--benchmark` in a Command Prompt.
 
 ## 13. Ticket file format
 
@@ -1224,9 +1360,8 @@ Skills deal no direct damage. Kills come from weapons.
 
 - One mechanism serves all skills: one key per category (three button bits in `UserCmd`), aimed along the view direction, with one cooldown per skill stored in ticks. There are no charges, no energy and no passives. Skills are not bought, and there are no ultimate skills.
 - Cooldowns at the start **[tune]**: Movement 4–8 s, Control 20–30 s, Protect 20–30 s. All skills are ready when the freeze phase ends.
-- A skill row reads its button as `pressed` or `held`.
-- A `pressed` skill is used on the tick its button goes from released to held, when all of these hold: the player is alive, the phase is `Playing`, `skillsOn` is set, the cooldown is 0, and the delivery finds its target. The effect applies at once and the cooldown is set to `cooldownTicks`. A use that finds no target does nothing and starts no cooldown.
-- A `held` skill starts the same way. Its effect lasts while the button is held, at most `durationTicks`. The cooldown starts when the effect ends. No skill of Bolt or Mast is `held`, so the first ticket that builds a `held` skill tests this rule.
+- A skill is used on the tick its button goes from released to held, when all of these hold: the player is alive, the phase is `Playing`, `skillsOn` is set, the cooldown is 0, and the delivery finds its target. The effect applies at once and the cooldown is set to `cooldownTicks`. A use that finds no target does nothing and starts no cooldown.
+- A button that is held through the freeze uses its skill on the first `Playing` tick. Several skills on one tick apply in the order Movement, Control, Protect, and each one starts from the place where the user is then.
 - Skills aim with the view angles from `UserCmd`, without `recoilOffset`. A reload or a weapon switch does not block a skill.
 - Movement skills never edit `MoveTuning`. Each is a per-player effect on top of the global base values.
 
@@ -1241,7 +1376,9 @@ Skills deal no direct damage. Kills come from weapons.
 7. Fixed storage: every active effect lives in fixed-size arrays in `WorldState`.
 8. No invisibility and no seeing through walls.
 
-Storage: each player holds its 3 cooldowns and one fixed field per timed effect. Areas and placed triggers live in one array of `kMaxAreas = 32`. When the array is full, an area skill is not used and starts no cooldown.
+Storage: each player holds its 3 cooldowns and one fixed field per timed effect. Areas and placed triggers live in one array of `kMaxAreas = 32`. When the array is full, an area skill is not used and starts no cooldown. A death ends the timed effects of a player. Its areas stay.
+
+A sphere reaches each player whose origin is at most `radius` from its point, once and through walls. A Control skill reaches enemies, and a Protect skill reaches the team with the user. When it reaches nobody, the skill is not used.
 
 **Skill row**
 
@@ -1250,12 +1387,12 @@ Storage: each player holds its 3 cooldowns and one fixed field per timed effect.
 | `category`              | Movement, Control or Protect                                     |
 | `delivery`              | where the skill goes (table below)                               |
 | `effect`                | what it does (table below)                                       |
-| `input`                 | `pressed` or `held`                                              |
 | `cooldownTicks`         |                                                                  |
 | `durationTicks`         | 0 for an effect that happens at once                             |
 | `range`                 | units, for a delivery that reaches out                           |
 | `radius`, `angle`       | units for an area, degrees to each side for a cone or an ally    |
 | `amount`                | strength; its meaning depends on the effect                      |
+| `triggerTicks` | how long the slow of a trigger lasts after it fires. 0 for every other effect |
 | `botTrigger`, `t1`, `t2` | section 9                                                       |
 | `effectKind`, `colour`  | area volume, burst, beam or tint, and its colour (section 10)    |
 
@@ -1267,33 +1404,41 @@ Storage: each player holds its 3 cooldowns and one fixed field per timed effect.
 | `view`        | the direction of the view                                                                                                                        |
 | `up`          | straight up                                                                                                                                      |
 | `back`        | the opposite of the view direction, with Z removed                                                                                               |
-| `move`        | the direction of the movement keys; the view direction with Z removed when no key is held                                                        |
+| `back` with teleport | The point is `range` units from the user's origin along `back`. `pos2` of `SkillUse`: see "Teleport" |
+| `move` | The direction is `wishdir` of PLAN 6, flat and with length 1, from the yaw, `forward` and `right` of the same command. When both are 0 it is the flat forward vector of the yaw. `pos2` of `SkillUse`: the user's origin |
 | `aim_point`   | a ray from the eye along the view direction, up to `range`. The point is where the ray stops: at the map, or at full range                       |
-| `aim_ally`    | the living teammate nearest to the view direction, within `range` and `angle`, with line of sight. With no such teammate the skill is not used   |
+| `aim_ally`    | the living teammate nearest to the view direction, within `range` and `angle`, with line of sight. With no such teammate the skill is not used. The range and the angle are measured from the eye. The line of sight runs from the eye to the teammate's origin. At equal angles the lower slot counts. A teammate at full health is a target too.   |
+| `aim_ally` with a Movement skill | The teammate is only the target point: its origin on the tick of the use. The effect applies to the user, and nothing happens to the teammate. With no teammate in reach the skill is not used. `pos2` of `SkillUse`: the point. For a teleport see "Teleport" |
 | `cone`        | every living enemy within `range` of the user's eye and within `angle` of the view direction, with line of sight from the eye to its origin      |
 | `around_self` | the user's origin, as the centre of an area of `radius`                                                                                          |
-| `line`        | a strip from the user's origin along the view direction with Z removed, `range` long and `radius` to each side                                   |
+| `line` | A strip. It starts at the user's origin and runs along the flat forward vector of the yaw. It ends where a ray against the map stops, at most `range` units away. Players do not stop it. The pitch does not count. `pos2` of `SkillUse`: the far end of the strip |
+
+**Strip:** A player is inside when its origin is from 0 to the length along the strip, at most `radius` to each side, and at most `radius` above or below its line. A wall ends the strip.
 
 **Effects**
-
-The first six rows are complete: the first two characters use them. Each other row gets its exact rule, by owner answer, before the first character that uses it is built.
 
 | Effect                | Category | Rule                                                                                                                                                                 |
 | --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Impulse               | Movement | The user's velocity gains `direction × amount`                                                                                                                       |
 | Gravity factor        | Movement | For `durationTicks`, the user's gravity in section 6 is `800 × amount`                                                                                               |
-| Slow area             | Control  | A sphere of `radius` for `durationTicks`. A living enemy whose origin is inside has its wish speed multiplied by `amount`. With several slows, the smallest factor applies |
-| Knockback             | Control  | Each enemy found gains velocity `direction × amount`. The direction runs from the user's origin, or from the aim point, to the enemy's origin raised by 24          |
+| Slow area             | Control  | A sphere of `radius` for `durationTicks`. A living enemy whose origin is inside has its wish speed multiplied by `amount`. With several slows, the smallest factor applies. The speed from which a player makes footsteps (section 6) does not change. A crouched player in a slow area moves at about 3 units per second. That is accepted, because the player chooses to crouch. |
+| Slow area as a strip | Control | The rule of the slow area, with "inside a strip" in place of the sphere |
+| Knockback             | Control  | Each enemy found gains velocity `direction × amount`. The direction runs from the user's origin, or from the aim point, to the enemy's origin raised by 24. With no direction it goes straight up.          |
+| Knockback with `aim_point` | Control | The direction runs from the aim point to the enemy's origin raised by 24. With no direction it goes straight up |
 | Shield                | Protect  | `shield = min(shield + amount, 50)`. All shield points of a player expire `durationTicks` after the last shield skill that reached it                                |
-| Heal over time        | Protect  | The target gains 1 health every `durationTicks / amount` ticks, until `amount` health is given, the target dies or the round ends. Health stops at 100. A new heal replaces a running one |
-| Speed factor          | Movement | For `durationTicks`, the user's max speed is `320 × amount`                                                                                                          |
-| Air factor            | Movement | For `durationTicks`, the user's air acceleration is `1 × amount`                                                                                                     |
-| Teleport              | Movement | The user moves to the target point. A trace against the map and player boxes stops it short                                                                          |
-| Tether                | Movement | The user is pulled toward the target point for `durationTicks`                                                                                                       |
-| Vision cloud          | Control  | A sphere of `radius` for `durationTicks` that blocks line of sight for everyone                                                                                      |
-| Pull                  | Control  | Like knockback, with the direction reversed                                                                                                                          |
-| Trigger               | Control  | A placed area that waits for `durationTicks`. It applies its slow or knockback when the first enemy enters, then ends                                                |
-| Damage reduction      | Protect  | For `durationTicks`, damage step 4 of section 8 uses `reduction = amount`. With several, the largest applies                                                         |
+| Heal over time        | Protect  | The target gains 1 health every `durationTicks / amount` ticks, until `amount` health is given, the target dies or the round ends. Health stops at 100. A new heal replaces a running one. A point at full health is lost. |
+| Speed factor | Movement | For `durationTicks`, the max speed of the user is `320 × amount`, on the ground and in the air. Walk and crouch keep their share of it. The speed limit for footsteps grows with it, so walking stays silent. A slow multiplies on top |
+| Air factor | Movement | For `durationTicks`, the air acceleration of the user is `airAccel` of `MoveTuning` × `amount`, so 1 × `amount` with the default. `pm_aircontrol`, the ground acceleration and the max speed do not change |
+| Teleport | Movement | The box of the user, crouched or standing, moves up by the step height of 18, then in a straight line to its goal, then down by as much as it went up. Each part is `traceMove`: the map and the boxes of all other living players stop it, and it ends there. The goal is raised by the same height as the user. The goal is the point raised by 24 for `aim_point`, the point itself for `back`, and the origin of the teammate for `aim_ally`. The velocity does not change. `pos` and `pos2` of `SkillUse` are the origins before and after it |
+| Tether | Movement | The state keeps the target point. Before step 1 of each move of the user (PLAN 6) while the effect runs: when the origin is at most 48 units (`kTetherArriveDistance`) from the point, the effect ends. Otherwise the velocity becomes `direction × amount`, with the direction from the origin to the point. Then the move goes on as usual, with friction, gravity and collision. The velocity stays when the effect ends |
+| Vision cloud | Control | An area of `radius` for `durationTicks`. It blocks a line of sight when the shortest distance from the centre to the segment between the two ends of the line is at most `radius`. A cloud behind either end blocks nothing. So a player inside sees nobody and is seen by nobody. Section 9 has one exception for bots: an enemy that touches the bot. It holds for both teams and for the user |
+| Pull | Control | Each enemy reached gains velocity `direction × amount`. The direction runs from the enemy's origin raised by 24 to the point. With no direction nothing happens |
+| Pull with `cone` | Control | Each enemy found gains velocity `direction × amount`. The direction runs from the enemy's origin raised by 24 to the origin of the user. With no direction nothing happens |
+| Slow trigger | Control | A placed area of `radius` that waits for `durationTicks`. When the origin of a living enemy is inside, each living enemy inside gets a slow of factor `amount` for `triggerTicks`, and the area ends |
+| Knockback trigger | Control | A placed sphere of `radius` that waits for `durationTicks`. When the origin of a living enemy is inside, each living enemy inside gains velocity `direction × amount`, and the area ends. The direction runs from the centre of the sphere to the enemy's origin raised by 24, and straight up with no direction |
+| Damage reduction | Protect | For `durationTicks`, damage step 4 of section 8 uses `reduction = amount`. With several, the largest applies. A player has one field for it. While one runs, a new one with a smaller `amount` changes nothing; any other replaces it. When the running one has the same `amount` and more ticks left, it stays |
+
+**Vision cloud.** It blocks a line when the distance from its centre to the segment is at most `radius`: the sight of bots, `cone`, `aim_ally`, the triggers for teammates and the name tag of an enemy. It does not block hearing, shots, projectiles, splash or the `aim_point` ray. The eye inside a cloud sees only its colour.
 
 Cleanse is not used in v1: no bot trigger describes it.
 
@@ -1316,23 +1461,103 @@ Archetype lines for all 12 characters: delivery and effect per skill, the bot tr
 | Ember     | `back` teleport [`escape`]              | `aim_point` knockback trigger [`zone_deny`]     | `aim_point` damage reduction [`ally_in_fight`]   | `Hitscan`, 6 tight pellets: mid range                               |
 | Quill     | `aim_ally` teleport [`traverse`]        | `around_self` slow area [`cover_retreat`]       | `around_self` shield [`fight_start`]             | `Projectile`, wide splash, low damage, strong knockback: clears the zone |
 
-Full rows exist only for the characters about to be built: 2 now, then 4, then 6. Claude drafts them; the owner decides.
+Full rows exist for all 12 characters.
 
 **Bolt [tune]**
 
-| Skill      | Delivery    | Effect    | Input   | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`)  | Effect kind |
-| ---------- | ----------- | --------- | ------- | -------- | -------- | ----- | ------ | ------ | ------------------------- | ----------- |
-| Dash       | `view`      | impulse   | pressed | 750      | 0        | –     | –      | 500    | `engage` (200, 700)       | burst       |
-| Slow field | `aim_point` | slow area | pressed | 3125     | 625      | 1024  | 160    | 0.5    | `enemy_group` (2, 300)    | area volume |
-| Guard      | `self`      | shield    | pressed | 3125     | 750      | –     | –      | 35     | `fight_start` (600)       | tint        |
+| Skill      | Delivery    | Effect    | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`)  | Effect kind |
+| ---------- | ----------- | --------- | -------- | -------- | ----- | ------ | ------ | ------------------------- | ----------- |
+| Dash       | `view`      | impulse   | 750      | 0        | –     | –      | 500    | `engage` (200, 700)       | burst       |
+| Slow field | `aim_point` | slow area | 3125     | 625      | 1024  | 160    | 0.5    | `enemy_group` (2, 300)    | area volume |
+| Guard      | `self`      | shield    | 3125     | 750      | –     | –      | 35     | `fight_start` (600)       | tint        |
 
 **Mast [tune]**
 
-| Skill | Delivery   | Effect         | Input   | Cooldown | Duration | Range | Angle | Amount | Bot trigger (`t1`, `t2`)   | Effect kind |
-| ----- | ---------- | -------------- | ------- | -------- | -------- | ----- | ----- | ------ | -------------------------- | ----------- |
-| Float | `self`     | gravity factor | pressed | 1000     | 375      | –     | –     | 0.4    | `engage` (300, 1200)       | tint        |
-| Shove | `cone`     | knockback      | pressed | 2500     | 0        | 384   | 30    | 500    | `cover_retreat` (60, 350)  | burst       |
-| Mend  | `aim_ally` | heal over time | pressed | 3125     | 480      | 768   | 15    | 40     | `ally_low` (60, 768)       | beam        |
+| Skill | Delivery   | Effect         | Cooldown | Duration | Range | Angle | Amount | Bot trigger (`t1`, `t2`)   | Effect kind |
+| ----- | ---------- | -------------- | -------- | -------- | ----- | ----- | ------ | -------------------------- | ----------- |
+| Float | `self`     | gravity factor | 1000     | 375      | –     | –     | 0.4    | `engage` (300, 1200)       | tint        |
+| Shove | `cone`     | knockback      | 2500     | 0        | 384   | 30    | 500    | `cover_retreat` (60, 350)  | burst       |
+| Mend  | `aim_ally` | heal over time | 3125     | 480      | 768   | 15    | 40     | `ally_low` (60, 768)       | beam        |
+
+**Kite [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tether | `aim_point` | tether | 1000 | 125 | 800 | – | 700 | `traverse` (800, 300) | beam | 0.25, 0.9, 0.75 |
+| Smoke | `aim_point` | vision cloud | 3125 | 750 | 1024 | 160 | – | `cover_retreat` (60, 900) | area volume | 0.4, 0.42, 0.46 |
+| Brace | `self` | damage reduction | 3125 | 625 | – | – | 0.25 | `fight_start` (1200) | tint | 0.8, 0.8, 0.85 |
+
+**Wren [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Angle | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lift | `up` | impulse | 875 | 0 | – | – | – | 450 | `traverse` (800, 400) | burst | 0.75, 1.0, 0.95 |
+| Blast | `around_self` | knockback | 2500 | 0 | – | 256 | – | 500 | `cover_retreat` (60, 240) | burst | 1.0, 0.45, 0.6 |
+| Cover | `aim_ally` | shield | 2500 | 750 | 768 | – | 15 | 30 | `ally_in_fight` (768) | beam | 1.0, 0.95, 0.55 |
+
+**Flint [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sprint | `self` | speed factor | 1000 | 375 | – | – | 1.4 | `traverse` (800, 400) | tint | 0.95, 1.0, 0.3 |
+| Drag | `aim_point` | pull | 3125 | 0 | 1024 | 240 | 600 | `enemy_group` (2, 240) | beam | 0.8, 0.2, 0.75 |
+| Rally | `around_self` | heal over time | 3750 | 360 | – | 320 | 30 | `ally_low` (60, 290) | tint | 0.5, 1.0, 0.65 |
+
+**Moss [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Amount | `triggerTicks` | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hop | `back` | impulse | 750 | 0 | – | – | 500 | – | `escape` (50) | burst | 0.6, 0.9, 0.4 |
+| Snare | `aim_point` | slow trigger | 3125 | 2500 | 768 | 128 | 0.5 | 250 | `zone_deny` (768) | area volume | 0.45, 0.55, 0.2 |
+| Canopy | `aim_point` | shield | 3125 | 750 | 768 | 200 | 25 | – | `ally_in_fight` (700) | tint | 0.95, 0.9, 0.75 |
+
+**Pike [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Blink | `aim_point` | teleport | 1000 | 0 | 384 | – | – | `escape` (50, 320) | beam | 0.3, 0.5, 1.0 |
+| Tar | `line` | slow area | 3125 | 625 | 640 | 96 | 0.6 | `zone_deny` (600) | area volume | 0.7, 0.5, 0.15 |
+| Patch | `self` | heal over time | 3125 | 480 | – | – | 40 | `self_low` (60) | tint | 0.55, 0.95, 0.2 |
+
+**Dune [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Angle | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Slip | `move` | impulse | 750 | 0 | – | – | – | 500 | `engage` (200, 700) | burst | 1.0, 0.7, 0.35 |
+| Shroud | `around_self` | vision cloud | 3125 | 500 | – | 160 | – | – | `cover_retreat` (60, 900) | area volume | 0.5, 0.42, 0.33 |
+| Plate | `aim_ally` | damage reduction | 2500 | 500 | 768 | – | 15 | 0.25 | `ally_in_fight` (768) | beam | 0.45, 0.6, 0.85 |
+
+**Rook [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Angle | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Drift | `self` | air factor | 1000 | 250 | – | – | – | 3 | `traverse` (800, 400) | tint | 0.6, 0.85, 1.0 |
+| Reel | `cone` | pull | 3125 | 0 | 512 | – | 30 | 600 | `enemy_group` (2, 200) | burst | 0.75, 0.1, 0.3 |
+| Bulwark | `around_self` | damage reduction | 3125 | 625 | – | 320 | – | 0.125 | `fight_start` (900) | tint | 0.85, 0.7, 0.55 |
+
+**Vale [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Angle | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Cord | `aim_ally` | tether | 1000 | 150 | 768 | – | 15 | 700 | `escape` (50, 200) | beam | 0.3, 0.85, 0.55 |
+| Surge | `aim_point` | knockback | 2500 | 0 | 768 | 200 | – | 500 | `zone_deny` (700) | beam | 1.0, 0.4, 0.25 |
+| Spring | `aim_point` | heal over time | 3125 | 360 | 768 | 160 | – | 30 | `ally_low` (60, 700) | tint | 0.4, 1.0, 0.8 |
+
+**Ember [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Flicker | `back` | teleport | 875 | 0 | 320 | – | – | `escape` (50) | beam | 1.0, 0.6, 0.2 |
+| Kicker | `aim_point` | knockback trigger | 3125 | 2500 | 768 | 128 | 500 | `zone_deny` (768) | area volume | 0.9, 0.35, 0.1 |
+| Screen | `aim_point` | damage reduction | 3125 | 375 | 768 | 160 | 0.25 | `ally_in_fight` (700) | tint | 0.75, 0.8, 0.7 |
+
+**Quill [tune]**
+
+| Skill | Delivery | Effect | Cooldown | Duration | Range | Radius | Angle | Amount | Bot trigger (`t1`, `t2`) | Effect kind | Colour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Relay | `aim_ally` | teleport | 1000 | 0 | 1024 | – | 15 | – | `traverse` (800, 300) | beam | 0.75, 0.45, 1.0 |
+| Mire | `around_self` | slow area | 3125 | 500 | – | 224 | – | 0.5 | `cover_retreat` (60, 220) | area volume | 0.35, 0.3, 0.7 |
+| Ward | `around_self` | shield | 3125 | 750 | – | 320 | – | 25 | `fight_start` (900) | tint | 1.0, 0.9, 0.4 |
 
 **Signature weapons of Bolt and Mast [tune]**
 
@@ -1360,8 +1585,8 @@ A pick and ban phase comes before the match. The draft result is the 10 characte
 
 **Rules**
 
-- A character appears at most once per match, on either team. This is a rule of the draft, not of the simulation: the simulation accepts any character IDs, so full teams can play with duplicates from the command line while the roster is small.
-- Each team bans `bansPerTeam` characters, default 1. A banned character cannot be picked.
+- A character appears at most once per match, on either team. This is a rule of the draft, not of the simulation: the simulation accepts any character IDs that have a row, so full teams can play with duplicates from the command line while the roster is small.
+- Each team bans `bansPerTeam` characters, default 1. A banned character cannot be picked. With more than one ban per team, the teams alternate. A team bans at most 5 characters.
 - A seeded coin flip decides which team goes first. "First" and "second" below are draft turns; team A and team B stay the slot blocks of section 1.
 - Order: the first team bans, the second team bans. Then the picks: first 1, second 2, first 2, second 2, first 2, second 1. With a smaller `teamSize` the same pattern is cut short, when each team has `teamSize` picks.
 - There is no draft timer.
@@ -1369,7 +1594,7 @@ A pick and ban phase comes before the match. The draft result is the 10 characte
 **Captains**
 
 - The human is the captain of team A: the human bans and picks every character of the team, then chooses which picked character to play. That character goes to slot 0. Bots take the rest in slot order, in the order of the picks.
-- The captain of team B is a bot. Its ban and picks are a seeded weighted random choice over the characters still available. The weight is `draftWeight` in the character row, default 1.0. There is no composition logic. Its picks fill slots 5–9 in pick order.
+- The captain of team B is a bot. Its ban and picks are a seeded weighted random choice over the characters still available. The weight is `draftWeight` in the character row, default 1.0. There is no composition logic. Its picks fill slots 5–9 in pick order. When every available character has the weight 0, each has the same chance.
 - In a headless run, both captains are bots.
 
 **Functions**
