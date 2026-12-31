@@ -2,8 +2,10 @@
 
 #include "core/log.h"
 #include "render/camera.h"
+#include "render/color.h"
 #include "render/file.h"
 #include "render/gl.h"
+#include "render/image.h"
 #include "render/lighting.h"
 
 #include <glad/gl.h>
@@ -23,9 +25,18 @@ namespace p341 {
 
 namespace {
 
-// The texture unit of the shadow map. Unit 0 has the colour texture: on macOS a draw fails when
-// two sampler types share one unit.
+// The texture units of the world program. The shadow map has a unit of its own: on macOS a draw
+// fails when two sampler types share one unit.
+constexpr int kColorTextureUnit = 0;
 constexpr int kShadowTextureUnit = 1;
+constexpr int kNormalTextureUnit = 2;
+constexpr int kRoughnessTextureUnit = 3;
+
+// Anisotropic filtering is core in OpenGL 4.6 only. Both extensions use these two values, and glad
+// was generated without extensions.
+constexpr GLenum kTextureMaxAnisotropy = 0x84FE;    // GL_TEXTURE_MAX_ANISOTROPY_EXT
+constexpr GLenum kMaxTextureMaxAnisotropy = 0x84FF; // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+constexpr float kAnisotropy = 8.0f;                 // PLAN 10
 // Against shadow acne: the depth of a caster in the shadow map grows with the slope of its face,
 // and by this many of the smallest depth steps (glPolygonOffset). [tune]
 constexpr float kShadowSlopeBias = 2.0f;
@@ -162,6 +173,8 @@ void fillWorldGeometry(GLuint &vertexArray, GLuint &buffer, std::span<const Worl
     setAttribute(0, 3, sizeof(WorldVertex), offsetof(WorldVertex, position));
     setAttribute(1, 3, sizeof(WorldVertex), offsetof(WorldVertex, normal));
     setAttribute(2, 2, sizeof(WorldVertex), offsetof(WorldVertex, uv));
+    setAttribute(3, 3, sizeof(WorldVertex), offsetof(WorldVertex, tangent));
+    setAttribute(4, 3, sizeof(WorldVertex), offsetof(WorldVertex, bitangent));
 }
 
 // Appends the two triangles of a quad. The corners go counter-clockwise from outside.
@@ -219,13 +232,40 @@ std::vector<WorldVertex> unitSphere() {
     return vertices;
 }
 
-// A square RGBA8 texture that repeats, with all its mipmaps.
-GLuint createTexture(int size, std::span<const uint8_t> pixels) {
+// The tint of a colour table, which is sRGB, for the world program.
+glm::vec4 linearTint(glm::vec3 color, float alpha) { return {srgbToLinear(color), alpha}; }
+
+// The anisotropy of the textures of surfaces: `kAnisotropy`, less when the driver offers less, and
+// 1 when it has none.
+float surfaceAnisotropy() {
+    GLint count = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    for (GLint index = 0; index < count; ++index) {
+        const std::string_view name =
+            reinterpret_cast<const char *>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(index)));
+        if (name == "GL_EXT_texture_filter_anisotropic" ||
+            name == "GL_ARB_texture_filter_anisotropic") {
+            GLfloat most = 1.0f;
+            glGetFloatv(kMaxTextureMaxAnisotropy, &most);
+            return std::min(kAnisotropy, most);
+        }
+    }
+    return 1.0f;
+}
+
+// What the texels are. The lookup of an albedo texel gives its linear colour.
+enum class TexelKind : uint8_t { Albedo, Data };
+
+// A square texture that repeats, with all its mipmaps. `pixels` is RGBA8, the bottom row first.
+GLuint createTexture(int size, std::span<const uint8_t> pixels, TexelKind kind, float anisotropy) {
     GLuint texture = 0;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                 pixels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, kind == TexelKind::Albedo ? GL_SRGB8_ALPHA8 : GL_RGBA8, size,
+                 size, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    if (anisotropy > 1.0f) {
+        glTexParameterf(GL_TEXTURE_2D, kTextureMaxAnisotropy, anisotropy);
+    }
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -278,8 +318,15 @@ Renderer::~Renderer() {
         glDeleteVertexArrays(1, &geometry.vertexArray);
         glDeleteBuffers(1, &geometry.buffer);
     }
-    glDeleteTextures(kMaterialCount, materialTextures.data());
-    glDeleteTextures(1, &whiteTexture);
+    // A grid material shares two textures with `plainSurface`. OpenGL ignores a name that is gone.
+    for (const SurfaceTextures &surface : materialSurfaces) {
+        glDeleteTextures(1, &surface.albedo);
+        glDeleteTextures(1, &surface.normal);
+        glDeleteTextures(1, &surface.roughness);
+    }
+    glDeleteTextures(1, &plainSurface.albedo);
+    glDeleteTextures(1, &plainSurface.normal);
+    glDeleteTextures(1, &plainSurface.roughness);
     glDeleteTextures(1, &atlasTexture);
     glDeleteTextures(1, &shadowTexture);
     glDeleteFramebuffers(1, &shadowFramebuffer);
@@ -318,6 +365,7 @@ RendererStart Renderer::init(std::string_view assetDir) {
         .tint = -1,
     };
     shadowOnUniform = glGetUniformLocation(worldProgram, "shadowOn");
+    eyeUniform = glGetUniformLocation(worldProgram, "eye");
     lineUniforms = {
         .viewProjection = glGetUniformLocation(lineProgram, "viewProjection"),
         .pixelsPerUnit = glGetUniformLocation(lineProgram, "pixelsPerUnit"),
@@ -327,12 +375,14 @@ RendererStart Renderer::init(std::string_view assetDir) {
     glUseProgram(flatProgram);
     glUniform1i(glGetUniformLocation(flatProgram, "atlas"), 0);
     glUseProgram(worldProgram);
-    glUniform1i(glGetUniformLocation(worldProgram, "colorTexture"), 0);
+    glUniform1i(glGetUniformLocation(worldProgram, "colorTexture"), kColorTextureUnit);
+    glUniform1i(glGetUniformLocation(worldProgram, "normalTexture"), kNormalTextureUnit);
+    glUniform1i(glGetUniformLocation(worldProgram, "roughnessTexture"), kRoughnessTextureUnit);
     glUniform1i(glGetUniformLocation(worldProgram, "shadowMap"), kShadowTextureUnit);
     setVec3(worldProgram, "sunDirection", glm::normalize(kSunDirection));
-    setVec3(worldProgram, "sunColor", kSunColor);
-    setVec3(worldProgram, "skyColor", kSkyColor);
-    setVec3(worldProgram, "groundColor", kGroundColor);
+    setVec3(worldProgram, "sunColor", srgbToLinear(kSunColor));
+    setVec3(worldProgram, "skyColor", srgbToLinear(kSkyColor));
+    setVec3(worldProgram, "groundColor", srgbToLinear(kGroundColor));
 
     fillWorldGeometry(box.vertexArray, box.buffer, unitBox());
     fillWorldGeometry(sphere.vertexArray, sphere.buffer, unitSphere());
@@ -350,12 +400,9 @@ RendererStart Renderer::init(std::string_view assetDir) {
     setAttribute(1, 2, sizeof(FlatVertex), offsetof(FlatVertex, uv));
     setAttribute(2, 4, sizeof(FlatVertex), offsetof(FlatVertex, color));
 
-    for (int index = 0; index < kMaterialCount; ++index) {
-        materialTextures[static_cast<std::size_t>(index)] =
-            createTexture(kGridTextureSize, gridTexture(static_cast<Material>(index)));
+    if (std::string error = loadTextures(std::string(assetDir) + "/textures/"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
     }
-    constexpr std::array<uint8_t, 4> kWhite{255, 255, 255, 255};
-    whiteTexture = createTexture(1, kWhite);
     atlasTexture = createAtlasTexture(textFont);
 
     // The shadow map has a depth texture and no colour buffer.
@@ -375,6 +422,58 @@ RendererStart Renderer::init(std::string_view assetDir) {
     return {.ok = true, .message = {}};
 }
 
+// Fills `plainSurface` and `materialSurfaces`. Returns the error, or an empty text.
+std::string Renderer::loadTextures(const std::string &textureDir) {
+    const float anisotropy = surfaceAnisotropy();
+    constexpr std::array<uint8_t, 4> kWhite{255, 255, 255, 255}; // also the roughness 1
+    constexpr std::array<uint8_t, 4> kFlatNormal{128, 128, 255, 255};
+    plainSurface = {
+        .albedo = createTexture(1, kWhite, TexelKind::Albedo, 1.0f),
+        .normal = createTexture(1, kFlatNormal, TexelKind::Data, 1.0f),
+        .roughness = createTexture(1, kWhite, TexelKind::Data, 1.0f),
+    };
+    int sets = 0;
+    for (std::size_t index = 0; index < materialSurfaces.size(); ++index) {
+        const auto material = static_cast<Material>(index);
+        const MaterialRow &row = materialRow(material);
+        SurfaceTextures &surface = materialSurfaces[index];
+        if (row.textureSet.empty()) {
+            surface = plainSurface;
+            surface.albedo = createTexture(kGridTextureSize, gridTexture(material),
+                                           TexelKind::Albedo, anisotropy);
+            continue;
+        }
+        struct Part {
+            std::string_view file;
+            TexelKind kind;
+            GlId &texture;
+        };
+        const std::string setDir = textureDir + std::string(row.textureSet) + "/";
+        const Part parts[] = {
+            {.file = kAlbedoFile, .kind = TexelKind::Albedo, .texture = surface.albedo},
+            {.file = kNormalFile, .kind = TexelKind::Data, .texture = surface.normal},
+            {.file = kRoughnessFile, .kind = TexelKind::Data, .texture = surface.roughness},
+        };
+        for (const Part &part : parts) {
+            const std::string path = setDir + std::string(part.file);
+            ImageResult result = loadImage(path);
+            if (!result.ok) {
+                return std::move(result.message);
+            }
+            if (result.image.width != result.image.height) {
+                return "the image is not square: " + path;
+            }
+            flipRows(result.image);
+            part.texture =
+                createTexture(result.image.width, result.image.pixels, part.kind, anisotropy);
+        }
+        ++sets;
+    }
+    logInfo("textures: sets=" + std::to_string(sets) +
+            " anisotropy=" + std::to_string(static_cast<int>(anisotropy)));
+    return {};
+}
+
 void Renderer::loadLevel(const MapData &map) {
     // Deleting the name 0 of a first call does nothing.
     glDeleteVertexArrays(1, &level.vertexArray);
@@ -387,7 +486,10 @@ void Renderer::loadLevel(const MapData &map) {
     effects = {}; // those of the last match
 
     shadowMatrix = sunShadowMatrix(map.mins, map.maxs);
-    const LightUniforms lights = lightUniforms(map.lights);
+    LightUniforms lights = lightUniforms(map.lights);
+    for (glm::vec3 &color : lights.color) {
+        color = srgbToLinear(color);
+    }
     glUseProgram(worldProgram);
     glUniformMatrix4fv(glGetUniformLocation(worldProgram, "shadowMatrix"), 1, GL_FALSE,
                        glm::value_ptr(shadowMatrix));
@@ -439,6 +541,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     }
     glUseProgram(worldProgram);
     glUniform1i(shadowOnUniform, shadowOn ? 1 : 0);
+    glUniform3fv(eyeUniform, 1, glm::value_ptr(eye));
     glUniformMatrix4fv(worldUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
 
     drawBatches(false);
@@ -489,6 +592,16 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     drawLines(view.lines);
 }
 
+// Binds the textures of a surface for the world program. Unit 0 is active before and after.
+void Renderer::bindSurface(const SurfaceTextures &surface) {
+    glActiveTexture(GL_TEXTURE0 + kNormalTextureUnit);
+    glBindTexture(GL_TEXTURE_2D, surface.normal);
+    glActiveTexture(GL_TEXTURE0 + kRoughnessTextureUnit);
+    glBindTexture(GL_TEXTURE_2D, surface.roughness);
+    glActiveTexture(GL_TEXTURE0 + kColorTextureUnit);
+    glBindTexture(GL_TEXTURE_2D, surface.albedo);
+}
+
 // Draws the depth of the casters into the shadow map: the level without the zone, and the players.
 // It binds the framebuffer of the frame again and leaves the viewport of the shadow map.
 void Renderer::drawShadowMap(const FrameView &view) const {
@@ -522,18 +635,17 @@ void Renderer::drawBatches(bool translucent) const {
     glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(translucent ? kZoneTint : kNoTint));
     for (const WorldBatch &batch : batches) {
         if ((batch.material == Material::Zone) == translucent) {
-            glBindTexture(GL_TEXTURE_2D,
-                          materialTextures[static_cast<std::size_t>(batch.material)]);
+            bindSurface(materialSurfaces[static_cast<std::size_t>(batch.material)]);
             glDrawArrays(GL_TRIANGLES, batch.firstVertex, batch.vertexCount);
         }
     }
 }
 
 // Draws a part whose transform leads into `space`, with the program of `uniforms`. The unit box
-// and the white texture are bound.
+// and `plainSurface` are bound.
 void Renderer::drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms) {
     glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(space * part.transform));
-    glUniform4fv(uniforms.tint, 1, glm::value_ptr(glm::vec4(part.color, 1.0f)));
+    glUniform4fv(uniforms.tint, 1, glm::value_ptr(linearTint(part.color, 1.0f)));
     glDrawArrays(GL_TRIANGLES, 0, kVerticesPerBox);
 }
 
@@ -542,7 +654,7 @@ void Renderer::drawPlayers(const FrameView &view, const WorldUniforms &uniforms)
     const PlayerModels players =
         playerModels(view.previous, view.current, view.alpha, view.viewSlot);
     glBindVertexArray(box.vertexArray);
-    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    bindSurface(plainSurface);
     for (int index = 0; index < players.count; ++index) {
         const PlayerModel &model = players.models[static_cast<std::size_t>(index)];
         for (const BoxPart &part : model.parts) {
@@ -559,7 +671,7 @@ void Renderer::drawWeapon(const FrameView &view) const {
     // The light is in the world.
     const glm::mat4 cameraToWorld = glm::inverse(viewMatrix(view.camera));
     glBindVertexArray(box.vertexArray);
-    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    bindSurface(plainSurface);
     for (int index = 0; index < weapon.count; ++index) {
         drawBox(weapon.parts[static_cast<std::size_t>(index)], cameraToWorld, worldUniforms);
     }
@@ -567,7 +679,7 @@ void Renderer::drawWeapon(const FrameView &view) const {
 
 void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {
     glBindVertexArray(box.vertexArray);
-    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    bindSurface(plainSurface);
     for (int index = 0; index < projectiles.count; ++index) {
         const glm::vec3 corner = projectiles.shapes[static_cast<std::size_t>(index)].pos -
                                  glm::vec3(kProjectileSize * 0.5f);
@@ -584,7 +696,7 @@ void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {
 // translucent one shows its far side too, so a player inside sees it.
 void Renderer::drawAreas(const WorldState &state, bool opaque) const {
     const AreaVolumes areas = areaVolumes(state);
-    glBindTexture(GL_TEXTURE_2D, whiteTexture);
+    bindSurface(plainSurface);
     for (int index = 0; index < areas.count; ++index) {
         const AreaVolume &area = areas.volumes[static_cast<std::size_t>(index)];
         if (area.isOpaque != opaque) {
@@ -597,7 +709,7 @@ void Renderer::drawAreas(const WorldState &state, bool opaque) const {
         glBindVertexArray(isStrip ? box.vertexArray : sphere.vertexArray);
         glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
         glUniform4fv(worldUniforms.tint, 1,
-                     glm::value_ptr(glm::vec4(area.color, opaque ? 1.0f : kAreaAlpha)));
+                     glm::value_ptr(linearTint(area.color, opaque ? 1.0f : kAreaAlpha)));
         glDrawArrays(GL_TRIANGLES, 0, isStrip ? kVerticesPerBox : kVerticesPerSphere);
     }
 }

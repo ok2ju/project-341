@@ -10,42 +10,72 @@ namespace {
 
 using Rgb = std::array<uint8_t, 3>;
 
-struct MaterialRow {
-    std::string_view name; // in the map
-    Rgb base;
-    Rgb line;
-};
-
-// In the order of `Material`. The colours stay away from the blue and the orange of the teams.
+// The drawn materials in the order of `Material`, then `sky`. The colours stay away from the blue
+// and the orange of the teams.
 constexpr MaterialRow kMaterials[] = {
-    {.name = "floor", .base = {104, 106, 110}, .line = {76, 78, 82}},
-    {.name = "wall", .base = {164, 162, 156}, .line = {130, 128, 122}},
-    {.name = "trim", .base = {92, 84, 100}, .line = {128, 118, 138}},
-    {.name = "pad", .base = {70, 170, 96}, .line = {190, 240, 200}},
-    {.name = "zone", .base = {226, 204, 84}, .line = {255, 244, 180}},
+    {
+        .name = "floor",
+        .textureSet = "Concrete016",
+        .repeatUnits = kTextureRepeatUnits,
+        .base = {104, 106, 110},
+        .line = {76, 78, 82},
+    },
+    {
+        .name = "wall",
+        .textureSet = "MetalPlates009",
+        .repeatUnits = kTextureRepeatUnits,
+        .base = {164, 162, 156},
+        .line = {130, 128, 122},
+    },
+    {
+        .name = "trim",
+        .textureSet = "MetalPlates004",
+        .repeatUnits = kTextureRepeatUnits,
+        .base = {92, 84, 100},
+        .line = {128, 118, 138},
+    },
+    {
+        .name = "pad",
+        .textureSet = "",
+        .repeatUnits = kGridRepeatUnits,
+        .base = {70, 170, 96},
+        .line = {190, 240, 200},
+    },
+    {
+        .name = "zone",
+        .textureSet = "",
+        .repeatUnits = kGridRepeatUnits,
+        .base = {226, 204, 84},
+        .line = {255, 244, 180},
+    },
+    {.name = "sky", .textureSet = "", .repeatUnits = kGridRepeatUnits, .base = {}, .line = {}},
 };
-static_assert(std::size(kMaterials) == kMaterialCount);
+static_assert(std::size(kMaterials) == kMaterialCount + 1);
 
-constexpr std::string_view kSkyName = "sky";
 constexpr uint8_t kOpaque = 255;
 constexpr std::size_t kTexelBytes = 4;
 
 } // namespace
 
+std::span<const MaterialRow> materialRows() { return kMaterials; }
+
+const MaterialRow &materialRow(Material material) {
+    return kMaterials[static_cast<std::size_t>(material)];
+}
+
 std::optional<Material> materialOf(std::string_view name) {
-    if (name == kSkyName) {
-        return std::nullopt;
-    }
     for (std::size_t index = 0; index < std::size(kMaterials); ++index) {
         if (kMaterials[index].name == name) {
-            return static_cast<Material>(index);
+            // The last row is `sky`, which is no `Material`.
+            return index < kMaterialCount ? std::optional(static_cast<Material>(index))
+                                          : std::nullopt;
         }
     }
     return Material::Wall;
 }
 
 std::vector<uint8_t> gridTexture(Material material) {
-    const MaterialRow &row = kMaterials[static_cast<std::size_t>(material)];
+    const MaterialRow &row = materialRow(material);
     std::vector<uint8_t> pixels;
     pixels.reserve(kTexelBytes * kGridTextureSize * kGridTextureSize);
     for (int y = 0; y < kGridTextureSize; ++y) {

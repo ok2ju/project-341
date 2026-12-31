@@ -322,6 +322,18 @@ blender --list <file>                             # prints the nodes, triangles,
 blender --check assets/models/weapon_base.glb     # the same, and fails without `muzzle` or `grip` or above 20,000 triangles
 ```
 
+A texture set in `assets/textures/<set>/` is three images of one surface of ambientcg.com, copied and renamed but not changed. The folder has the name of the set on that site. Download the "1K-PNG" zip from `https://ambientcg.com/a/<set>` into `art/ambientcg/`, unpack it into its own folder there, then copy the three images:
+
+```
+unzip -q art/ambientcg/<set>_1K-PNG.zip -d art/ambientcg/<set>
+mkdir -p assets/textures/<set>
+cp art/ambientcg/<set>/<set>_1K-PNG_Color.png assets/textures/<set>/albedo.png
+cp art/ambientcg/<set>/<set>_1K-PNG_NormalGL.png assets/textures/<set>/normal.png    # not NormalDX: green must be up
+cp art/ambientcg/<set>/<set>_1K-PNG_Roughness.png assets/textures/<set>/roughness.png
+```
+
+The table in `src/render/material.cpp` names the set of each material. An image that is missing or broken stops the start of the game with a message that names the file.
+
 Every file under `assets/textures`, `assets/models` and `assets/sky` needs a row in `assets/sources.toml`: its pack with the address, the file inside the pack, the licence and the day of the download. The macOS CI job checks the rows:
 
 ```

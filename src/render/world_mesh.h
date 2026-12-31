@@ -11,8 +11,10 @@ namespace p341 {
 
 struct WorldVertex {
     glm::vec3 position{0.0f};
-    glm::vec3 normal{0.0f}; // of the plane of the face
-    glm::vec2 uv{0.0f};     // 1 is one cell of the grid texture
+    glm::vec3 normal{0.0f};    // of the plane of the face
+    glm::vec2 uv{0.0f};        // 1 is one repeat of the texture of the material
+    glm::vec3 tangent{0.0f};   // in the face, where u grows. Zero for a box or a sphere
+    glm::vec3 bitangent{0.0f}; // in the face, where v grows. Zero for a box or a sphere
 };
 
 // One draw call.

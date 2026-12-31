@@ -110,7 +110,7 @@ add_library(miniaudio STATIC "${miniaudio_SOURCE_DIR}/miniaudio.c")
 target_include_directories(miniaudio SYSTEM PUBLIC "${miniaudio_SOURCE_DIR}")
 target_compile_options(miniaudio PRIVATE ${P341_NO_WARNINGS})
 
-# stb_truetype and stb_image_write: stb_impl.c holds the two implementations.
+# stb_truetype, stb_image_write and stb_image: stb_impl.c holds the three implementations.
 add_library(stb STATIC stb_impl.c)
 target_include_directories(stb SYSTEM PUBLIC "${stb_SOURCE_DIR}")
 target_compile_options(stb PRIVATE ${P341_NO_WARNINGS})
