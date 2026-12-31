@@ -53,3 +53,14 @@ TEST_CASE("options: --headless with --screenshot or --size alone names --headles
         CHECK(result.message.starts_with("--headless "));
     }
 }
+
+// T42. --version has no value. It is no match flag, so it does not start a match.
+TEST_CASE("options: --version takes no value and is no match flag") {
+    const std::vector<std::string_view> args = {"--version", "--ticks", "10"};
+    const ParseResult result = parseArgs(args);
+    REQUIRE(result.ok);
+    CHECK(result.options.showVersion);
+    CHECK(result.options.ticks == 10);
+    CHECK_FALSE(result.options.matchFlag);
+    CHECK_FALSE(parseArgs({}).options.showVersion);
+}

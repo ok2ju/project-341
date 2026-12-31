@@ -1,11 +1,13 @@
 # Builds and tests the game on macOS and Windows, debug and release (T41, decisions 187 and 646).
-# The job macos-debug also runs the style checks of PLAN 11. The job windows-release uploads the
-# release zip.
+# The job macos-debug also runs the style checks of PLAN 11. The two release jobs upload the files
+# of the release zips and the debug symbols. For a tag v<version> the job release publishes the
+# zips as a GitHub Release (T42, decisions 652 to 656).
 name: ci
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -64,6 +66,8 @@ jobs:
           if "${{ matrix.preset }}"=="release" findstr /C:"team A won" build\release\Testing\Temporary\LastTest.log || exit /b 1
           rem The files of the release zip: the executable and assets/ (the install rules of CMakeLists.txt).
           if "${{ matrix.preset }}"=="release" cmake --install build\release --prefix build\zip --component game || exit /b 1
+          rem The PDB decodes the stack addresses of a crash log (decision 652).
+          if "${{ matrix.preset }}"=="release" cmake --install build\release --prefix build\symbols --component symbols || exit /b 1
       # The artifact is a zip of the folder.
       - name: Upload the release zip
         if: matrix.preset == 'release'
@@ -71,6 +75,13 @@ jobs:
         with:
           name: windows-release
           path: build/zip
+          if-no-files-found: error
+      - name: Upload the symbols
+        if: matrix.preset == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-symbols
+          path: build/symbols
           if-no-files-found: error
 
   macos:
@@ -122,6 +133,35 @@ jobs:
       - name: Wins of the match test
         if: matrix.preset == 'release'
         run: grep 'team A won' build/release/Testing/Temporary/LastTest.log
+      # The macOS app of the release zip (decision 656): the install rules of CMakeLists.txt build
+      # the app folder. The dSYM decodes the stack addresses of a crash log. The app is signed ad
+      # hoc. ditto makes the zip here, because a workflow artifact does not keep file modes
+      # (README of actions/upload-artifact), and the app needs its executable bit. Without
+      # --norsrc and --noextattr the zip holds a "._" file for each file with an extended
+      # attribute, and after unzip those files break the signature.
+      - name: Stage, sign and zip the app
+        if: matrix.preset == 'release'
+        run: |
+          cmake --install build/release --prefix build/zip --component app
+          mkdir -p build/symbols build/artifact
+          dsymutil build/zip/*.app/Contents/MacOS/* -o build/symbols/game.dSYM
+          codesign --force --sign - build/zip/*.app
+          codesign --verify --strict build/zip/*.app
+          ditto -c -k --norsrc --noextattr build/zip build/artifact/macos-arm64.zip
+      - name: Upload the app zip
+        if: matrix.preset == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-release
+          path: build/artifact
+          if-no-files-found: error
+      - name: Upload the symbols
+        if: matrix.preset == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-symbols
+          path: build/symbols
+          if-no-files-found: error
       - name: Format check
         if: matrix.preset == 'debug'
         run: cmake --build --preset debug --target format-check
@@ -138,3 +178,45 @@ jobs:
           if git ls-files --eol | grep -E '^i/(crlf|mixed)'; then
             exit 1
           fi
+
+  # Publishes the two zips for a tag v<version> (decision 655). It needs all four build jobs, so
+  # a release holds only files that passed the tests. No other job can write to the repository.
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      # The start of both zip names: <repository>-<tag>.
+      ZIP_PREFIX: ${{ github.event.repository.name }}-${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      # Fails when the tag is not the version of CMakeLists.txt (decision 653). The check also
+      # limits the tag to letters, digits, dots and hyphens.
+      - name: The tag fits the version
+        run: python3 tools/check_tag.py "$GITHUB_REF_NAME"
+      # One artifact that is named goes straight into `path` (README of actions/download-artifact).
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-release
+          path: release/windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-release
+          path: release/macos
+      - name: Name the zips
+        run: |
+          (cd release/windows && zip -q -r "../$ZIP_PREFIX-windows-x64.zip" .)
+          mv release/macos/macos-arm64.zip "release/$ZIP_PREFIX-macos-arm64.zip"
+          ls -l release
+      # A tag with a suffix, as in v1.2.3-rc1, gives a prerelease.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" release/*.zip --verify-tag --generate-notes $prerelease

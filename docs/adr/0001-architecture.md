@@ -37,7 +37,7 @@ What this buys:
 | Bots must be fair opponents and teammates | PLAN 9 | Bots use the player's input path and see only what they perceive |
 | 12 characters, 36 skills and 13 weapons arrive in three steps | PLAN 8, 12, 14 | Data rows, and code only per kind, delivery and effect |
 | Tests are written before the code | PLAN 11 | A test must reach any situation in one step: the state can be written back |
-| Develop on macOS, ship on Windows | PLAN 1, 2 | One graphics API that both support; platform code only in `app` |
+| Develop on macOS, ship on Windows | PLAN 1, 2 | One graphics API that both support; platform code only in `app`, in the crash log of `core`, and where a third-party call needs a wide path |
 | Work is done one ticket at a time | PLAN 12 | Module boundaries that a machine checks, and written contracts |
 | Multiplayer may come later | PLAN 1 | State is a copyable snapshot; input is a small command |
 
@@ -90,7 +90,7 @@ Each module is a folder under `src/` and one CMake static library.
 
 | Module | Responsibility | May use | Third-party libraries |
 | --- | --- | --- | --- |
-| `core` | Maths helpers, PCG32 generator, logging, TOML config reading and writing | nothing | glm, toml++ |
+| `core` | Maths helpers, PCG32 generator, logging, the crash log, TOML config reading and writing | nothing | glm, toml++ |
 | `map` | Parse the `.map` file. Build brush planes, bevel planes, faces and the collision grid. Hold the entities. Report the map errors | core | glm |
 | `sim` | `World`: movement, collision traces, player collision, weapons, skills, rounds, the zone, events, state hash. The character, skill and weapon tables. The draft functions | core, map | glm |
 | `bots` | Navigation graph, path follower, perception, team plan, decisions, aiming and gunplay. Output is `UserCmd` | core, map, sim | glm |
@@ -101,7 +101,7 @@ Each module is a folder under `src/` and one CMake static library.
 
 "Read only" means the module receives `const` references and has no way to change the world.
 
-Other top-level folders: `tests/` (doctest; `tests/acceptance/<ticket>/` and `tests/support/` are described in section 13), `tools/` (Python 3, standard library only), `assets/` (maps, shaders, sounds, fonts, config), `docs/`.
+Other top-level folders: `tests/` (doctest; `tests/acceptance/<ticket>/` and `tests/support/` are described in section 13), `tools/` (Python 3, standard library only), `assets/` (maps, shaders, sounds, fonts, icons, config), `docs/`.
 
 ## 5. Dependency rules
 
@@ -545,10 +545,10 @@ The match phases (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) belong to `sim`. 
 - **Time.** Only `app` reads the clock. `sim` and `bots` count ticks. The draft functions read no clock.
 - **Seeds.** A match has one seed, from `--seed` or from the clock when the match starts. The world generator, the bot generators, the team generators and the auto-draft are all seeded from it.
 - **Errors.** Loaders return an error value with a message: `loadMap` and `World::load`. A startup failure (no OpenGL context, bad map, a map that does not fit the match) is logged, shown in a message box, and ends with a non-zero exit code. Assertions guard programmer errors in debug builds.
-- **Logging.** `core` writes log lines to stderr and to a file in the settings folder.
+- **Logging.** `core` writes log lines to stderr and to a file in the settings folder. On a crash `core` appends one `[crash]` block to that file and exits with code 3 (decision 652). At the start `app` keeps the log of the run before as `<executable>.previous.log`.
 - **Settings.** `core` reads and writes TOML. `app` owns the settings values. An invalid value falls back to its default with a log line. PLAN 10 lists the settings.
-- **Files.** Assets load from the `assets` folder next to the executable (`SDL_GetBasePath`). Settings and logs go to `SDL_GetPrefPath`. Tests get the asset folder through a compile definition from CMake.
-- **Names.** The display name, executable name and settings folder come from one CMake-generated header (PLAN 1).
+- **Files.** Assets load from the `assets` folder in the folder that `SDL_GetBasePath` returns: next to the executable, or `Contents/Resources` in the macOS app. Settings and logs go to `SDL_GetPrefPath`. Tests get the asset folder through a compile definition from CMake.
+- **Names.** The display name, executable name, settings folder and version come from one CMake-generated header (PLAN 1).
 - **Terms.** "Skill" is a character ability. The level of a bot is "difficulty" in every name in the code (PLAN 1).
 
 ## 13. Build and tests

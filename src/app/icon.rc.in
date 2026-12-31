@@ -1,0 +1,3 @@
+// CMake writes icon.rc from this template. The resource compiler of Windows puts the icon into
+// the executable, and SDL takes the window icon from there (decision 656).
+1 ICON "@PROJECT_SOURCE_DIR@/assets/icons/icon.ico"

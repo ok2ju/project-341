@@ -20,7 +20,9 @@ namespace {
 constexpr int kMinDifficulty = 1;
 constexpr int kMaxDifficulty = 5;
 
-constexpr std::string_view kHeadlessFlag = "--headless"; // the only flag with no value
+// The two flags with no value.
+constexpr std::string_view kHeadlessFlag = "--headless";
+constexpr std::string_view kVersionFlag = "--version";
 
 // The flags read so far. The difficulty of one team wins over --skill in any order, so the three
 // values stay apart until the end.
@@ -300,6 +302,10 @@ ParseResult parseArgs(std::span<const std::string_view> args) {
         const std::string name(args[index++]);
         if (name == kHeadlessFlag) {
             parsed.options.headless = true;
+            continue;
+        }
+        if (name == kVersionFlag) {
+            parsed.options.showVersion = true;
             continue;
         }
         const auto *const flag = std::ranges::find(kFlags, name, &Flag::name);

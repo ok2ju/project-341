@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.26)
 
-project(project-341 LANGUAGES C CXX)
+# The macOS build is arm64 only (decision 654). Both lines must come before project(). FORCE: a
+# build tree from before these lines holds an empty cache entry.
+# The oldest macOS is 26.0: `std::from_chars` for a double (src/map/map.cpp) is in the system
+# library from macOS 26.0 on, and the compiler refuses an older target.
+set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "The architecture of the macOS build" FORCE)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "26.0" CACHE STRING "The oldest macOS that runs the game" FORCE)
+
+# The version of the game. This is its only definition (decision 653): the code reads it from
+# "core/names.h", and tools/check_tag.py compares a release tag with this line.
+project(project-341 VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,6 +26,8 @@ endif()
 set(P341_EXECUTABLE_NAME "project341")
 set(P341_SETTINGS_ORG "${PROJECT_NAME}")
 set(P341_SETTINGS_APP "${PROJECT_NAME}")
+# The identifier of the macOS app (decision 656).
+set(P341_BUNDLE_ID "io.github.ok2ju.${PROJECT_NAME}")
 
 option(P341_SANITIZE "Build project code with AddressSanitizer and UBSan" OFF)
 option(P341_LINT "Run clang-tidy on the code under src/" OFF)
@@ -60,6 +71,17 @@ endfunction()
 # every target, also the third-party libraries: one program cannot mix two runtimes.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# Release builds carry debug information, so the stack addresses of a crash log can be decoded
+# from the PDB or the dSYM that CI keeps (decision 652). The optimisation flags do not change.
+if(MSVC)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "ProgramDatabase")
+    # /DEBUG alone switches /OPT:REF and /OPT:ICF off, which a release link has by default.
+    string(APPEND CMAKE_EXE_LINKER_FLAGS_RELEASE " /DEBUG /OPT:REF /OPT:ICF")
+else()
+    string(APPEND CMAKE_C_FLAGS_RELEASE " -g")
+    string(APPEND CMAKE_CXX_FLAGS_RELEASE " -g")
+endif()
+
 add_subdirectory(third_party)
 add_subdirectory(src)
 
@@ -87,11 +109,37 @@ add_custom_target(p341_assets ALL
     VERBATIM)
 add_dependencies(${P341_EXECUTABLE_NAME} p341_assets)
 
-# The files of a release zip: the executable with assets/ beside it. CI stages them with
+# The files of a release zip: the executable with assets/ beside it, the player README.md and the
+# licence list. CI stages them with
 # `cmake --install build/release --prefix <folder> --component game`. The component keeps the
-# install rules of the third-party projects out of the zip.
+# install rules of the third-party projects out of the zip. assets/icons holds the icon files of
+# the executable and of the macOS app, which the game does not load.
 install(TARGETS ${P341_EXECUTABLE_NAME} RUNTIME DESTINATION . COMPONENT game)
-install(DIRECTORY assets DESTINATION . COMPONENT game PATTERN ".gitkeep" EXCLUDE)
+install(DIRECTORY assets DESTINATION . COMPONENT game
+    PATTERN ".gitkeep" EXCLUDE PATTERN "icons" EXCLUDE)
+install(FILES README.md THIRD_PARTY.md DESTINATION . COMPONENT game)
+
+# The PDB of the Windows executable, which decodes the addresses of a crash log (decision 652).
+if(MSVC)
+    install(FILES "$<TARGET_PDB_FILE:${P341_EXECUTABLE_NAME}>" DESTINATION . COMPONENT symbols)
+endif()
+
+# The macOS app (decision 656): `cmake --install build/release --prefix <folder> --component app`.
+# The target is no MACOSX_BUNDLE, so that build/<preset>/<executable> stays the program of every
+# command. SDL_GetBasePath returns Contents/Resources inside an app, so assets/ goes there.
+if(APPLE)
+    set(p341_app_contents "${P341_DISPLAY_NAME}.app/Contents")
+    configure_file(src/app/Info.plist.in "${CMAKE_BINARY_DIR}/generated/Info.plist" @ONLY)
+    install(TARGETS ${P341_EXECUTABLE_NAME}
+        RUNTIME DESTINATION "${p341_app_contents}/MacOS" COMPONENT app)
+    install(DIRECTORY assets DESTINATION "${p341_app_contents}/Resources" COMPONENT app
+        PATTERN ".gitkeep" EXCLUDE PATTERN "icons" EXCLUDE)
+    install(FILES assets/icons/icon.icns
+        DESTINATION "${p341_app_contents}/Resources" COMPONENT app)
+    install(FILES "${CMAKE_BINARY_DIR}/generated/Info.plist"
+        DESTINATION "${p341_app_contents}" COMPONENT app)
+    install(FILES README.md THIRD_PARTY.md DESTINATION . COMPONENT app)
+endif()
 
 # Formatting (PLAN 11): `format` rewrites the project code, `format-check` fails on any
 # difference. Both exist on macOS only, where clang-format is the Homebrew LLVM above.
