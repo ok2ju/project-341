@@ -12,7 +12,7 @@ the six rows, the new deliveries, effects and weapon kinds, the damage steps and
 
 ## Night design (owner review pending)
 
-Claude drafted this section on 2026-12-30 under decision 461. It counts as approved rows and rules of PLAN 8, 9, 10 and 14 for this ticket until the owner changes it. PLAN itself does not change. Every number is **[tune]**. The gate T35 copies its values from here.
+Claude drafted this section on 2026-12-30 under decision 461. It counts as approved rows and rules of PLAN 8, 9, 10 and 14 for this ticket until the owner changes it. PLAN itself does not change. Approved by the owner on 2026-12-31 (decision 667): its rows and rules are now in PLAN 8 and 14, and PLAN holds them. The heading stays, because T35 cites it by name. Every number is **[tune]**. The gate T35 copies its values from here.
 
 The six characters are Pike, Dune, Rook, Vale, Ember and Quill. Reason: they are the last six archetype lines of PLAN 14, and no line needs a change. The section "Night design" of T32 and decisions 548 to 561 stay valid. This section names only what is new or different.
 
@@ -535,6 +535,6 @@ Kills with each weapon.
 - Locked tests of older tickets: T28 (commit 38a403e) changed in the step "unlock", before the code. Decision 570 has the reason. The code step changed none.
 - **RULE CHANGE, decision 564:** five rules of PLAN 9 for bots. The design of the ticket has the reasons.
 - **Not verified:** how the skills, the weapons and the looks feel in play, and how a strip looks. T35 judges them.
-- Decisions 563 to 573 are in `docs/DECISIONS.md`. All are night choices, owner review pending. T35 has the numbers to try.
+- Decisions 563 to 573 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665). T35 has the numbers to try.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

@@ -173,7 +173,7 @@ Run on the development Mac on 2026-12-30, in a night run, before the commit of t
 - The dependency sources of `build/lint` were missing. `cmake --preset lint` downloaded the pinned versions again. No dependency changed.
 - **Not verified:** how sensible the skill use looks in play. T31 judges it.
 - **Open for the owner:** Float does nothing for a bot that stays on the ground (decision 539). A bot in a fight retreats only at health 13 or less (decision 540).
-- Decisions 526 to 547 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 526 to 547 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - The code: `src/bots/skill_use.h`, `src/bots/skill_use.cpp` and `tests/skill_use_test.cpp` are new. Changed: `skill` and `weapon` in `src/sim`, `bot`, `gunner` and `perception.h` in `src/bots`, `src/CMakeLists.txt`, `tests/gunner_test.cpp`, `tests/CMakeLists.txt` and `docs/BUILDING.md`.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

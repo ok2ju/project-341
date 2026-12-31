@@ -1,6 +1,6 @@
 # T25 Gate: bots
 
-Status: needs-owner-check
+Status: done
 Depends on: T18, T19, T20, T21, T22, T23, T24
 Read: PLAN sections 8, 9
 
@@ -100,6 +100,8 @@ The bot thresholds 0.02 and 900 (section 9):
 
 ### Final values
 
+The owner closed the gate on 2026-12-31 with the current values (decision 667). No value changed: the final values are the values under "Values to try" above. PLAN holds them already, so PLAN does not change for this gate.
+
 ## Test scenarios
 
 none
@@ -109,7 +111,9 @@ none
 - [x] [manual] The slot-order measurement of section 8 is in the ticket: in 20 headless matches at equal difficulty with seeds 1 to 20, team A wins 14 or fewer, or a new ticket for the tick order exists.
   - Command: `build/release/project341 --headless --seed 1 --skill 3 --ticks 4000000`.
   - Pass: the first 20 letters of `winners` hold 14 or fewer `a`. With fewer than 20 letters, run again with more ticks.
-- [ ] [owner] OWNER CHECK: 5v5 with the base weapon only is fun, and difficulty 3 is a fair and believable opponent.
+- [x] [owner] OWNER CHECK: 5v5 with the base weapon only is fun, and difficulty 3 is a fair and believable opponent.
+
+Closed by the owner on 2026-12-31 with the current values (decision 667). The text below is the guide for the play sessions.
 
 OWNER: Build in release: `cmake --preset release`, then `cmake --build --preset release`. This gate has no Windows checklist (decision 188). To play on Windows, run both commands from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`).
 
@@ -185,3 +189,4 @@ tick_ms_max=3.31
 - Shorter runs for the session notes, seed 1: difficulty 1 with `--rounds 2` and 150,000 ticks gave 21 rounds (about 57 s each), and difficulty 5 with the same flags gave 27 rounds (about 44 s each). Both had `invalid=0`.
 - Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried.
 - Windows: not verified. `gh run list` failed in the sandbox of Claude with a certificate error (`x509: OSStatus -26276`).
+- The OWNER CHECK: closed by the owner on 2026-12-31 with the current values (decision 667). Claude saw no play session. `ctest --preset release -j 12` passed on the same code on 2026-12-31: 1053 tests, 0 failed. The open points of this gate that the owner did not name stay as the game has them.

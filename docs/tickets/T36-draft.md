@@ -69,14 +69,14 @@ A Python copy of the generator checked the limits of the shares, with stream 13,
 ## Results
 
 - `ctest --preset debug -L T36-draft` and `ctest --preset release -L T36-draft`: `100% tests passed out of 15`, the 14 tests of the table and the build test.
-- **RULE CHANGE, owner review pending (decision 582).** With ten different characters, the smoke test of T23 failed: 22 stuck events for seed 3, and the limit is 20. Most of these events were bots that turned round and were not blocked. A bot that was 32 units away and is back only because its destination moved is no longer stuck. The seeds 1, 2 and 3 count 2, 8 and 4 events now, and 11, 19 and 22 with the old rule. The limit did not change, but the rule also defines what the check counts, so please review it.
+- **RULE CHANGE, accepted by the owner on 2026-12-31 (decisions 582 and 665).** With ten different characters, the smoke test of T23 failed: 22 stuck events for seed 3, and the limit is 20. Most of these events were bots that turned round and were not blocked. A bot that was 32 units away and is back only because its destination moved is no longer stuck. The seeds 1, 2 and 3 count 2, 8 and 4 events now, and 11, 19 and 22 with the old rule. The limit did not change, but the rule also defines what the check counts, so please review it.
 - Rules of the plan: `ctest --preset release -L "T24-spectating-and-team-display|T26-characters-and-loadout"` gave `100% tests passed out of 56`. The tests of T22 and T23 pass in the full release run. The match test of T22 prints `team A won 20 of 20 matches`. The smoke test of T23 passes with 0 of 982, 1 of 1,052 and 0 of 967 trips over 15 s for the seeds 1, 2 and 3.
 - `./build/release/project341 --headless --ticks 75000 --seed 1`: exit code 0, `invalid=0`, `stuck=2`, `tick_ms_p99=0.37`, `rounds_a=8`, `rounds_b=4`, `kills_a=47`, `kills_b=29`.
 - All tests: `ctest --preset debug` gave `100% tests passed out of 965`, `ctest --preset release` gave `100% tests passed out of 984`. Both builds have no compiler warning. `format-check` and the `lint` build are clean.
 - `git diff 4883104 -- tests/acceptance/T36-draft/` printed nothing, and `git status --porcelain` of that folder printed nothing. No locked test of an older ticket changed.
 - `tests/path_follower_test.cpp` changed with the stuck rule: four new cases. No older case changed. The code review narrowed the rule of the ship step, which missed bots that were really blocked (decision 582).
 - Windows not verified. Another compiler can give other stuck counts, because the matches are chaotic. The highest count of the seeds 1 to 12 is 8.
-- Decisions 574 to 583 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 574 to 583 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - Commit: `tools/night.py` makes it after this step.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

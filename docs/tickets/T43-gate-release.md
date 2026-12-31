@@ -41,7 +41,7 @@ This is the section "Night design (owner review pending)" of T39 (decision 623).
 | 13 | Zone room, south-west | -160, -160, 192 | 216 232 255 | 448 |
 | 14 | Zone room, south-east | 160, -160, 192 | 216 232 255 | 448 |
 
-The sun and the ambient light (decision 621, a night choice, owner review pending), in `src/render/lighting.h`:
+The sun and the ambient light (decision 621, a night choice that the owner accepted on 2026-12-31, decision 665), in `src/render/lighting.h`:
 
 | Constant | Value |
 | --- | --- |
@@ -73,7 +73,7 @@ The owner closed the gate on 2026-12-31 with the current values (decision 662). 
 - The light list: the 14 lights of the table above. PLAN 7 holds them.
 - The quality levels: low and high, default high. PLAN 10 holds them.
 - The draft weights: 1.0 for each of the 12 characters, the default of PLAN 14.
-- The sun and the ambient light did not change. Decision 621 stays a night choice, owner review pending.
+- The sun and the ambient light did not change. Decision 621 was a night choice then. The owner accepted it later on 2026-12-31 (decision 665).
 
 ## Test scenarios
 
@@ -171,10 +171,10 @@ OWNER: Open points that this gate can decide.
 
 - T39, OWNER line: approve the light list above. Closed on 2026-12-31: approved (decision 663).
 - T40, OWNER line: the seed and the tick count of the benchmark. Closed on 2026-12-31: seed 1 and 7500 ticks are approved (decision 664).
-- The decisions 617 to 622 and 624 to 628 (T39) and 630 to 645 (T40) are night choices, owner review pending. Still open. The proposed text for PLAN and the ADR stands at the end of each section of `docs/DECISIONS.md`.
-- The console window on Windows: keep it, or hide it. To hide it is a change of behaviour and needs a ticket. The owner named no change.
-- The draft screen shows no turn of the bot captain and not the result of the coin. The owner named no change.
-- The gates T25, T31, T33 and T35 are still open. A change of a value there changes the fights that you see here.
+- The decisions 617 to 622 and 624 to 628 (T39) and 630 to 645 (T40) were night choices. The owner accepted them on 2026-12-31 (decision 665). The proposed text for PLAN and the ADR stands at the end of each section of `docs/DECISIONS.md`.
+- The console window on Windows: keep it, or hide it. To hide it is a change of behaviour and needs a ticket. The owner asked for that ticket on 2026-12-31: T45 (decision 668).
+- The draft screen shows no turn of the bot captain and not the result of the coin. The owner keeps it (decision 666).
+- The gates T25, T31, T33 and T35: closed by the owner on 2026-12-31 with the current values (decision 667).
 
 OWNER: The values. All of them are compiled in or part of the map: name the variant, and Claude changes the number, builds and tells you to start the game again.
 

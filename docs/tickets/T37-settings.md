@@ -85,7 +85,7 @@ A reference implementation of the Interface was written in a temporary folder ou
 - No test covers the use of the settings in `app.cpp`: which setting reaches which user, the window mode and vsync. No run checked a resolution other than the desktop mode, a binding on a real key or mouse button, or the FPS text on a display.
 - The game starts in fullscreen from now on, as PLAN 10 says. `docs/BUILDING.md`, "Settings", describes the file.
 - Windows not verified. The rename over an existing settings file is the part to watch there.
-- Decisions 584 to 597 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 584 to 597 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - Commit: `tools/night.py` makes it after this step.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

@@ -96,5 +96,5 @@ Run on the development Mac on 2026-12-29, in a night run, before the commit of t
 - Windows not verified. The match case needs a bot that kills the human in round 1 with seed 341. Another compiler can give another fight. The case then fails with a message that asks for another seed.
 - One locked test of an older ticket changed before the code: `tests/acceptance/T15-hud/huds.h`, commit e248f8e (decision 448). No assertion changed.
 - For the owner: the match case loads `field.map` from the locked folder of T22, as the T23 tests do. PLAN 11 wants a map that several tickets share in `tests/support/maps/`. A move needs the unlock steps for T22, T23 and T24.
-- Decisions 442 to 459 are in `docs/DECISIONS.md`. 449 to 459 are night choices, owner review pending.
+- Decisions 442 to 459 are in `docs/DECISIONS.md`. 449 to 459 were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - The code: `src/app/spectator.h` and `.cpp` are new. Changed: `app` and `loop` in `src/app`, `camera` and `renderer` in `src/render`, `hud` in `src/ui`, and `world` in `src/sim`, which only makes the spawn point of a player public.

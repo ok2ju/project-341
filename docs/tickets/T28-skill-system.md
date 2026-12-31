@@ -141,7 +141,7 @@ Run on the development Mac on 2026-12-29, in a night run, before the commit of t
 - `tests/support/neutral_config.h` changed: `skillsOn` is false in the neutral config.
 - **Not verified:** how the skills feel in play. They have no picture and no sound before T29, and the bots use none before T30. T31 judges them.
 - **Open for the owner:** a crouched player in Slow field nearly stands still (decision 501). A Dash or a Shove that points into the ground becomes horizontal speed, and very close to the vertical it lifts the player off the ground (decision 507).
-- Decisions 488 to 507 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 488 to 507 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - The code: `src/sim/skill.h` and `skill.cpp` are new. Changed: `character`, `game_event.h`, `match_config.h`, `move`, `weapon`, `world` and `world_state.h` in `src/sim`, and `sounds.cpp` in `src/audio`.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.

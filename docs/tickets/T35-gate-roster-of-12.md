@@ -1,6 +1,6 @@
 # T35 Gate: roster of 12
 
-Status: needs-owner-check
+Status: done
 Depends on: T34
 Read: PLAN sections 8, 14
 
@@ -15,7 +15,7 @@ Read: PLAN sections 8, 14
 
 the rows of the six new characters.
 
-Current numbers, copied from the section "Night design (owner review pending)" of T34. PLAN does not have them yet. Every number is **[tune]**.
+Current numbers, copied from the section "Night design (owner review pending)" of T34. PLAN 8 and 14 hold them since 2026-12-31 (decision 667). Every number is **[tune]**.
 
 #### Skill rows
 
@@ -130,13 +130,17 @@ In six matches of 75,000 ticks the bots killed nobody with the thumper and one p
 
 ### Final values
 
+The owner closed the gate on 2026-12-31 with the current values (decision 667). No value changed: the final values are the rows of Pike, Dune, Rook, Vale, Ember and Quill under "Values to try" above, the night design of T34. They go into PLAN 8 and 14 with this answer (decisions 563 and 667).
+
 ## Test scenarios
 
 none
 
 ## Acceptance checks
 
-- [ ] [owner] OWNER CHECK: the 12 characters are distinct, fair and fun.
+- [x] [owner] OWNER CHECK: the 12 characters are distinct, fair and fun.
+
+Closed by the owner on 2026-12-31 with the current values (decision 667). The text below is the guide for the play sessions.
 
 OWNER: Build in release: `cmake --preset release`, then `cmake --build --preset release`. This gate has no Windows checklist (decision 188). To play on Windows, run both commands from the "x64 Native Tools Command Prompt for VS 2022" (`docs/BUILDING.md`). In the commands below, use `build\release\project341.exe` in place of `./build/release/project341`.
 
@@ -146,7 +150,7 @@ OWNER: What the build has. Claude read this from the code and did not see the ga
 - Skill keys: Q is Movement, E is Control, F is Protect. 1 is the base weapon and 2 is the signature weapon. None of the six new weapons has a zoom. The other keys are as in T25.
 - There is no menu and no Esc yet: close the window to quit.
 - A skill that finds no target does nothing and starts no cooldown.
-- The rows of the six characters are a night design (decision 563). PLAN does not have them until you accept them.
+- The rows of the six characters are a night design (decision 563). PLAN did not have them until the owner accepted them on 2026-12-31 (decision 667).
 
 OWNER: Sessions 1 to 6, each new character alone on the map. No round ends, so ammunition does not come back: start again for a fresh state. Skills that need a teammate or an enemy do nothing here. Session 13 is for them.
 
@@ -252,3 +256,4 @@ Rounds that the character of the row won, to rounds that the character of the co
 - Stuck events in these 132 runs: 11.4 on average for 75000 ticks. The limit of the match test, under 20, holds for its own line-ups and seeds only. 8 of the 132 runs have 20 or more, and the most is 32 (Dune against Ember). Their causes were not examined; `docs/BACKLOG.md` has two known causes from T32.
 - Claude did not open the window: the sandbox of Claude has no display. No item of the checklist was tried, and the commands with `--bots 0` did not run, because `--headless` does not go with them. What the text above says about looks and reach comes from the code and from T34.
 - Windows: not verified.
+- The OWNER CHECK: closed by the owner on 2026-12-31 with the current values (decision 667). Claude saw no play session. `ctest --preset release -j 12` passed on the same code on 2026-12-31: 1053 tests, 0 failed. The open points of this gate that the owner did not name stay as the game has them.

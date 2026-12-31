@@ -128,7 +128,7 @@ Run on the development Mac on 2026-12-29, in a night run, before the commit of t
 - Until T27 the scatter gun fires one weak trace, and the long rifle has no zoom.
 - The bots keep the base weapon in hand until T30.
 - `python3 tools/gen_sounds.py` wrote one new file, `assets/sounds/weapon_switch.wav`. The other 14 files did not change.
-- Decisions 462 to 475 are in `docs/DECISIONS.md`. All are night choices, owner review pending.
+- Decisions 462 to 475 are in `docs/DECISIONS.md`. All were night choices. The owner accepted them on 2026-12-31 (decision 665).
 - The code: `character` and `draft` in `src/sim` are new. Changed: `weapon`, `world`, `world_state.h`, `match_config.h` and `game_event.h` in `src/sim`, `options` and `match` in `src/app`, `sounds` in `src/audio`, `hud` in `src/ui`, and `tools/gen_sounds.py`.
 
 - Window run by `tools/night.py`: `build/debug/project341 --seed 1 --ticks 1250` gave exit code 0 and no `GL error` line.
