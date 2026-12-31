@@ -119,7 +119,7 @@ TEST_CASE("image: a JPEG gives its four corner colours with the top row first") 
 }
 
 // Criterion R1, and the worry "a grey image that is read as red only".
-TEST_CASE("image: a PNG with one channel gives the grey in red, green and blue") {
+TEST_CASE("image: a PNG with one channel gives the grey in red and green and blue") {
     const Image image = goodImage("grey.png");
 
     checkSize(image, 3, 2);

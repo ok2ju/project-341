@@ -20,7 +20,7 @@ std::string pathOf(std::string_view set, std::string_view file) {
 } // namespace
 
 // Criteria A2 and R3 (PLAN 7 and 10, decision 228).
-TEST_CASE("materials: each name has one row, and pad, zone and sky have no texture set") {
+TEST_CASE("materials: each name has one row and pad and zone and sky have no texture set") {
     for (const std::string_view name : {"floor", "wall", "trim", "pad", "zone", "sky"}) {
         CAPTURE(name);
         CHECK(std::ranges::count(materialRows(), name, &MaterialRow::name) == 1);
@@ -53,7 +53,7 @@ TEST_CASE("materials: each name has one row, and pad, zone and sky have no textu
 }
 
 // Criterion A2. The files are those of `assets/`.
-TEST_CASE("materials: the three images of floor, wall and trim load and are 1024 x 1024") {
+TEST_CASE("materials: the three images of floor and wall and trim load and are 1024 x 1024") {
     for (const Material material : {Material::Floor, Material::Wall, Material::Trim}) {
         const MaterialRow &row = materialRow(material);
         CAPTURE(row.name);

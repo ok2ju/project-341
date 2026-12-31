@@ -137,7 +137,7 @@ TEST_CASE("axes: the six faces of a box have the projection axes as tangent and 
 
 // Criterion A3, and the worry "or on a slope". Each slope leans along all three axes, so its
 // projected axes are not at right angles by themselves.
-TEST_CASE("axes: a slope has its tangent and its bitangent in the face, along u and v") {
+TEST_CASE("axes: a slope has its tangent and its bitangent in the face along u and v") {
     struct Row {
         std::string_view looksAlong; // the largest part of the normal of the slope
         glm::vec3 size;              // of the pyramid. The normal is 1 / size, at unit length
