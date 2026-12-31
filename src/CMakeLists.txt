@@ -53,11 +53,13 @@ target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 
 p341_add_module(render
     render/camera.cpp render/camera.h
+    render/color.cpp render/color.h
     render/debug_lines.cpp render/debug_lines.h
     render/draw2d.cpp render/draw2d.h
     render/effects.cpp render/effects.h
     render/file.cpp render/file.h
     render/gl.cpp render/gl.h
+    render/image.cpp render/image.h
     render/lighting.cpp render/lighting.h
     render/material.cpp render/material.h
     render/models.cpp render/models.h

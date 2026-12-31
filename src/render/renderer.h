@@ -51,8 +51,8 @@ class Renderer {
     Renderer &operator=(Renderer &&) = delete;
     ~Renderer();
 
-    // Builds everything but the level. `assetDir` (UTF-8) holds the folders `shaders` and `fonts`.
-    // Call it once.
+    // Builds everything but the level. `assetDir` (UTF-8) holds the folders `shaders`, `fonts`
+    // and `textures`. Call it once.
     RendererStart init(std::string_view assetDir);
 
     // Builds the level of a match, in place of the last one, and drops the effects of the last
@@ -87,6 +87,13 @@ class Renderer {
         GlId buffer = 0;
     };
 
+    // The three textures of a surface (PLAN 10).
+    struct SurfaceTextures {
+        GlId albedo = 0;
+        GlId normal = 0;
+        GlId roughness = 0;
+    };
+
     // The locations of the uniforms that change while a frame is drawn. The shadow program has no
     // tint: OpenGL ignores a value for the location -1.
     struct WorldUniforms {
@@ -112,6 +119,8 @@ class Renderer {
         glm::vec4 color{0.0f};
     };
 
+    std::string loadTextures(const std::string &textureDir);
+    static void bindSurface(const SurfaceTextures &surface);
     void drawShadowMap(const FrameView &view) const;
     void drawBatches(bool translucent) const;
     static void drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms);
@@ -132,6 +141,7 @@ class Renderer {
     WorldUniforms worldUniforms;
     WorldUniforms shadowUniforms;
     int shadowOnUniform = -1; // of worldProgram
+    int eyeUniform = -1;      // of worldProgram
     LineUniforms lineUniforms;
     int viewSizeUniform = -1; // of flatProgram
 
@@ -142,8 +152,10 @@ class Renderer {
     Geometry particles; // the particles and the trails, filled in each frame that has some
     Geometry flat;      // filled in each call of draw2d
     std::vector<WorldBatch> batches;
-    std::array<GlId, kMaterialCount> materialTextures{};
-    GlId whiteTexture = 0;
+    // White, with the flat normal and the roughness 1: a box, a sphere. A material with the grid
+    // uses its normal and its roughness.
+    SurfaceTextures plainSurface;
+    std::array<SurfaceTextures, kMaterialCount> materialSurfaces{};
     GlId atlasTexture = 0;
     GlId shadowTexture = 0;       // the depth of the shadow map, `kShadowMapSize` per side
     GlId shadowFramebuffer = 0;   // has only `shadowTexture`

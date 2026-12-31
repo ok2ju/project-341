@@ -21,3 +21,75 @@ address = "https://quaternius.com/packs/scifimodularguns.html"
 file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_4.gltf"
 licence = "CC0-1.0"
 downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/Concrete016/albedo.png"
+pack = "Concrete016"
+address = "https://ambientcg.com/a/Concrete016"
+file = "Concrete016_1K-PNG_Color.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/Concrete016/normal.png"
+pack = "Concrete016"
+address = "https://ambientcg.com/a/Concrete016"
+file = "Concrete016_1K-PNG_NormalGL.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/Concrete016/roughness.png"
+pack = "Concrete016"
+address = "https://ambientcg.com/a/Concrete016"
+file = "Concrete016_1K-PNG_Roughness.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/MetalPlates009/albedo.png"
+pack = "MetalPlates009"
+address = "https://ambientcg.com/a/MetalPlates009"
+file = "MetalPlates009_1K-PNG_Color.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/MetalPlates009/normal.png"
+pack = "MetalPlates009"
+address = "https://ambientcg.com/a/MetalPlates009"
+file = "MetalPlates009_1K-PNG_NormalGL.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/MetalPlates009/roughness.png"
+pack = "MetalPlates009"
+address = "https://ambientcg.com/a/MetalPlates009"
+file = "MetalPlates009_1K-PNG_Roughness.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/MetalPlates004/albedo.png"
+pack = "MetalPlates004"
+address = "https://ambientcg.com/a/MetalPlates004"
+file = "MetalPlates004_1K-PNG_Color.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/MetalPlates004/normal.png"
+pack = "MetalPlates004"
+address = "https://ambientcg.com/a/MetalPlates004"
+file = "MetalPlates004_1K-PNG_NormalGL.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/textures/MetalPlates004/roughness.png"
+pack = "MetalPlates004"
+address = "https://ambientcg.com/a/MetalPlates004"
+file = "MetalPlates004_1K-PNG_Roughness.png"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
