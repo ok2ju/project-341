@@ -301,7 +301,26 @@ The interior is 4096 × 3072 × 640: X from −2048 to 2048, Y from −1536 to 1
 - **Ledge classes:** four crates 40 high in the outer lanes (a jump), two blocks 96 high in the court (only with a teammate boost), the south shelf 192 high (only with a Movement skill), the north shelf 320 high (only with the jump pad or a Movement skill).
 - The full-height walls, the catwalks, the boost blocks and the crates map onto themselves under a half turn about the centre, so both sides walk equal distances. The two shelves and the jump pad differ between north and south, so the map is balanced but not symmetric.
 
-Materials: ceiling `sky`, floor `floor`, jump pad `pad`, zone `zone`; catwalks, ramps, shelves, boost blocks and crates `trim`; the rest `wall`. Each ramp is one wedge brush. Light entities are added in T39: the ticket first lists their positions, colours and radii, the owner approves the list, and it is then added to this section and to the values of the T43 gate.
+Materials: ceiling `sky`, floor `floor`, jump pad `pad`, zone `zone`; catwalks, ramps, shelves, boost blocks and crates `trim`; the rest `wall`. Each ramp is one wedge brush.
+
+The lights are **[tune]**. Z 0 is the floor. The list maps onto itself under a half turn of the map, so both sides get the same light.
+
+| # | Place | Origin | Colour | Radius |
+| --- | --- | --- | --- | --- |
+| 1 | West spawn room | -1824, 0, 256 | 255 232 200 | 768 |
+| 2 | East spawn room | 1824, 0, 256 | 255 232 200 | 768 |
+| 3 | West lobby, north | -1440, 448, 224 | 255 232 200 | 640 |
+| 4 | West lobby, south | -1440, -448, 224 | 255 232 200 | 640 |
+| 5 | East lobby, north | 1440, 448, 224 | 255 232 200 | 640 |
+| 6 | East lobby, south | 1440, -448, 224 | 255 232 200 | 640 |
+| 7 | Connector, north-west | -672, 672, 224 | 255 244 232 | 512 |
+| 8 | Connector, north-east | 672, 672, 224 | 255 244 232 | 512 |
+| 9 | Connector, south-west | -672, -672, 224 | 255 244 232 | 512 |
+| 10 | Connector, south-east | 672, -672, 224 | 255 244 232 | 512 |
+| 11 | Zone room, north-east | 160, 160, 192 | 216 232 255 | 448 |
+| 12 | Zone room, north-west | -160, 160, 192 | 216 232 255 | 448 |
+| 13 | Zone room, south-west | -160, -160, 192 | 216 232 255 | 448 |
+| 14 | Zone room, south-east | 160, -160, 192 | 216 232 255 | 448 |
 
 | Shell      | Min               | Max              |
 | ---------- | ----------------- | ---------------- |
@@ -800,7 +819,7 @@ tick_ms_max=0.90
 - The match flags are `--map`, `--team-size`, `--bots`, `--skill`, `--skill-a`, `--skill-b`, `--chars-a`, `--chars-b`, `--rounds` and `--seed`. Any of them starts straight into the match; with none of them the menu opens. Until T38 adds the menu, the game always starts straight into a match.
 - Until T22, bot slots hold idle players that send empty commands. Until T26, every player has the base weapon only and no skills. Until T36, the auto-draft uses the small-roster rule of section 15 for every roster.
 - Without `--headless`, `--ticks N` runs the game in its window for N ticks. A debug build logs every OpenGL error as a line that contains `GL error`, so such a run shows whether the drawing is clean.
-- The benchmark uses a fixed seed and a fixed tick count, with vsync off and the frame limit off. It prints `frame_ms_p99`, the 99 % frame time in milliseconds. The rest is the owner's call in T40.
+- The benchmark uses seed 1 and 7500 ticks **[tune]**, with vsync off and the frame limit off. It prints `frame_ms_p99`, the 99 % frame time in milliseconds. The rest is the owner's call in T40.
 
 **Code style and static checks**
 
@@ -1102,14 +1121,12 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 - Depends on: T37. Read: 7, 10.
 - Do: the light list for the owner, shadow map, ambient light, point lights, quality levels low and high.
 - Accept: `[test]` low quality switches the shadow pass off. `[manual]` `project341 --ticks 1250` in a debug build, once with `--quality low` and once with `--quality high`, exits with code 0 and logs no `GL error` line.
-- OWNER: approve the light list (positions, colours and radii) before the lights are built. It then goes into section 7 and into the values of T43.
 
 **T40 Performance pass**
 
 - Depends on: T38, T39. Read: 1, 4, 11.
 - Do: benchmark mode that replays a seeded bot match, writes frame times to CSV and prints `frame_ms_p99`; fix the largest measured costs only.
 - Accept: `[manual]` benchmark numbers before and after are in the ticket, with the machine named, and the 99 % frame time after is not above the one before. `[manual]` No gameplay test changes.
-- OWNER: name the benchmark seed and the tick count before the first measurement.
 
 **T41 Continuous integration**
 
