@@ -273,7 +273,7 @@ python3 tools/gen_arena01.py             # writes both files to assets/maps
 python3 tools/gen_arena01.py <folder>    # writes them to another folder, to compare
 ```
 
-The table `LIGHTS` of the script holds the `light` entities of `arena01`: a name, the origin, the colour from 0 to 255 and the radius of each. PLAN 7 does not have this list yet: it stands in `docs/tickets/T39-lighting-pass.md` under "Night design". A map has at most 16 lights. Each light of `arena01` stands in open space inside the map, and the list maps onto itself under a half turn of the map, so both teams get the same light.
+The table `LIGHTS` of the script holds the `light` entities of `arena01`: a name, the origin, the colour from 0 to 255 and the radius of each. PLAN 7 holds the same list. A map has at most 16 lights. Each light of `arena01` stands in open space inside the map, and the list maps onto itself under a half turn of the map, so both teams get the same light.
 
 The script checks its tables first and ends with an `AssertionError` when a rule does not hold. `assets/maps/boost01.map` and the shared fixture maps in `tests/support/maps/` have no script and are edited as they are. All maps are TrenchBroom maps in the Valve 220 format.
 
