@@ -1,0 +1,23 @@
+# The sources of the art files (PLAN 10, "Art sources").
+#
+# One table [[file]] for each file under assets/textures/, assets/models/ and assets/sky/.
+# `python3 tools/check_assets.py` fails when a file has no row, a row has no file, a licence is
+# not CC0-1.0 or a source is not quaternius.com, ambientcg.com or polyhaven.com.
+#
+# All six keys are required:
+#   path        the file, from the repository root
+#   pack        the name of the source pack
+#   address     the https address of the pack page
+#   file        the file inside the pack
+#   licence     "CC0-1.0"
+#   downloaded  the day of the download, a TOML date
+#
+# A file that is built from two packs has two rows.
+
+[[file]]
+path = "assets/models/weapon_base.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_4.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
