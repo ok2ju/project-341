@@ -334,6 +334,14 @@ cp art/ambientcg/<set>/<set>_1K-PNG_Roughness.png assets/textures/<set>/roughnes
 
 The table in `src/render/material.cpp` names the set of each material. An image that is missing or broken stops the start of the game with a message that names the file.
 
+The six images in `assets/sky` are the output of a Blender script and are committed. Do not edit them by hand. They come from one sky image of polyhaven.com, "Cape Recife Beach" in 4K as HDR. Download `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/cape_recife_beach_4k.hdr` into `art/polyhaven/cape_recife_beach/`, then run the script. The md5 of the file is `cbd690496229ecb28671e0fc100b653c`.
+
+```
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_sky.py
+```
+
+The script turns the sky until its sun has the azimuth of `kSunDirection` in `src/render/lighting.h`. Run it again after a change of `kSunDirection`. It fails when the sun of the sky is more than 10 degrees away, because it never tilts the horizon: then the sky needs another source image. Each file has the name of the world axis that it looks along. A side image looks turned or upside down in an image viewer, and that is right: it has the row order of an OpenGL cube map. An image that is missing, broken or not 1024 × 1024 stops the start of the game.
+
 Every file under `assets/textures`, `assets/models` and `assets/sky` needs a row in `assets/sources.toml`: its pack with the address, the file inside the pack, the licence and the day of the download. The macOS CI job checks the rows:
 
 ```

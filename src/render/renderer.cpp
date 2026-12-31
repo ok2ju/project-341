@@ -7,6 +7,7 @@
 #include "render/gl.h"
 #include "render/image.h"
 #include "render/lighting.h"
+#include "render/sky.h"
 
 #include <glad/gl.h>
 #include <glm/gtc/constants.hpp>
@@ -25,12 +26,13 @@ namespace p341 {
 
 namespace {
 
-// The texture units of the world program. The shadow map has a unit of its own: on macOS a draw
-// fails when two sampler types share one unit.
+// The texture units of the world program and of the sky. The shadow map and the cube map have a
+// unit of their own: on macOS a draw fails when two sampler types share one unit.
 constexpr int kColorTextureUnit = 0;
 constexpr int kShadowTextureUnit = 1;
 constexpr int kNormalTextureUnit = 2;
 constexpr int kRoughnessTextureUnit = 3;
+constexpr int kSkyTextureUnit = 4;
 
 // Anisotropic filtering is core in OpenGL 4.6 only. Both extensions use these two values, and glad
 // was generated without extensions.
@@ -292,6 +294,26 @@ GLuint createShadowTexture() {
     return texture;
 }
 
+// The cube map of the sky, bound to the active unit. The images already have the row order and the
+// axes of a cube map (render/sky.h). It has no mipmaps: the sky is smooth, and at 1920 x 1080 with
+// the default field of view a pixel covers at most about two texels, at a corner of the cube.
+GLuint createSkyTexture(std::span<const Image> faces) {
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, texture);
+    GLenum target = GL_TEXTURE_CUBE_MAP_POSITIVE_X;
+    for (const Image &face : faces) {
+        glTexImage2D(target++, 0, GL_RGBA8, face.width, face.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     face.pixels.data());
+    }
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    return texture;
+}
+
 // The font atlas, one channel, with all its mipmaps.
 GLuint createAtlasTexture(const Font &font) {
     GLuint texture = 0;
@@ -312,6 +334,7 @@ GLuint createAtlasTexture(const Font &font) {
 Renderer::~Renderer() {
     glDeleteProgram(worldProgram);
     glDeleteProgram(shadowProgram);
+    glDeleteProgram(skyProgram);
     glDeleteProgram(lineProgram);
     glDeleteProgram(flatProgram);
     for (const Geometry &geometry : {level, box, sphere, line, particles, flat}) {
@@ -328,6 +351,7 @@ Renderer::~Renderer() {
     glDeleteTextures(1, &plainSurface.normal);
     glDeleteTextures(1, &plainSurface.roughness);
     glDeleteTextures(1, &atlasTexture);
+    glDeleteTextures(1, &skyTexture);
     glDeleteTextures(1, &shadowTexture);
     glDeleteFramebuffers(1, &shadowFramebuffer);
 }
@@ -344,6 +368,10 @@ RendererStart Renderer::init(std::string_view assetDir) {
     }
     shadowProgram = glCreateProgram();
     if (std::string error = buildProgram(shadowProgram, shaderDir + "shadow"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
+    skyProgram = glCreateProgram();
+    if (std::string error = buildProgram(skyProgram, shaderDir + "sky"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
     lineProgram = glCreateProgram();
@@ -366,6 +394,7 @@ RendererStart Renderer::init(std::string_view assetDir) {
     };
     shadowOnUniform = glGetUniformLocation(worldProgram, "shadowOn");
     eyeUniform = glGetUniformLocation(worldProgram, "eye");
+    clipToWorldUniform = glGetUniformLocation(skyProgram, "clipToWorld");
     lineUniforms = {
         .viewProjection = glGetUniformLocation(lineProgram, "viewProjection"),
         .pixelsPerUnit = glGetUniformLocation(lineProgram, "pixelsPerUnit"),
@@ -374,6 +403,8 @@ RendererStart Renderer::init(std::string_view assetDir) {
 
     glUseProgram(flatProgram);
     glUniform1i(glGetUniformLocation(flatProgram, "atlas"), 0);
+    glUseProgram(skyProgram);
+    glUniform1i(glGetUniformLocation(skyProgram, "sky"), kSkyTextureUnit);
     glUseProgram(worldProgram);
     glUniform1i(glGetUniformLocation(worldProgram, "colorTexture"), kColorTextureUnit);
     glUniform1i(glGetUniformLocation(worldProgram, "normalTexture"), kNormalTextureUnit);
@@ -401,6 +432,9 @@ RendererStart Renderer::init(std::string_view assetDir) {
     setAttribute(2, 4, sizeof(FlatVertex), offsetof(FlatVertex, color));
 
     if (std::string error = loadTextures(std::string(assetDir) + "/textures/"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
+    if (std::string error = loadSkyTexture(std::string(assetDir) + "/sky"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
     atlasTexture = createAtlasTexture(textFont);
@@ -471,6 +505,21 @@ std::string Renderer::loadTextures(const std::string &textureDir) {
     }
     logInfo("textures: sets=" + std::to_string(sets) +
             " anisotropy=" + std::to_string(static_cast<int>(anisotropy)));
+    return {};
+}
+
+// Fills `skyTexture`. Returns the error, or an empty text.
+std::string Renderer::loadSkyTexture(const std::string &skyDir) {
+    SkyResult sky = loadSky(skyDir);
+    if (!sky.ok) {
+        return std::move(sky.message);
+    }
+    glActiveTexture(GL_TEXTURE0 + kSkyTextureUnit);
+    skyTexture = createSkyTexture(sky.faces);
+    glActiveTexture(GL_TEXTURE0);
+    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS); // a lookup at an edge blends texels of both faces
+    logInfo("sky: faces=" + std::to_string(sky.faces.size()) +
+            " size=" + std::to_string(kSkyFaceSize));
     return {};
 }
 
@@ -553,6 +602,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     glEnable(GL_DEPTH_CLAMP);
     drawAreas(view.current, true);
     glDisable(GL_DEPTH_CLAMP);
+    drawSky(view.camera, projection);
 
     // Before the zone and the translucent areas, which tint what is behind them.
     glUseProgram(lineProgram);
@@ -712,6 +762,22 @@ void Renderer::drawAreas(const WorldState &state, bool opaque) const {
                      glm::value_ptr(linearTint(area.color, opaque ? 1.0f : kAreaAlpha)));
         glDrawArrays(GL_TRIANGLES, 0, isStrip ? kVerticesPerBox : kVerticesPerSphere);
     }
+}
+
+// Fills each pixel that no face has covered. Draw it after everything opaque, with the depth test
+// on. `projection` is that of the world, so a zoom enlarges the sky too.
+void Renderer::drawSky(const Camera &camera, const glm::mat4 &projection) const {
+    const Camera atOrigin{.eye = glm::vec3(0.0f), .yaw = camera.yaw, .pitch = camera.pitch};
+    const glm::mat4 clipToWorld = glm::inverse(projection * viewMatrix(atOrigin));
+    glUseProgram(skyProgram);
+    glUniformMatrix4fv(clipToWorldUniform, 1, GL_FALSE, glm::value_ptr(clipToWorld));
+    glActiveTexture(GL_TEXTURE0 + kSkyTextureUnit);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, skyTexture);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(box.vertexArray); // the shader reads none of it, but OpenGL needs one
+    glDepthFunc(GL_LEQUAL);             // the sky has the depth of a cleared pixel
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDepthFunc(GL_LESS);
 }
 
 // The tracers and the trails of the projectiles as lines, then the other particles as points. The

@@ -93,3 +93,51 @@ address = "https://ambientcg.com/a/MetalPlates004"
 file = "MetalPlates004_1K-PNG_Roughness.png"
 licence = "CC0-1.0"
 downloaded = 2026-12-31
+
+[[file]]
+path = "assets/sky/px.png"
+pack = "Cape Recife Beach"
+address = "https://polyhaven.com/a/cape_recife_beach"
+file = "cape_recife_beach_4k.hdr"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/sky/nx.png"
+pack = "Cape Recife Beach"
+address = "https://polyhaven.com/a/cape_recife_beach"
+file = "cape_recife_beach_4k.hdr"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/sky/py.png"
+pack = "Cape Recife Beach"
+address = "https://polyhaven.com/a/cape_recife_beach"
+file = "cape_recife_beach_4k.hdr"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/sky/ny.png"
+pack = "Cape Recife Beach"
+address = "https://polyhaven.com/a/cape_recife_beach"
+file = "cape_recife_beach_4k.hdr"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/sky/pz.png"
+pack = "Cape Recife Beach"
+address = "https://polyhaven.com/a/cape_recife_beach"
+file = "cape_recife_beach_4k.hdr"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/sky/nz.png"
+pack = "Cape Recife Beach"
+address = "https://polyhaven.com/a/cape_recife_beach"
+file = "cape_recife_beach_4k.hdr"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
