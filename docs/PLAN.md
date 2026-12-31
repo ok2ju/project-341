@@ -8,7 +8,7 @@ A fast first-person team shooter with Quake-style movement. Move like Quake to r
 
 **In scope for v1:** 5v5 round elimination with the zone, 12 characters, the base weapon, a draft with 1 ban per team, 1 human plus 9 bots, one map, HUD, menu, settings, sound, Windows and macOS builds.
 
-**Out of scope for v1:** networking, hosting, accounts, respawn modes, pickups, minimap, commander bot logic, bot skill-only routes, recoil patterns, wall penetration, armor, scope art, more maps, replays, crouch-sliding, water, fall damage, skeletal animation, baked lighting, a level editor, controller support, mod support.
+**Out of scope for v1:** networking, hosting, accounts, respawn modes, pickups, minimap, commander bot logic, bot skill-only routes, recoil patterns, wall penetration, armor, scope art, more maps, replays, crouch-sliding, water, fall damage, baked lighting, arms and hands in the weapon view, props on the map, a level editor, controller support, mod support.
 
 **Targets**
 
@@ -63,7 +63,8 @@ The display name, executable name, settings folder and version MUST be defined o
 | Audio         | miniaudio                                                                          |
 | Maths         | glm                                                                                |
 | Debug UI      | Dear ImGui                                                                         |
-| Fonts, images | stb_truetype, stb_image_write                                                      |
+| Fonts, images | stb_truetype, stb_image_write, stb_image                                           |
+| Models        | cgltf, `.glb` files (glTF 2.0 binary)                                              |
 | Config        | toml++                                                                             |
 | Tests         | doctest                                                                            |
 | CI            | GitHub Actions, private repository for now                                         |
@@ -74,7 +75,9 @@ Dependencies MUST come from CMake `FetchContent`, pinned to an exact release tag
 - Third-party code is built as static libraries with warnings off, so the game is one executable with no DLLs.
 - OpenGL 4.1 has no debug callback. Debug builds call `glGetError` after every OpenGL call (glad's debug build does this). They log each error as a line that contains `GL error`.
 - MUST NOT enable fast-math (`-ffast-math`, `/fp:fast`): it breaks the determinism rule.
-- All textures are generated in code, so there is no image loader. `stb_image_write` saves screenshots.
+- `stb_image` reads the images of the textures and of the sky, and the images inside a model file. `stb_image_write` saves screenshots. The grid textures are still generated in code.
+- cgltf reads the model files. T49 adds it and records the pin.
+- Blender is a tool, not a dependency. The scripts under `tools/blender/` build the model files and the sky images from the downloaded packs. They run on the development Mac only, and their results are committed. CI never runs Blender. T46 records the Blender version.
 - clang-format and clang-tidy are tools, not dependencies. Both come from one LLVM major version, installed with Homebrew as `llvm@N`. T01 picks N and records it, and CI installs the same N, so the Mac and CI run the same tools.
 
 ## 3. Architecture
@@ -446,7 +449,8 @@ One data row per weapon. No weapon has code of its own beyond its kind. v1 has 1
 | `recoilPitch`, `recoilYaw`, `recoilMax`, `recoilRecover` | degrees per shot, degrees per shot, degrees, degrees per second                         | 0.9, 0.3, 5, 5         |
 | `zoomFov`, `spreadZoomed`                                | horizontal field of view while zoomed (0 means no zoom), and the spread that replaces `spreadStill` | 0, –       |
 | `botRangeMin`, `botRangeMax`                             | distance range in which a bot uses this weapon (section 9)                              | –                      |
-| `viewBoxes`                                              | the boxes of the weapon view (section 10)                                               | its own boxes          |
+
+The look of a weapon is a look row of `render` (section 10), not a column.
 
 A signature weapon is stronger than the base weapon inside one niche and weaker outside it. Its reserve is finite: about 2–3 magazines **[tune]**.
 
@@ -816,9 +820,18 @@ Reaction is the delay between first seeing an enemy and starting to aim and fire
 
 ## 10. Presentation
 
-- **World:** flat-shaded brushes with grid textures generated in code, chosen by material name. One sun with a 2048 shadow map, sky and ground ambient light, up to 16 point lights. Each point light takes its colour and radius from its `light` entity. The sun direction, the sun colour and the two ambient colours are constants in `render`, set in T39. Low quality draws no shadow pass, and the sun then lights every face that looks at it. The point lights and the ambient light are equal at both levels. The level and the players cast shadows. The zone, the skill areas, the projectiles and the weapon in hand cast none.
-- **Characters:** built from boxes out of a data table, with code-driven leg and torso motion and no model files. The head part sits exactly where the head box is. The team colour dominates: team A is blue (0.25, 0.55, 1.0) and team B is orange (1.0, 0.45, 0.15). Silhouette detail and a name tag identify the character. A player's name is the code name of its character; a player with no character is named `Player 1` to `Player 10`, by slot + 1. A dead player's model is not drawn: one burst of particles marks the spot where it died. The box table holds the boxes that differ from character to character. They stay inside the body box and outside the head box. An enemy has a name tag only in line of sight.
-- **Weapon view:** the weapon in hand, built from boxes, at the lower right of the first-person view. Its size does not change with the field of view. Each weapon has its own boxes. All are the same grey and end at the same point in front.
+- **World:** brushes with textured materials, chosen by material name. `render` holds one material row for each material name of section 7: its texture set, or none, and its repeat size. A texture set is a folder `assets/textures/<set>/` with the images `albedo`, `normal` and `roughness`, each 1024 × 1024. `floor`, `wall` and `trim` have a texture set. `pad` and `zone` have none and keep the grid texture generated in code. The texture coordinates are the world-axis projection of T08 with the repeat size of the row, 128 units **[tune]**. A normal image is in tangent space in the OpenGL form (green is up), and the two projection axes of a face are its tangent and its bitangent. Textures have mipmaps, trilinear filtering and 8× anisotropic filtering where the driver offers it.
+- **Light:** light is computed in linear space. An albedo image is an sRGB texture. Every colour constant and every colour of a `light` entity is an sRGB value and is converted to linear before use. The world shader and the model shader convert their result to sRGB at the end. The 2D drawing and the effects do not change. The sun and each point light add a specular term to a textured surface and to a model: `0.04 × (n + 2) / 8 × max(dot(N, H), 0)ⁿ` times the light that reaches the surface, with `n = 2 / a² − 2` and `a = max(roughness², 0.01)`. `H` is the half vector between the light direction and the view direction. The ambient light has no specular term. A surface with the grid texture has the roughness 1 and the flat normal. One sun with a 2048 shadow map, sky and ground ambient light, up to 16 point lights. Each point light takes its colour and radius from its `light` entity. The sun direction, the sun colour and the two ambient colours are constants in `render`, set in T39. Low quality draws no shadow pass, and the sun then lights every face that looks at it. The point lights and the ambient light are equal at both levels. The level and the players cast shadows. The zone, the skill areas, the projectiles and the weapon in hand cast none.
+- **Sky:** a cube map of six images, each 1024 × 1024, in `assets/sky/`. It is drawn behind the world, wherever no face is drawn, at both quality levels. It comes from one sky image of Poly Haven and is converted once by a script of `tools/blender/`. It does not light the scene: the sun and the ambient colours stay constants in `render`. The sun of the sky lies in the sun direction of `render`, within 10 degrees **[tune]**.
+- **Models:** `.glb` files in `assets/models/`, read at startup. A file that is missing or broken is a startup failure, as for a shader. One unit of a model is one unit of the world. glTF is Y-up: the loader turns the axes into the Z-up axes of the world once, at load. A model has at most 20,000 triangles **[tune]** and at most `kMaxBones` bones, and a vertex has at most 4 bone weights, which add up to 1. A material of a model has a name, a base colour, a roughness and an optional base colour image inside the file; a model has no normal image. Three names have a meaning. A material named `team` is drawn in the team colour times the brightness of its own colour. A material named `accent` is drawn in the accent colour of the look row. A node named `muzzle` or `grip` marks a point of a weapon. `render` holds the look rows: one for each character row and one for each weapon row, by ID. A look row names the model files and holds what this section lists, and it is data only. No model, clip or look has code of its own.
+- **Characters:** a skinned model with skeletal animation, out of the look row of the character: one body model, an accent colour and up to 4 attachments. An attachment is a model that is fixed to one bone, and it identifies the character together with the accent colour and the name tag. No two look rows are equal. A body model file holds the mesh, the skeleton and the clips. Its `team` material covers at least 60 % **[tune]** of its surface.
+  - Size: in the idle clip, every vertex of the body and of the attachments lies inside the body box and the head box, each grown by 4 units **[tune]** on every side. The centre of the head box lies inside the bounds of the vertices that the head bone moves most, and the centre of those bounds is at most 3 units **[tune]** from it. An attachment stays outside the head box. The same rules hold for a crouched player with the crouch clip and the crouched boxes.
+  - States: `idle` on the ground below 20 units per second **[tune]** of horizontal speed. `run` on the ground above it, with one clip for each of the directions forward, back, left and right; the angle between the velocity and the view yaw picks the nearest. `air` off the ground. `crouch idle` and `crouch move` for a crouched player on the ground, with the same speed limit. The clip table of `render` names the clip of each state and, for a moving clip, the speed that it was made for.
+  - Time: a moving clip plays at `speed / clip speed`, kept between 0.5 and 2.0 **[tune]**. A change of state blends from the old pose to the new one in 0.1 seconds **[tune]**, linearly. The clip time comes from the tick number and `alpha`, never from the clock, so one seed and one tick give one picture.
+  - Hold: the arms hold the weapon in every state. One hold pose of the animation library replaces the pose of the arm bones. The spine follows the view pitch, as the torso of T14 did.
+  - Weapon in hand: the weapon model of the active weapon, with its `grip` node on the bone of the right hand. It casts no shadow.
+  - The team colour dominates: team A is blue (0.25, 0.55, 1.0) and team B is orange (1.0, 0.45, 0.15). Silhouette detail and a name tag identify the character. A player's name is the code name of its character; a player with no character is named `Player 1` to `Player 10`, by slot + 1. A dead player's model is not drawn: one burst of particles marks the spot where it died. An enemy has a name tag only in line of sight.
+- **Weapon view:** the weapon model of the active weapon, out of its look row, at the lower right of the first-person view. Its size does not change with the field of view. Each weapon has its own model, with its own colours. Every model is placed so that its `muzzle` node is at the one point in front where all weapons end (decision 511), so the tracers start where they started before. No vertex of the model is left of the screen centre or above it. The view has no arms and no hands. Its motion stays as T14 and T29 built it.
 - **Effects:** tracers, bullet sparks, hit flash, projectile trails, explosions. Skill effects come from a small set of effect kinds chosen by the skill row: area volume, burst, beam, tint, with one colour per skill. Pooled, at most 4096 particles. Effects come only from `GameEvent`, except what lasts: projectile trails are drawn from `projectiles`, area volumes from the active skill effects in `WorldState`, and the tint of a timed effect from the effect fields of the player. A tint also colours the weapon view of the player in view. An impact with splash is an explosion as wide as the splash. A beam gives no sparks. A projectile is a small box with a line behind it. A strip is a translucent box of the volume that slows. The order of the tints is gravity, shield, heal, damage reduction, speed, air, slow of a trigger.
 - **HUD:** health, shield, magazine and reserve, three cooldown icons, dynamic crosshair, hit marker, round timer, round score, living players per team, zone state with both counters, kill feed with the hit zone, teammate markers through walls, a team health list, optional speed meter and FPS. Icons are generated from simple glyphs. A teammate outside the view has no marker. The shield shows only above 0. A cooldown icon shows the category as a glyph in the colour of the skill, and the seconds that are left. With `skillsOn` false the icons are hidden.
 - **Round and match screens:** a round-end banner, a match-end scoreboard, and a scoreboard on Tab: one row per player with character, kills, deaths and alive state, grouped by team. T15 builds the content of the match-end scoreboard; T38 builds the app state around it, the match result screen. The scoreboard hides the rest of the HUD.
@@ -828,6 +841,7 @@ Reaction is the delay between first seeing an enemy and starting to aim and fire
 - **Sound:** generated by `tools/gen_sounds.py` as 16-bit 48 kHz WAV. One sound per weapon kind and per effect kind, varied by pitch or filter. Positional for the world, plus a non-positional hit sound. At most one hit sound per tick. An impact with splash has a sound at its place. The hits of a beam sound as often as its fire. The WAV files are committed.
 - **Font:** one OFL-licensed font, with its licence committed. T15 picks it and records it in `docs/DECISIONS.md`.
 - **Files:** assets load from the `assets` folder in the folder that `SDL_GetBasePath` returns: next to the executable, or `Contents/Resources` in the macOS app. The build copies `assets/` next to the executable.
+- **Art sources:** every file under `assets/textures/`, `assets/models/` and `assets/sky/` comes from quaternius.com (models and animations), ambientcg.com or polyhaven.com (surfaces and the sky), or is our own work made from such files. Every source file is CC0 and its download needs no account and no payment (decision 672). `assets/sources.toml` has one row for each of these files: the path, the source pack with its address, the file inside the pack, the licence and the day of the download. `tools/check_assets.py` fails when a file has no row, a row has no file, a licence is not `CC0-1.0` or a source is not in this list. `THIRD_PARTY.md` names the sources. The downloaded packs live in `art/`, which is not committed. The folder `assets/` holds at most 96 MB **[tune]**.
 
 **Settings**
 
@@ -1285,6 +1299,72 @@ Create the ticket files (section 13) before T01 starts. Do the tickets in order 
 - Accept: `[manual]` the Windows exe of a release build is a program of the GUI subsystem. `[manual]` The tests that read the output of the game still pass on Windows.
 - OWNER: start the exe of the new zip by double click on the Windows PC, and run `--version` and `--benchmark` in a Command Prompt.
 
+### Milestone 8: Art
+
+Decisions 669 to 673 hold the choices of this milestone. Blender runs on the development Mac only, so every check that needs Blender is `[manual]`.
+
+**T46 Art sources and export tools**
+
+- Depends on: T43. Read: 1, 2, 10.
+- Do: download the four packs of Quaternius that decision 672 names into `art/`, with no account. `art/` goes into `.gitignore`. `assets/sources.toml` and `tools/check_assets.py` with a `--self-test`; the macOS CI job that runs `format-check` also runs the check. The art sources in `THIRD_PARTY.md`. `tools/blender/export_glb.py`, which builds one `.glb` from one row of data: the source file, the scale, the nodes and the material names. The audit of the free parts, written into the ticket: the clip of each state and of the hold pose of section 10, the bone names and the bone count of the rig, the model for each of the 13 weapons, and the body and the attachments for each of the 12 characters. `docs/BUILDING.md` names Blender, its version and the commands.
+- Do not: use an account, pay, or take a file from another source or under another licence. Stop and ask the owner when a pack needs an account, or when the free part has no clip for a state or for the hold pose.
+- Accept: `[manual]` `python3 tools/check_assets.py` reports no problem, and `--self-test` finds each of the four faults of section 10. `[manual]` the export script writes the `.glb` of one gun in the background mode of Blender, and Blender reads it back with the nodes `muzzle` and `grip`. `[manual]` the ticket holds the audit, and every state of section 10 and the hold pose have a clip.
+- OWNER: read the audit and name the changes before T50 to T52 start.
+
+**T47 World textures**
+
+- Depends on: T46. Read: 2, 7, 10, 11.
+- Do: `stb_image` in `stb_impl.c` and the image loader of `render`. The material rows. The texture sets of `floor`, `wall` and `trim` from ambientCG or Poly Haven, with their rows in `assets/sources.toml`. Tangent and bitangent of a face. The normal image, the specular term and the linear light of section 10 in the world shader. Mipmaps and filtering. First values of the sun and ambient constants for linear light.
+- Do not: change the `.map` files, the map parser or the material names.
+- Accept: `[test]` the image loader reads a PNG and a JPEG fixture into RGBA8 with the right size and the right corner pixels; a missing file and a broken file each give an error with a message. `[test]` Every material name of section 7 has a material row; `floor`, `wall` and `trim` have a texture set whose three images exist and are 1024 × 1024. `[test]` For a face of each of the six axis directions and for one sloped face, tangent, bitangent and normal are unit vectors at right angles, and the tangent and the bitangent point where u and v grow. `[test]` The conversion from sRGB to linear and back, as a table of values. `[manual]` `project341 --seed 1 --ticks 1250` in a debug build, once with `--quality low` and once with `--quality high`, exits with code 0 and logs no `GL error` line. `[manual]` A screenshot of `arena01` shows the three texture sets. `[manual]` `python3 tools/check_assets.py` reports no problem.
+
+**T48 Sky**
+
+- Depends on: T47. Read: 7, 10.
+- Do: one sky image of Poly Haven with its rows in `assets/sources.toml`, the script of `tools/blender/` that writes the six faces, the cube map, the sky drawn behind the world.
+- Accept: `[test]` the six images exist and are 1024 × 1024. `[test]` The brightest part of the cube map lies within 10 degrees of the sun direction of `render`. `[manual]` The run of T47 with both quality levels logs no `GL error` line. `[manual]` A screenshot of `arena01` shows the sky above the walls.
+
+**T49 Model loading**
+
+- Depends on: T46. Read: 2, 5, 10, 11.
+- Do: cgltf by `FetchContent`, pinned, and in `THIRD_PARTY.md`. `loadModel` in `render`, with no OpenGL call: meshes with positions, normals, texture coordinates and indices, the materials, the named nodes, the change to Z-up, the triangle limit and the errors of section 10. A test fixture may be a `.gltf` text file with its data inside.
+- Do not: read a skeleton or a clip (T51), or draw a model (T50).
+- Accept: `[test]` a fixture with one mesh gives its positions, normals, texture coordinates and indices as written, turned to Z-up. `[test]` A fixture with two materials gives each name, base colour and roughness, and the pixels of the image inside the file. `[test]` A fixture with the nodes `muzzle` and `grip` gives both with their transforms in Z-up. `[test]` Each of these is an error with a message: a missing file, a file that is no glTF, a file with no mesh, a mesh with no normals, a model over the triangle limit. `[test]` Every file under `assets/models/` loads. `[manual]` `THIRD_PARTY.md` lists cgltf with its licence, and `docs/DECISIONS.md` holds the pin.
+
+**T50 Weapon view models**
+
+- Depends on: T49. Read: 8, 10, 11.
+- Do: the model shader with a normal matrix, the draw of a model with no skeleton, the look row of each of the 13 weapons, the weapon models built by the export script with the nodes `muzzle` and `grip`, the placement by the muzzle point, the tint of section 10 on the model. `viewBoxes` leaves `WeaponRow`, and the box code of the weapon view leaves `render`. The locked tests that read `viewBoxes` change by the unlock steps.
+- Do not: change the muzzle point, the motion of the weapon view or the tracers. No arms and no hands.
+- Accept: `[test]` every weapon row has a look row, its model loads and has the nodes `muzzle` and `grip`, and no two weapons share a model. `[test]` For every weapon the view transform puts `muzzle` on the muzzle point. `[test]` For every weapon, at 16:9 and at 4:3, no vertex is left of the screen centre or above it, and every vertex is in front of the near plane. `[test]` The normal matrix, as a table: a turn, a uniform scale and a scale that differs by axis. `[manual]` The run of T47 with both quality levels logs no `GL error` line. `[manual]` A screenshot for the base weapon and for one weapon of each other weapon kind shows the model at the lower right.
+
+**T51 Skinned characters**
+
+- Depends on: T46, T49. Read: 6, 8, 10, 11, 14.
+- Do: the skeleton and the clips in `loadModel`. The pose function. The clip table, the states, the clip rate and the blend of section 10. `kMaxBones`, set from the rig that T46 measured. Skinning in the colour pass and in the shadow pass. The body models built by the export script, with the clips, the `team` material and the size of section 10. The hold pose and the spine. Every player has the first body model. `model` leaves `CharacterRow`, and the box code of the characters leaves `render`. The locked tests that read the box table change by the unlock steps.
+- Do not: write code for one character, one clip or one body. A dead player has no clip: it is not drawn.
+- Accept: `[test]` a fixture with two bones and one clip gives the pose at five times, also between two keys and after the end of the clip, which loops. `[test]` The skinned positions of the vertices of the fixture in that pose. `[test]` The state, as a table of speed, direction, ground and crouch, with the values on both sides of each limit. `[test]` The clip rate at the clip speed, below 0.5 and above 2.0. `[test]` The blend weights at 0, 0.05 and 0.1 seconds after a change of state. `[test]` The same run of ticks and the same `alpha` give the same pose twice. `[test]` Every body model has at most `kMaxBones` bones and at most 4 weights for a vertex, which add up to 1, and obeys the `team` share and the size rules, standing and crouched. `[test]` Every state and the hold pose have a clip in every body model. `[manual]` The run of T47 with both quality levels logs no `GL error` line. `[manual]` A screenshot shows players of both teams as models, with their shadows at high quality.
+
+**T52 Character looks and the weapon in hand**
+
+- Depends on: T50, T51. Read: 10, 14.
+- Do: the look row of each of the 12 characters: body, accent colour and attachments. The attachment models, from the packs or made in Blender from their parts. The `accent` material. The weapon in hand.
+- Accept: `[test]` every character row has a look row; its body and its attachments load, and every bone that it names is in the body. `[test]` No two look rows are equal. `[test]` In the idle clip and in the crouch clip, every attachment of every character obeys the size rules of section 10. `[test]` For the fixture skeleton in two poses, the `grip` node of the weapon in hand lies on the bone of the right hand. `[test]` A player with no character has the first body and no attachment. `[manual]` The run of T47 with both quality levels logs no `GL error` line. `[manual]` Screenshots that together show all 12 characters show 12 looks.
+
+**T53 Art performance and size pass**
+
+- Depends on: T48, T52. Read: 1, 4, 10, 11.
+- Do: the benchmark of T40 on the last commit before T47 and on the current one; fix the largest measured costs only; the size of `assets/` and of the Windows zip.
+- Accept: `[manual]` benchmark numbers before and after are in the ticket, with the machine named, and the 99 % frame time after is at or under 4.17 ms on the development Mac. `[manual]` `assets/` holds at most 96 MB, and the size of the Windows zip of the CI run is in the ticket. `[manual]` No gameplay test changes.
+- OWNER: run the benchmark on the Windows PC before the gate.
+
+**T54 Gate: art**
+
+- Depends on: T53. Read: 1, 10.
+- Checklist: a full match from the menu on the Windows PC and on the development Mac; every weapon in the view; all 12 characters in both team colours; players in light and in shadow, near and far; the sky; both quality levels; the benchmark on the owner's Windows PC.
+- Values to try: the repeat size of each material, the sun and ambient constants of `render/lighting.h`, the `team` share, the speed limit of `idle`, the clip rates and the blend time, the accent colours, the size margins of the models.
+- Accept: `[owner]` OWNER CHECK: the benchmark prints a `frame_ms_p99` at or under 4.17 on the owner's Windows PC, players stay easy to see everywhere and the team of a player is clear at once, each of the 12 characters can be told from the others, no weapon hides the target, and the world, the characters and the weapons look like one game.
+
 ## 13. Ticket file format
 
 One file per ticket: `docs/tickets/T01-project-setup.md`.
@@ -1344,7 +1424,7 @@ When splitting this plan, copy requirements word for word. Do not add, merge, dr
 
 - A character is 3 skills, one per category, plus 1 signature weapon. Health, hit volumes and base movement are the same for every character. Characters are fixed for the whole match.
 - The v1 roster has 12 characters. Names are code names in the data table. There is no role system.
-- One data row per character: `id`, `codeName`, `signatureWeapon`, `movementSkill`, `controlSkill`, `protectSkill`, `draftWeight` (default 1.0) and the box table of its model (section 10).
+- One data row per character: `id`, `codeName`, `signatureWeapon`, `movementSkill`, `controlSkill`, `protectSkill`, `draftWeight` (default 1.0). The look of a character is a look row of `render` (section 10), not a column.
 
 **Skill categories**
 

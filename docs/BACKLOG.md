@@ -21,3 +21,9 @@ Ideas outside the scope of the tickets. Nothing here is built until the owner ma
 - The debug symbols as files of the GitHub Release. T42 keeps the PDB and the dSYM as workflow artifacts (owner answer, decision 652), and GitHub deletes an artifact after 90 days. A crash log of an older build then cannot be decoded.
 - A version resource in the Windows executable, so that the Explorer shows the version in the file properties. Nothing reads it today.
 - A macOS build for versions before macOS 26. `std::from_chars` for a `double` in `src/map/map.cpp` needs the system library of macOS 26. A parser that does not use it would allow an older deployment target.
+- Arms and hands in the weapon view. Milestone 8 shows the weapon model alone: no CC0 arms with a rig and clips were found that download with no account (decision 669).
+- Props on the map: crates, barriers and other models placed by an entity of the `.map` file. A prop needs a rule for its collision, because the simulation knows brushes only. The free packs of Quaternius hold such models (decision 669).
+- More material names on `arena01`. Milestone 8 gives a texture set to `floor`, `wall` and `trim` only, so the map has three surfaces. A new name changes `tools/gen_arena01.py` and PLAN 7 (decision 669).
+- Texture coordinates from the `.map` file. The parser reads the two axes, the offset and the scale of a face and drops them, and `render` projects along the world axes. A face that needs its texture placed by hand needs these values (decision 669).
+- Compressed textures. Milestone 8 loads every image as RGBA8, about 5.6 MB of video memory for one 1024 × 1024 image with its mipmaps. T53 measures whether this costs frame time (decision 669).
+- A new motion of the weapon view: a kick on a shot, a bob with the steps, a dip on a reload. T50 keeps the motion that T14 and T29 built (decision 669).
