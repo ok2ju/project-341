@@ -37,7 +37,7 @@ What this buys:
 | Bots must be fair opponents and teammates | PLAN 9 | Bots use the player's input path and see only what they perceive |
 | 12 characters, 36 skills and 13 weapons arrive in three steps | PLAN 8, 12, 14 | Data rows, and code only per kind, delivery and effect |
 | Tests are written before the code | PLAN 11 | A test must reach any situation in one step: the state can be written back |
-| Develop on macOS, ship on Windows | PLAN 1, 2 | One graphics API that both support; platform code only in `app` |
+| Develop on macOS, ship on Windows | PLAN 1, 2 | One graphics API that both support; platform code only in `app`, in the crash log of `core`, and where a third-party call needs a wide path |
 | Work is done one ticket at a time | PLAN 12 | Module boundaries that a machine checks, and written contracts |
 | Multiplayer may come later | PLAN 1 | State is a copyable snapshot; input is a small command |
 

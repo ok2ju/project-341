@@ -51,8 +51,8 @@ Passed:
 - The install component `game` holds `project341`, `assets/` without `icons/`, `README.md` and `THIRD_PARTY.md`.
 - The workflow: `grep -c 'contents: write' .github/workflows/ci.yml` gave `1`, and `grep -c -i 'project.\{0,1\}341'` gave `0`. Ruby's YAML parser reads the file and lists the jobs `windows`, `macos` and `release`. Run again on 2026-12-31.
 - The oldest macOS is 26.0 (owner answer of 2026-12-31, decision 660; the first answer was macOS 14, and a build with that target fails at `src/map/map.cpp:93`: `'from_chars' is unavailable: introduced in macOS 26.0`). `otool -l` on the executable of `build/t42-app` printed `minos 26.0`, and `Info.plist` holds `LSMinimumSystemVersion` `26.0`.
-- The owner answers: `grep -c 'owner answer; T42' docs/DECISIONS.md` gave `6`: the five of 2026-12-30 and decision 660.
+- The owner answers: `grep -c 'owner answer; T42' docs/DECISIONS.md` gave `7`: the five of 2026-12-30 and decisions 660 and 661.
 - All tests on the Mac: `ctest --preset debug` gave `100% tests passed out of 1034`, `ctest --preset release` gave `100% tests passed out of 1053` (run on 2026-12-31, on the final code). No build printed a compiler warning. `format-check` and the `lint` build: exit 0.
 - The log checks ran with `CFFIXED_USER_HOME` set to a folder under `$TMPDIR`, because the sandbox of Claude cannot write to `~/Library/Application Support` (decision 658).
-- No locked test changed. PLAN 1, 10 and 11 and ADR 4 and 12 got the text that the owner approved.
-- Decisions 652 to 660 in `docs/DECISIONS.md`.
+- No locked test changed. PLAN 1, 10 and 11 and ADR 4 and 12 got the text that the owner approved, and the requirements table of ADR 2 got the line of decision 661.
+- Decisions 652 to 661 in `docs/DECISIONS.md`.
