@@ -1,6 +1,6 @@
 # T42 Release build
 
-Status: in-progress
+Status: done
 Depends on: T40, T41
 Read: PLAN sections 1, 2, 10
 
@@ -16,7 +16,7 @@ none
 
 ## Acceptance checks
 
-- [ ] [manual] tagging a commit produces both zips.
+- [x] [manual] tagging a commit produces both zips.
   - Command: push a test tag after the owner confirms, then `gh release view`. The test tag is `v0.1.0-rc1`: `git tag v0.1.0-rc1 && git push origin v0.1.0-rc1`, then `gh release view v0.1.0-rc1 --json assets --jq '.assets[].name'`.
   - Pass: the release holds two zips, `project-341-v0.1.0-rc1-windows-x64.zip` and `project-341-v0.1.0-rc1-macos-arm64.zip`.
 - [x] [manual] Every dependency and font licence is listed.
@@ -25,15 +25,19 @@ none
 
 ## Results
 
-Run on the development Mac. The lines marked 2026-12-31 ran on the final code, after the fixes of decision 659. The other lines ran on 2026-12-30 on commit 853ae1f, and the fixes do not touch what they check. Windows not verified: the owner pushed the branch and the tag `v0.1.0-rc1` on commit 853ae1f, before the fixes of decision 659, and Claude cannot read that CI run or its release (`gh` fails in the sandbox). The final code has the tag `v0.1.0-rc2`, which is not pushed yet. `.scratch/T42-release-build/plan.md` holds the 16 criteria.
+Run on the development Mac. The lines marked 2026-12-31 ran on the final code, after the fixes of decision 659. The other lines ran on 2026-12-30 on commit 853ae1f, and the fixes do not touch what they check. CI: run 52937499079 of pull request 45, on commit 5fe87ca, is green in `windows-debug`, `windows-release`, `macos-debug` and `macos-release` (`gh pr checks`, run by the owner on 2026-12-31, because `gh` fails in the sandbox of Claude). The first attempt of `macos-debug` ended after 15 minutes with "The job was not acquired by Runner of type hosted even after multiple attempts", and the rerun passed. It is the first build of the Windows code of the crash handler. The run of the tag `v0.1.0-rc2` is 52937228089, on commit 92136da, with the conclusion `success` (`gh run list`). Commit 5fe87ca changes documents only. The tag `v0.1.0-rc1` is on commit 853ae1f, before the fixes of decision 659. `.scratch/T42-release-build/plan.md` holds the 16 criteria.
 
 Open, for the owner:
 
-- **Push the branch and the tag `v0.1.0-rc2`.** Five criteria wait for that run, with `v0.1.0-rc2` in place of `v0.1.0-rc1` in check 1: check 1 above, the files of both released zips and the signature of the app after the download, the icon and the DLL list of the Windows exe, the artifacts `windows-symbols` and `macos-symbols`, and the `crash_log` tests on Windows (three in `debug`, four in `release`, where `crash_log_fault` also runs). The Windows code of the crash handler, the icon resource and the MSVC debug information flags have never been built.
 - The window title is not checked by a command. Gatekeeper and `open` do not run in the sandbox of Claude. T43 tries both.
 
 Passed:
 
+- Check 1, the release: `gh release view v0.1.0-rc2` shows a prerelease by `github-actions[bot]` with the assets `project-341-v0.1.0-rc2-macos-arm64.zip` and `project-341-v0.1.0-rc2-windows-x64.zip`. The test tag is `v0.1.0-rc2`, because `v0.1.0-rc1` is on the commit before the fixes. Run by the owner on 2026-12-31.
+- The released zips (`gh release download v0.1.0-rc2 -D build/t42-rel` by the owner, 2026-12-31): the Windows zip holds `project341.exe`, `assets/` (38 entries, none under `icons/`), `README.md` and `THIRD_PARTY.md`. The macOS zip holds `Project 341.app`, `README.md` and `THIRD_PARTY.md`, and no `._` file. After `unzip`, `codesign --verify --strict` on the app exits with 0, `lipo -archs` gave `arm64` and `otool` gave `minos 26.0`.
+- The Windows exe of the release: `llvm-readobj --coff-resources | grep -c -i icon` gave `2`. `llvm-objdump -p` lists ADVAPI32, GDI32, IMM32, KERNEL32, ole32, OLEAUT32, SETUPAPI, SHELL32, USER32, VERSION and WINMM, and no `vcruntime*`, `msvcp*` or `ucrtbased`.
+- The symbols: the artifacts of run 52937228089 are `windows-release`, `windows-symbols`, `macos-symbols` and `macos-release` (`gh api .../actions/runs/52937228089/artifacts`, run by the owner on 2026-12-31).
+- The crash handler on Windows: in the job `windows-release` of run 52937499079, `crash_log_signal`, `crash_log_terminate`, `crash_log_exception` and `crash_log_fault` passed, and the job ended with `100% tests passed, 0 tests failed out of 1051`. In the job `windows-debug` of the same run, `crash_log_signal`, `crash_log_terminate` and `crash_log_exception` passed, and the job ended with `100% tests passed, 0 tests failed out of 1031`; `crash_log_fault` does not run there, because that build has the sanitizer. So the first stack address of a real access violation lies in the function that crashed (decision 659).
 - Check 2, the licences: the command above printed nothing. `THIRD_PARTY.md` lists sdl3, glm, tomlplusplus, doctest (tests only), imgui, stb, miniaudio, glad and JetBrains Mono, the code inside SDL and Dear ImGui, and 14 licence texts copied from the dependency sources.
 - `--version`: `build/release/project341 --version` printed `Project 341 0.1.0` with exit code 0, and the time of the log file did not change. Run again on 2026-12-31.
 - The version is defined once: `grep -rn '0\.1\.0' src tools tests .github` printed nothing. Run again on 2026-12-31.
