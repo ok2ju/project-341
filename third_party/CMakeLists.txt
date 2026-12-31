@@ -56,6 +56,12 @@ FetchContent_Declare(miniaudio
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR sources-only)
 
+# cgltf has no CMakeLists.txt. The target is below.
+FetchContent_Declare(cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+    GIT_TAG v1.15
+    GIT_SHALLOW TRUE)
+
 # SDL: the static library only (SDL docs/README-cmake.md).
 set(SDL_SHARED OFF)
 set(SDL_STATIC ON)
@@ -68,7 +74,7 @@ set(GLM_BUILD_LIBRARY OFF)
 # doctest includes the standard headers (doctest doc/markdown/configuration.md).
 set(DOCTEST_USE_STD_HEADERS ON)
 
-FetchContent_MakeAvailable(sdl3 glm tomlplusplus doctest imgui stb miniaudio)
+FetchContent_MakeAvailable(sdl3 glm tomlplusplus doctest imgui stb miniaudio cgltf)
 
 target_compile_options(SDL3-static PRIVATE ${P341_NO_WARNINGS})
 # SDL sets /W3 on its target itself (SDL cmake/sdlcompilers.cmake). /w after it still wins, but cl
@@ -114,6 +120,11 @@ target_compile_options(miniaudio PRIVATE ${P341_NO_WARNINGS})
 add_library(stb STATIC stb_impl.c)
 target_include_directories(stb SYSTEM PUBLIC "${stb_SOURCE_DIR}")
 target_compile_options(stb PRIVATE ${P341_NO_WARNINGS})
+
+# cgltf: one header (cgltf README.md). cgltf_impl.c holds its implementation.
+add_library(cgltf STATIC cgltf_impl.c)
+target_include_directories(cgltf SYSTEM PUBLIC "${cgltf_SOURCE_DIR}")
+target_compile_options(cgltf PRIVATE ${P341_NO_WARNINGS})
 
 # glad: generated files, committed (PLAN 2). docs/DECISIONS.md records the generator command.
 add_library(glad STATIC glad/src/gl.c)

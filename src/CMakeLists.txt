@@ -62,12 +62,13 @@ p341_add_module(render
     render/image.cpp render/image.h
     render/lighting.cpp render/lighting.h
     render/material.cpp render/material.h
+    render/model_file.cpp render/model_file.h
     render/models.cpp render/models.h
     render/renderer.cpp render/renderer.h
     render/screenshot.cpp render/screenshot.h
     render/sky.cpp render/sky.h
     render/world_mesh.cpp render/world_mesh.h)
-target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE glad stb)
+target_link_libraries(p341_render PUBLIC p341_core p341_map p341_sim glm::glm PRIVATE cgltf glad stb)
 
 p341_add_module(audio
     audio/audio.cpp audio/audio.h
