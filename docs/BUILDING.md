@@ -322,6 +322,18 @@ blender --list <file>                             # prints the nodes, triangles,
 blender --check assets/models/weapon_base.glb     # the same, and fails without `muzzle` or `grip` or above 20,000 triangles
 ```
 
+`loadModel` in `src/render/model_file.cpp` reads a model file. It refuses a file with a message that names the path and the reason:
+
+- the file is missing, cut off or no glTF 2, or it needs an extension;
+- its data or an image are in another file, an image is no PNG or JPEG, or a base colour texture has no image;
+- no node has a mesh, or the nodes together draw more than `kMaxModelTriangles` triangles or 1,000,000 vertices;
+- a mesh is not made of triangles, has no normals, or has a normal of length zero;
+- the positions, normals, texture coordinates or indices of a mesh are in a sparse accessor;
+- a position, a texture coordinate, a base colour or a roughness is no finite number;
+- a node with a name or a mesh has a scale of zero, or a matrix with a perspective.
+
+A mesh needs no texture coordinates. A mesh that no node uses, a skin and a clip are left out. All nodes are read, whatever their scene.
+
 A texture set in `assets/textures/<set>/` is three images of one surface of ambientcg.com, copied and renamed but not changed. The folder has the name of the set on that site. Download the "1K-PNG" zip from `https://ambientcg.com/a/<set>` into `art/ambientcg/`, unpack it into its own folder there, then copy the three images:
 
 ```

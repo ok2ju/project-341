@@ -62,7 +62,7 @@ function(p341_add_test_program name)
 endfunction()
 
 p341_add_test_program(p341_tests SOURCES
-    bot_test.cpp draft_test.cpp draw2d_test.cpp effects_test.cpp gunner_test.cpp headless_test.cpp input_test.cpp map_test.cpp move_test.cpp nav_test.cpp options_test.cpp overlay_test.cpp
+    bot_test.cpp draft_test.cpp draw2d_test.cpp effects_test.cpp gunner_test.cpp headless_test.cpp input_test.cpp map_test.cpp model_file_test.cpp move_test.cpp nav_test.cpp options_test.cpp overlay_test.cpp
     path_follower_test.cpp perception_test.cpp sample_test.cpp settings_test.cpp skill_use_test.cpp trace_test.cpp weapon_test.cpp world_test.cpp zoom_test.cpp)
 # overlay_test.cpp types into the tuning panel, so it needs the headers of Dear ImGui. The library
 # comes with p341_ui.
