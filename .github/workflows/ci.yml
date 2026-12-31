@@ -136,7 +136,9 @@ jobs:
       # The macOS app of the release zip (decision 656): the install rules of CMakeLists.txt build
       # the app folder. The dSYM decodes the stack addresses of a crash log. The app is signed ad
       # hoc. ditto makes the zip here, because a workflow artifact does not keep file modes
-      # (README of actions/upload-artifact), and the app needs its executable bit.
+      # (README of actions/upload-artifact), and the app needs its executable bit. Without
+      # --norsrc and --noextattr the zip holds a "._" file for each file with an extended
+      # attribute, and after unzip those files break the signature.
       - name: Stage, sign and zip the app
         if: matrix.preset == 'release'
         run: |
@@ -145,7 +147,7 @@ jobs:
           dsymutil build/zip/*.app/Contents/MacOS/* -o build/symbols/game.dSYM
           codesign --force --sign - build/zip/*.app
           codesign --verify --strict build/zip/*.app
-          ditto -c -k build/zip build/artifact/macos-arm64.zip
+          ditto -c -k --norsrc --noextattr build/zip build/artifact/macos-arm64.zip
       - name: Upload the app zip
         if: matrix.preset == 'release'
         uses: actions/upload-artifact@v7

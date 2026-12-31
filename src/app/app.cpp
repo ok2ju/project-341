@@ -121,15 +121,8 @@ void openLogFile(const std::optional<std::string> &settingsDir) {
     }
     const std::string logPath = *settingsDir + kExecutableName + ".log";
     // Keeps the log of the run before: it can hold the crash block that the player is to send
-    // (decision 652). The paths are UTF-8, as in logOpenFile. The first run has no old log, so
-    // the error is not reported.
-    const auto utf8Path = [](const std::string &path) {
-        return std::filesystem::path(std::u8string(path.begin(), path.end()));
-    };
-    std::error_code noOldLog;
-    std::filesystem::rename(utf8Path(logPath),
-                            utf8Path(*settingsDir + kExecutableName + ".previous.log"), noOldLog);
-    if (!logOpenFile(logPath)) {
+    // (decision 652).
+    if (!logOpenFileKeepPrevious(logPath, *settingsDir + kExecutableName + ".previous.log")) {
         logWarn("the log file does not open: " + logPath);
         installCrashHandler("");
         return;

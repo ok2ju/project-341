@@ -318,7 +318,7 @@ codesign --force --sign - build/app/*.app
 
 ### Crash logs
 
-A crash appends a `[crash]` block to the log file and ends the game with exit code 3. The block gives the version, the system, the crash code, the load address `base` and the stack addresses. To read the stack, get the symbols of that build: the artifact `macos-symbols` or `windows-symbols` of the workflow run of the tag. GitHub keeps an artifact for 90 days.
+A crash appends a `[crash]` block to the log file and ends the game with exit code 3. The block gives the version, the system, the crash code, the load address `base` and the stack addresses. After a signal on macOS and after a Windows exception or processor fault, the first address is the instruction that crashed. The next addresses are frames of the crash handler itself (`crash`, `onSignal` and a frame of the system), and the callers follow them. To read the stack, get the symbols of that build: the artifact `macos-symbols` or `windows-symbols` of the workflow run of the tag. GitHub keeps an artifact for 90 days.
 
 ```
 # macOS: every address of the stack line, with the base of the base line
@@ -327,7 +327,7 @@ atos -o game.dSYM/Contents/Resources/DWARF/project341 -l <base> <address> <addre
 
 On Windows, an address minus `base` is the offset in `project341.exe`. Load the executable of the zip and `project341.pdb` in a debugger, or run `llvm-symbolizer --obj=project341.exe --relative-address <offset>` with the PDB beside the executable.
 
-`ctest --preset debug -R crash_log` runs the crash handler in a child program: once with a signal, once with `std::terminate`, and on Windows once with an unhandled exception.
+`ctest --preset debug -R crash_log` runs the crash handler in a child program: once with a raised signal and once with `std::terminate`. It also runs once with a real memory fault, where the first stack address must lie in the function that crashed; on Windows only in a build without the sanitizer, so in `release`. On macOS it also runs once with a compiler trap and once with a fault while nobody reads stderr. On Windows it also runs once with an unhandled exception.
 
 ## Format, lint and timing (macOS only)
 

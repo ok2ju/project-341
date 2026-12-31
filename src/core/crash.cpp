@@ -17,6 +17,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <signal.h> // _pxcptinfoptrs
 #include <windows.h>
 #else
 // The other system of this project is macOS (PLAN 1).
@@ -24,6 +25,7 @@
 #include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <sys/sysctl.h>
+#include <sys/ucontext.h>
 #include <unistd.h>
 #endif
 
@@ -39,7 +41,7 @@ constexpr std::string_view kArchitecture = "x64";
 
 constexpr std::size_t kMaxFrames = 64;
 constexpr std::size_t kHeaderCapacity = 256; // the first two lines of the block
-constexpr std::size_t kBlockCapacity = 2048; // the whole block: 64 addresses take 1216 characters
+constexpr std::size_t kBlockCapacity = 2048; // the whole block: 65 addresses take 1235 characters
 constexpr std::size_t kVersionCapacity = 64; // the version text of the system
 constexpr std::size_t kHexDigits = 2 * sizeof(std::uintptr_t);
 constexpr std::size_t kBitsPerHexDigit = 4;
@@ -188,7 +190,10 @@ std::size_t captureStack(std::array<void *, kMaxFrames> &frames) {
 // operating system only and never allocates.
 // ponytail: a stack overflow leaves no stack for this function, so it writes no block. A signal
 // stack (sigaltstack) is the way, when such a crash is ever reported.
-[[noreturn]] void crash(std::string_view code) {
+// `address` is the instruction that crashed, or 0 when the system does not give it. It goes first
+// in the stack line, before the stack walk: the walk starts in this handler, and on macOS it goes
+// from the handler to the caller of that instruction and leaves the instruction itself out.
+[[noreturn]] void crash(std::string_view code, std::uintptr_t address) {
     const CrashState &state = crashState();
     std::array<void *, kMaxFrames> frames{};
     const std::size_t frameCount = captureStack(frames);
@@ -200,14 +205,23 @@ std::size_t captureStack(std::array<void *, kMaxFrames> &frames) {
     block.append("\n[crash] base ");
     block.appendHex(state.base);
     block.append("\n[crash] stack");
+    if (address != 0) {
+        block.append(" ");
+        block.appendHex(address);
+    }
     for (std::size_t index = 0; index < frameCount; ++index) {
         block.append(" ");
         block.appendHex(reinterpret_cast<std::uintptr_t>(frames[index]));
     }
     block.append("\n");
 
-    writeTo(standardError(), block.view());
+    // The file first: a write to stderr can block, or fail when nothing reads it.
     writeTo(state.file, block.view());
+#ifndef _WIN32
+    // A closed pipe as stderr must not end the program before the exit code below.
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+    writeTo(standardError(), block.view());
     std::_Exit(kCrashExitCode);
 }
 
@@ -224,15 +238,44 @@ std::string_view signalName(int number) {
 #ifndef _WIN32
     case SIGBUS:
         return "SIGBUS";
+    case SIGTRAP:
+        return "SIGTRAP";
 #endif
     default:
         return "signal";
     }
 }
 
-void onSignal(int number) { crash(signalName(number)); }
+#ifdef _WIN32
+// The C runtime turns a processor fault on the main thread into a signal before the exception
+// filter below can see it. For that call it keeps the exception in _pxcptinfoptrs. std::raise
+// and abort leave the pointer null.
+void onSignal(int number) {
+    const auto *exception = static_cast<const EXCEPTION_POINTERS *>(_pxcptinfoptrs);
+    crash(signalName(number),
+          exception != nullptr
+              ? reinterpret_cast<std::uintptr_t>(exception->ExceptionRecord->ExceptionAddress)
+              : 0);
+}
+#else
+// The instruction that the signal interrupted.
+std::uintptr_t interruptedAddress(void *context) {
+#ifdef __aarch64__
+    const auto *machine = static_cast<const ucontext_t *>(context)->uc_mcontext;
+    return static_cast<std::uintptr_t>(__darwin_arm_thread_state64_get_pc(machine->__ss));
+#else
+    // Only arm64 is built for macOS (decision 654), so no other register layout is read here.
+    static_cast<void>(context);
+    return 0;
+#endif
+}
 
-void onTerminate() { crash("terminate"); }
+void onSignal(int number, siginfo_t * /*info*/, void *context) {
+    crash(signalName(number), interruptedAddress(context));
+}
+#endif
+
+void onTerminate() { crash("terminate", 0); }
 
 #ifdef _WIN32
 LONG WINAPI onException(EXCEPTION_POINTERS *exception) {
@@ -240,7 +283,8 @@ LONG WINAPI onException(EXCEPTION_POINTERS *exception) {
     Text<kCodeCapacity> code;
     code.append("exception ");
     code.appendHex(exception->ExceptionRecord->ExceptionCode);
-    crash(code.view());
+    crash(code.view(),
+          reinterpret_cast<std::uintptr_t>(exception->ExceptionRecord->ExceptionAddress));
 }
 #endif
 
@@ -265,13 +309,21 @@ void installCrashHandler(const std::string &logPath) {
     std::array<void *, kMaxFrames> frames{};
     captureStack(frames);
 
+#ifdef _WIN32
     for (const int number : {SIGSEGV, SIGILL, SIGFPE, SIGABRT}) {
         std::signal(number, onSignal);
     }
-#ifdef _WIN32
     SetUnhandledExceptionFilter(onException);
 #else
-    std::signal(SIGBUS, onSignal);
+    // sigaction, not std::signal: only its handler gets the address of the crash. SIGTRAP is what
+    // a trap of the compiler or of a system library raises on arm64.
+    struct sigaction action{};
+    action.sa_sigaction = onSignal;
+    action.sa_flags = SA_SIGINFO;
+    sigemptyset(&action.sa_mask);
+    for (const int number : {SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGABRT}) {
+        sigaction(number, &action, nullptr);
+    }
 #endif
     std::set_terminate(onTerminate);
 }

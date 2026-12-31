@@ -71,16 +71,28 @@ target_include_directories(p341_tests SYSTEM PRIVATE
 
 # The crash log (decision 652). crash_child crashes on purpose, and crash_test.cmake checks its
 # exit code and the [crash] block in its log file. The code of an unhandled exception is the
-# one that crash_child raises.
+# one that crash_child raises. The mode `fault` is a real memory fault and also checks the first
+# stack address. On Windows the handler names it by its signal or by its exception code, and the
+# sanitizer of a build with P341_SANITIZE takes it before the handler, so the mode runs without
+# the sanitizer only. The modes `trap`, a compiler trap, and `pipe`, a fault while nobody reads
+# stderr, run on macOS only.
 add_executable(crash_child crash_child.cpp)
 target_link_libraries(crash_child PRIVATE p341_core)
 p341_project_target(crash_child)
 set(crash_code_signal "SIGSEGV")
 set(crash_code_terminate "terminate")
+set(crash_code_fault "(SIG(SEGV|BUS)|exception 0x00000000c0000005)")
+set(crash_code_pipe "SIG(SEGV|BUS)")
+set(crash_code_trap "SIGTRAP")
 set(crash_code_exception "exception 0x00000000e0000341")
 set(crash_modes signal terminate)
 if(WIN32)
     list(APPEND crash_modes exception)
+    if(NOT P341_SANITIZE)
+        list(APPEND crash_modes fault)
+    endif()
+else()
+    list(APPEND crash_modes fault trap pipe)
 endif()
 foreach(mode IN LISTS crash_modes)
     add_test(NAME crash_log_${mode}
