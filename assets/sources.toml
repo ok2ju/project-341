@@ -13,3 +13,11 @@
 #   downloaded  the day of the download, a TOML date
 #
 # A file that is built from two packs has two rows.
+
+[[file]]
+path = "assets/models/weapon_base.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_4.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31

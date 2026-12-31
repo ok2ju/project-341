@@ -40,7 +40,8 @@ def art_files(root):
         if not (root / folder).is_dir():
             continue
         for path in (root / folder).rglob("*"):
-            if path.is_file() and not path.name.startswith("."):
+            # `rglob` does not enter a linked folder, so a link counts as a file and needs a row.
+            if (path.is_file() or path.is_symlink()) and not path.name.startswith("."):
                 found.add(path.relative_to(root).as_posix())
     return found
 
@@ -105,7 +106,8 @@ def problems(root):
     """Returns one line for each problem of the art files and the rows under root."""
     files = art_files(root)
     rows, found = load_rows(root)
-    paths = {row.get("path") for row in rows}
+    # A path that is no text is a problem of its row, and a set cannot hold every such value.
+    paths = {row["path"] for row in rows if isinstance(row.get("path"), str)}
     for name in sorted(files - paths):
         found.append(f"{name}: the file has no row in {SOURCES_FILE}")
     for number, row in enumerate(rows, start=1):
@@ -125,6 +127,7 @@ SELF_TEST_ADDRESSES = (
     "https://docs.ambientcg.com/pack",
     "https://polyhaven.com/a/pack",
 )
+
 
 def set_row(**values):
     """Returns a change of the clean tree that sets these values in the first row."""
@@ -158,6 +161,7 @@ SELF_TEST_FAULTS = [
                 "https://notquaternius.com/",
                 "https://quaternius.com@example.org/",
                 "http://quaternius.com/",
+                "https://[quaternius.com/",
             )
         ],
     ),
@@ -209,7 +213,10 @@ def self_test_problems(change=None):
 
 
 def self_test():
-    """Checks the clean tree, an empty folder and each fault. Returns the exit code."""
+    """Checks the clean tree, an empty folder, a broken sources file, a link and each fault.
+
+    Returns the exit code.
+    """
     failures = []
     clean = self_test_problems()
     if clean:
@@ -218,6 +225,19 @@ def self_test():
         empty = problems(pathlib.Path(folder))
     if empty:
         failures.append(f"expected no problem in an empty folder, got {empty}")
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder)
+        (root / "assets/models").mkdir(parents=True)
+        for text, words in (("[[file]", SOURCES_FILE), ('file = "x"', "`file` is not a list")):
+            (root / SOURCES_FILE).write_text(text, encoding="utf-8")
+            found = problems(root)
+            if len(found) != 1 or words not in found[0]:
+                failures.append(f"expected one line with `{words}` for `{text}`, got {found}")
+        (root / SOURCES_FILE).unlink()
+        (root / "assets/models/link").symlink_to(root, target_is_directory=True)
+        found = problems(root)
+        if len(found) != 1 or "link: the file has no row" not in found[0]:
+            failures.append(f"expected one line for a linked folder with no row, got {found}")
 
     for fault, variants in SELF_TEST_FAULTS:
         missed = []

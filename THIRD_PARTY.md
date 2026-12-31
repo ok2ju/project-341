@@ -1,7 +1,7 @@
 # Third-party software
 
-The game uses the software and the font in this list. Each one keeps its own licence, and the full
-texts are at the end of this file. The names in brackets are the names in
+The game uses the software and the font in this list, and the art of "Art sources" below. Each one
+keeps its own licence, and the full texts are at the end of this file. The names in brackets are the names in
 `third_party/CMakeLists.txt`.
 
 | Name | Version | Used for | Licence | Source |
@@ -31,6 +31,20 @@ Some of the projects hold code from other authors, and the game is built with it
   International (https://creativecommons.org/licenses/by/4.0/legalcode).
 - glad: the generated loader is under WTFPL or CC0-1.0. It is made from the OpenGL registry of
   the Khronos Group, which is under Apache-2.0. `khrplatform.h` has its own notice below.
+
+## Art sources
+
+The models, the textures and the sky come from https://quaternius.com, https://ambientcg.com and
+https://polyhaven.com, or are made from files of these sites. Every such file is under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/), which asks for no notice, so this file has no
+licence text for them. `assets/sources.toml` names the source of each file in the game.
+
+The four packs of Quaternius:
+
+- Universal Base Characters: https://quaternius.com/packs/universalbasecharacters.html
+- Universal Animation Library: https://quaternius.com/packs/universalanimationlibrary.html
+- Sci-Fi Essentials Kit: https://quaternius.com/packs/scifiessentialskit.html
+- Sci-Fi Modular Gun Pack: https://quaternius.com/packs/scifimodularguns.html
 
 ## Licence texts
 

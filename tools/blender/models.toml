@@ -7,3 +7,12 @@
 #   nodes      the node names with their positions [x, y, z], in the glTF axes and units of the
 #              source file (Y up), before the scale
 #   materials  every material name of the source file = its name in the output file
+
+# The base weapon. The scale makes the gun 32 units long. The muzzle is the centre of the front end
+# of the barrel, and the grip is the middle of the handle behind the trigger. T50 sets the final
+# values of all weapons.
+[weapon_base]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_4.gltf"
+scale = 17.856
+nodes = { muzzle = [0.895, 0.313, 0.0], grip = [0.035, 0.025, 0.0] }
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "Main" }

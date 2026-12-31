@@ -14,7 +14,8 @@ prints `export_glb: wrote assets/models/<row>.glb`.
 
 --list reads a .glb or .gltf file under art/ or assets/ and prints what it holds: the nodes, the
 positions of `muzzle` and `grip`, the triangles, the materials, the images, the bones, the clips
-and the size. Positions and sizes are in Blender axes, Z up.
+and the size. Positions and sizes are in Blender axes, Z up. The size of a model with bones is
+that of its rest pose.
 
 --check prints the lines of --list. It fails when the node `muzzle` or `grip` is missing, or
 when the file has more triangles than PLAN 10 allows.
@@ -25,6 +26,7 @@ carry Python.
 """
 
 import json
+import os.path
 import pathlib
 import re
 import struct
@@ -33,7 +35,7 @@ import tomllib
 import urllib.parse
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 ART = ROOT / "art"
@@ -43,6 +45,8 @@ EXTENSIONS = (".glb", ".gltf")
 MARK_NODES = ("muzzle", "grip")
 # PLAN 10, "Models": a model has at most 20,000 triangles [tune].
 MAX_TRIANGLES = 20000
+# No model comes near this value. A number of a row must be below it.
+MAX_NUMBER = 1e6
 ROW_KEYS = {"source", "scale", "nodes", "materials"}
 USAGE = "usage: export_glb.py -- <row> | --list <file> | --check <file>"
 
@@ -54,8 +58,8 @@ class Failure(Exception):
 def checked_file(path, folders):
     """Returns the resolved path of a model file, or refuses it.
 
-    The file must be a .glb or .gltf file inside one of the folders, and it must not refer to a
-    file outside its own folder.
+    The file must be a .glb or .gltf file inside one of the folders. Every file that it refers to
+    must exist inside its own folder.
     """
     if path.suffix.lower() not in EXTENSIONS:
         raise Failure(
@@ -81,14 +85,37 @@ def checked_file(path, folders):
             raise Failure(f"{path}: no .glb header")
         data = data[20 : 20 + length]
     document = json.loads(data)
-    for entry in [*document.get("buffers", []), *document.get("images", [])]:
-        uri = entry.get("uri")
-        if uri is None or uri.startswith("data:"):
-            continue
-        target = (path.parent / urllib.parse.unquote(uri)).resolve()
-        if urllib.parse.urlsplit(uri).scheme or not target.is_relative_to(path.parent):
-            raise Failure(f"{path}: `{uri}` refers to a file outside the folder of the model")
+    if not isinstance(document, dict):
+        raise Failure(f"{path}: the JSON part is no object")
+    for key in ("buffers", "images"):
+        entries = document.get(key, [])
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            raise Failure(f"{path}: `{key}` is no list of objects")
+        for entry in entries:
+            if "uri" in entry:
+                check_uri(path, entry["uri"])
+            elif key == "images" and "bufferView" not in entry:
+                # The importer skips such an image without an error.
+                raise Failure(f"{path}: an image has no data")
     return path
+
+
+def check_uri(path, uri):
+    """Refuses a uri of the model file `path` that is no file inside the folder of the model."""
+    if not isinstance(uri, str):
+        raise Failure(f"{path}: a `uri` is no text")
+    # The importer reads a `data:` uri without `;base64,` as a file path.
+    if uri.startswith("data:") and ";base64," in uri:
+        return
+    # The same steps in the same order as `uri_to_path` of the importer, so that the check and
+    # the importer mean one file: a backslash is a separator there.
+    relative = os.path.normpath(urllib.parse.unquote(uri.replace("\\", "/")))
+    target = (path.parent / relative).resolve()
+    if urllib.parse.urlsplit(uri).scheme or not target.is_relative_to(path.parent):
+        raise Failure(f"{path}: `{uri[:200]}` refers to a file outside the folder of the model")
+    # The importer only logs a missing image, and the output would lose it.
+    if not target.is_file():
+        raise Failure(f"{path}: the file `{uri[:200]}` is missing")
 
 
 def load_scene(path):
@@ -103,6 +130,10 @@ def load_scene(path):
         import_unused_materials=False,
         disable_bone_shape=True,
     )
+    # The importer gives an image that it cannot read the size 0, and the export drops it.
+    broken = sorted(image.name for image in bpy.data.images if 0 in image.size)
+    if broken:
+        raise Failure(f"{path}: Blender cannot read the images {', '.join(broken)}")
 
 
 def mesh_objects():
@@ -126,7 +157,7 @@ def scene_lines():
     for item in mesh_objects():
         item.data.calc_loop_triangles()
         triangles += len(item.data.loop_triangles)
-        corners.extend(item.matrix_world @ Vector(corner) for corner in item.bound_box)
+        corners.extend(item.matrix_world @ vertex.co for vertex in item.data.vertices)
     lines.append(f"triangles {triangles}")
 
     lines.append(f"materials {' '.join(sorted(item.name for item in bpy.data.materials))}")
@@ -168,20 +199,25 @@ def load_row(name):
     row = rows[name]
 
     def is_number(value):
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
+        # The limit also refuses `nan` and `inf`, which TOML has.
+        is_real = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return is_real and abs(value) < MAX_NUMBER
 
     if not isinstance(row, dict) or set(row) != ROW_KEYS:
         raise Failure(f"row `{name}`: the keys must be {', '.join(sorted(ROW_KEYS))}")
     if not isinstance(row["source"], str):
         raise Failure(f"row `{name}`: `source` is no text")
     if not is_number(row["scale"]) or row["scale"] <= 0:
-        raise Failure(f"row `{name}`: `scale` is no number above 0")
+        raise Failure(f"row `{name}`: `scale` is no number above 0 and below {MAX_NUMBER:.0f}")
     nodes, materials = row["nodes"], row["materials"]
     if not isinstance(nodes, dict) or not all(
         isinstance(place, list) and len(place) == 3 and all(is_number(value) for value in place)
         for place in nodes.values()
     ):
-        raise Failure(f"row `{name}`: `nodes` must give [x, y, z] for each node name")
+        raise Failure(
+            f"row `{name}`: `nodes` must give [x, y, z] for each node name, "
+            f"each below {MAX_NUMBER:.0f}"
+        )
     if not isinstance(materials, dict) or not all(
         isinstance(value, str) and value for value in materials.values()
     ):
@@ -226,11 +262,13 @@ def export_row(name):
     bpy.context.view_layer.update()
     placed = [(item, item.matrix_world.copy()) for item in mesh_objects()]
     for item, matrix in placed:
+        # ponytail: a mirrored node would get wrong normals. No pack has one. Mirror the custom
+        # normals here when a source needs it.
+        if matrix.determinant() <= 0:
+            raise Failure(f"row `{name}`: the node `{item.name}` is mirrored or flat")
         if item.data.users > 1:
             item.data = item.data.copy()
         item.data.transform(matrix)
-        if matrix.determinant() < 0:
-            item.data.flip_normals()
     for item, _ in placed:
         item.parent = None
         item.matrix_world = Matrix.Identity(4)

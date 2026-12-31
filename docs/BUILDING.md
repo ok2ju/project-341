@@ -9,6 +9,7 @@ Run every command from the repository root.
 ### macOS 26 or newer (Apple Silicon)
 
 - Xcode Command Line Tools, for Apple Clang, `git` and Python 3: `xcode-select --install`
+  - `tools/check_assets.py` needs Python 3.11 or newer, for `tomllib`. The Python 3.9 of the Command Line Tools is too old for it: `brew install python`. No build and no test runs this script.
 - Homebrew packages: `brew install cmake ninja llvm@23`
   - CMake 3.26 or newer, and Ninja.
   - `llvm@23` gives `clang-format` and `clang-tidy`. Only the `format`, `format-check` and `lint` commands need it. The build looks for both tools in `/opt/homebrew/opt/llvm@23/bin` and nowhere else, so every machine uses the same LLVM major version.
@@ -27,7 +28,7 @@ Run every command from the repository root.
 | ----------------- | -------------- | --------------------------------------------------------------------------------------- |
 | `windows-debug`   | `windows-2022` | configure, build, test                                                                  |
 | `windows-release` | `windows-2022` | the same with the `slow` tests, then uploads the artifact `windows-release`             |
-| `macos-debug`     | `macos-26`     | configure, build, test, then `format-check`, the `lint` build and a line ending check   |
+| `macos-debug`     | `macos-26`     | configure, build, test, then `format-check`, the art source check, the `lint` build and a line ending check |
 | `macos-release`   | `macos-26`     | the same with the `slow` tests, then uploads the artifact `macos-release`               |
 | `release`         | `ubuntu-24.04` | for a tag `v*` only, after the four jobs: publishes both zips. See "Release"            |
 
@@ -298,6 +299,35 @@ python3 tools/gen_icon.py <folder>    # writes them to another folder, to compar
 ```
 
 `icon.ico` goes into the Windows executable, and `icon.icns` into the macOS app. The release zips do not hold the folder `assets/icons`.
+
+## Art
+
+The files in `assets/models` are the output of a Blender script and are committed. Do not edit them by hand: change the row in `tools/blender/models.toml`, then run the script. Blender is a tool of the development Mac only. No build, no test and no CI job needs it. The version is Blender 5.3.1, at `/Applications/Blender.app`.
+
+The downloaded packs live in `art/`, which is not committed. `THIRD_PARTY.md` has the page of each pack, and no download needs an account. Put the four zips into `art/` and unpack each one into its own folder. The rows name their source files by these folders. A pack is not trusted: run no file of it, and do not open its `.blend` files.
+
+```
+unzip -q 'art/Universal Base Characters[Standard].zip' -d art/base-characters
+unzip -q 'art/Universal Animation Library[Standard].zip' -d art/animation-library
+unzip -q 'art/Sci-Fi Essentials Kit[Standard].zip' -d art/essentials-kit
+unzip -q art/Modular*Guns*.zip -d art/guns
+```
+
+`tools/blender/export_glb.py` builds one model from one row, and reads a model file back:
+
+```
+blender() { /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/blender/export_glb.py -- "$@"; }
+blender weapon_base                               # writes assets/models/weapon_base.glb
+blender --list <file>                             # prints the nodes, triangles, materials, bones, clips and size
+blender --check assets/models/weapon_base.glb     # the same, and fails without `muzzle` or `grip` or above 20,000 triangles
+```
+
+Every file under `assets/textures`, `assets/models` and `assets/sky` needs a row in `assets/sources.toml`: its pack with the address, the file inside the pack, the licence and the day of the download. The macOS CI job checks the rows:
+
+```
+python3 tools/check_assets.py                # fails on a file with no row, a row with no file, another licence or another source
+python3 tools/check_assets.py --self-test    # builds each fault in a temporary folder and finds it
+```
 
 ## Release
 

@@ -69,4 +69,4 @@ files. Run `project341 --version` in a terminal to see the version of your game.
 
 ## Licences
 
-`THIRD_PARTY.md` lists the software and the font that the game uses, with their licences.
+`THIRD_PARTY.md` lists the software, the font and the art sources that the game uses, with their licences.
