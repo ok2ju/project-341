@@ -65,7 +65,7 @@ Morning: the owner reads `.scratch/night/<date-time>/report.md`, then the tests,
 
 ## Gate tickets
 
-- T09, T17, T31, T33, T35 and T43 have only an `[owner]` check, so `/core:plan` and `/core:ship` have nothing to build. Claude confirms the dependencies, writes the start commands for the play session into the ticket and sets `needs-owner-check`.
+- T09, T17, T31, T33, T35, T43 and T54 have only an `[owner]` check, so `/core:plan` and `/core:ship` have nothing to build. Claude confirms the dependencies, writes the start commands for the play session into the ticket and sets `needs-owner-check`.
 - T03 and T25 also have a `[manual]` check. Claude runs it and records the result before that.
 - The tuning loop: the owner names the variants to try, Claude changes the numbers and rebuilds, and the owner plays. The final values go under "Final values" and into PLAN after `ctest --preset release` passes with them.
 - After a failed OWNER CHECK, `[tune]` changes happen inside the gate ticket and are recorded in `docs/DECISIONS.md`. A change of behaviour needs a new ticket and a change of PLAN by owner answer.

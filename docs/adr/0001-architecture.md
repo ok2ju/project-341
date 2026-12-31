@@ -94,14 +94,14 @@ Each module is a folder under `src/` and one CMake static library.
 | `map` | Parse the `.map` file. Build brush planes, bevel planes, faces and the collision grid. Hold the entities. Report the map errors | core | glm |
 | `sim` | `World`: movement, collision traces, player collision, weapons, skills, rounds, the zone, events, state hash. The character, skill and weapon tables. The draft functions | core, map | glm |
 | `bots` | Navigation graph, path follower, perception, team plan, decisions, aiming and gunplay. Output is `UserCmd` | core, map, sim | glm |
-| `render` | Everything OpenGL: world, characters, weapon view, effects, 2D quads and text, screenshots | core, map, sim (read only) | glad, glm, stb_truetype, stb_image_write |
+| `render` | Everything OpenGL: world, sky, characters, weapon view, effects, 2D quads and text, screenshots. The loaders of images and models, the material rows and the look rows | core, map, sim (read only) | glad, glm, stb_truetype, stb_image_write, stb_image, cgltf |
 | `audio` | Load sounds and play them, positional or not | core, map, sim (read only) | miniaudio, glm |
 | `ui` | HUD, scoreboards, kill feed, round banner, menus, draft screen, debug panels | core, map, sim (read only), render (2D drawing, the camera, the blended player boxes and the team colours) | Dear ImGui, glm |
 | `app` | Window, input, main loop, app states, settings, command line, run modes, spectating | everything | SDL3, Dear ImGui backends |
 
 "Read only" means the module receives `const` references and has no way to change the world.
 
-Other top-level folders: `tests/` (doctest; `tests/acceptance/<ticket>/` and `tests/support/` are described in section 13), `tools/` (Python 3, standard library only), `assets/` (maps, shaders, sounds, fonts, icons, config), `docs/`.
+Other top-level folders: `tests/` (doctest; `tests/acceptance/<ticket>/` and `tests/support/` are described in section 13), `tools/` (Python 3, standard library only; the scripts under `tools/blender/` are the one exception: they use `bpy`, run in Blender on the development Mac only, and their results are committed, decision 673), `assets/` (maps, shaders, sounds, fonts, icons, config, textures, models, sky, and `sources.toml`, the list of the art sources), `art/` (the downloaded art packs, not committed), `docs/`.
 
 ## 5. Dependency rules
 
@@ -381,7 +381,7 @@ std::span<const CharacterRow> characterTable();   // the roster
 - A `WeaponRow` holds the columns of PLAN 8. A `SkillRow` and a `CharacterRow` hold the columns of PLAN 14.
 - The tables are constants compiled into `sim`. No file is read at run time.
 - An ID is the index of a row in its table, as `uint8_t`. `kNone` means no row. A slot whose character is `kNone` has the base weapon only and no skills: this is how matches run until T26, and it is the neutral value for tests.
-- One table serves every module. `sim` reads the gameplay columns. `bots` reads `botRangeMin`, `botRangeMax`, `botTrigger`, `t1` and `t2`, and of the gameplay columns `category`, `delivery`, `range`, `spreadMove`, `zoomFov`, `magazine`, `projectileSpeed` and `splashRadius`. Presentation reads `codeName`, `effectKind`, `colour` and the box table of the model. Presentation also reads `viewBoxes` and `radius`. `bots` also reads `kind` and `gravity` of a weapon and `radius` of a skill. `render` also reads `kind` and `splashRadius` of a weapon and `effect` of a skill. `audio` also reads `splashRadius`. `bots` also reads `fireInterval` and `chargeTicks` of a weapon. A row holds plain data only: no OpenGL type, no file name.
+- One table serves every module. `sim` reads the gameplay columns. `bots` reads `botRangeMin`, `botRangeMax`, `botTrigger`, `t1` and `t2`, and of the gameplay columns `category`, `delivery`, `range`, `spreadMove`, `zoomFov`, `magazine`, `projectileSpeed` and `splashRadius`. Presentation reads `codeName`, `effectKind` and `colour`. Presentation also reads `radius`. `bots` also reads `kind` and `gravity` of a weapon and `radius` of a skill. `render` also reads `kind` and `splashRadius` of a weapon and `effect` of a skill. `audio` also reads `splashRadius`. `bots` also reads `fireInterval` and `chargeTicks` of a weapon. A row holds plain data only: no OpenGL type, no file name. The look of a character or a weapon is not a column: `render` holds one look row for each character row and each weapon row, by ID, with the names of its model files (PLAN 10). A look row is a constant compiled into `render`, and no other module reads it.
 - No character, skill or weapon has code of its own. Code exists per weapon kind, per delivery and per effect. A new character is new rows.
 
 ### 6.10 The draft (module `sim`)
@@ -541,7 +541,7 @@ A bot is a function from what it has perceived to a `UserCmd`. It runs in four s
 
 | Module | Gets | Does |
 | --- | --- | --- |
-| `render` | `MapData` once for each match; the tables; events after each tick; `previous`, current state, `alpha`, the view slot and the camera each frame; debug lines; the quality each frame | Builds brush meshes grouped by material at load. Builds the character models from the box tables. Turns events into pooled particles. Draws the world with the zone, the characters in team colours, the weapon view and the effects. Offers 2D quads and text to `ui`. Writes screenshots |
+| `render` | `MapData` once for each match; the tables; events after each tick; `previous`, current state, `alpha`, the view slot and the camera each frame; debug lines; the quality each frame | Builds brush meshes grouped by material at load. Loads the images of the texture sets and of the sky, and the model files of the look rows, at startup. Poses the character models from the state of each player, the tick number and `alpha`. Turns events into pooled particles. Draws the sky, the world with the zone, the characters in team colours, the weapon view and the effects. Offers 2D quads and text to `ui`. Writes screenshots |
 | `audio` | the tables; events after each tick; listener position and direction each frame | Plays one sound per event at its position, chosen by weapon kind or effect kind, but at most one hit sound per tick. Does nothing when there is no sound device |
 | `ui` | the tables; `MatchConfig`; events after each tick; current state and the view slot each frame; the `DraftState` in the draft; the previous state, `alpha` and the camera for the teammate markers, the slot of the human, and whether Tab is held; `MapData`, for the line of sight of the name tags | Draws the HUD, the scoreboards, the kill feed, the round banner, the menus and the draft screen through `render`'s 2D functions. Draws debug panels with Dear ImGui |
 
@@ -587,7 +587,7 @@ The match phases (`Freeze`, `Playing`, `RoundEnd`, `MatchEnd`) belong to `sim`. 
 - **Threads.** The game runs on one thread. miniaudio runs its own device thread; `audio` talks to it only through miniaudio's functions. There is no job system.
 - **Time.** Only `app` reads the clock. `sim` and `bots` count ticks. The draft functions read no clock.
 - **Seeds.** A match has one seed, from `--seed` or from the clock when the match starts. The world generator, the bot generators, the team generators and the auto-draft are all seeded from it.
-- **Errors.** Loaders return an error value with a message: `loadMap` and `World::load`. A startup failure (no OpenGL context, bad map, a map that does not fit the match) is logged, shown in a message box, and ends with a non-zero exit code. A headless run shows no message box. Assertions guard programmer errors in debug builds.
+- **Errors.** Loaders return an error value with a message: `loadMap`, `World::load`, and `loadImage` and `loadModel` of `render`. A missing or broken image or model is a startup failure. A startup failure (no OpenGL context, bad map, a map that does not fit the match) is logged, shown in a message box, and ends with a non-zero exit code. A headless run shows no message box. Assertions guard programmer errors in debug builds.
 - **Logging.** `core` writes log lines to stderr and to a file in the settings folder. On a crash `core` appends one `[crash]` block to that file and exits with code 3 (decision 652). At the start `app` keeps the log of the run before as `<executable>.previous.log`.
 - **Settings.** `core` reads and writes TOML. `app` owns the settings values. An invalid value falls back to its default with a log line. PLAN 10 lists the settings.
 - **Files.** Assets load from the `assets` folder in the folder that `SDL_GetBasePath` returns: next to the executable, or `Contents/Resources` in the macOS app. Settings and logs go to `SDL_GetPrefPath`. Tests get the asset folder through a compile definition from CMake.
