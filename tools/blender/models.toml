@@ -1,0 +1,9 @@
+# The rows of tools/blender/export_glb.py: one table for each file under assets/models/.
+#
+# The table name is the row name and the file name: the row [weapon_base] builds
+# assets/models/weapon_base.glb. All four keys are required:
+#   source     the .glb or .gltf file, under art/
+#   scale      the world units for one unit of the source file
+#   nodes      the node names with their positions [x, y, z], in the glTF axes and units of the
+#              source file (Y up), before the scale
+#   materials  every material name of the source file = its name in the output file
