@@ -51,8 +51,8 @@ class Renderer {
     Renderer &operator=(Renderer &&) = delete;
     ~Renderer();
 
-    // Builds everything but the level. `assetDir` (UTF-8) holds the folders `shaders`, `fonts`
-    // and `textures`. Call it once.
+    // Builds everything but the level. `assetDir` (UTF-8) holds the folders `shaders`, `fonts`,
+    // `textures` and `sky`. Call it once.
     RendererStart init(std::string_view assetDir);
 
     // Builds the level of a match, in place of the last one, and drops the effects of the last
@@ -120,6 +120,7 @@ class Renderer {
     };
 
     std::string loadTextures(const std::string &textureDir);
+    std::string loadSkyTexture(const std::string &skyDir);
     static void bindSurface(const SurfaceTextures &surface);
     void drawShadowMap(const FrameView &view) const;
     void drawBatches(bool translucent) const;
@@ -128,6 +129,7 @@ class Renderer {
     void drawWeapon(const FrameView &view) const;
     void drawProjectiles(const ProjectileShapes &projectiles) const;
     void drawAreas(const WorldState &state, bool opaque) const;
+    void drawSky(const Camera &camera, const glm::mat4 &projection) const;
     void drawParticles(const ProjectileShapes &projectiles, const FrameView &view);
     void drawLines(std::span<const DebugLine> lines) const;
     static void setLineAttributes();
@@ -136,12 +138,14 @@ class Renderer {
 
     GlId worldProgram = 0;
     GlId shadowProgram = 0; // draws the depth of the casters into the shadow map
+    GlId skyProgram = 0;
     GlId lineProgram = 0;
     GlId flatProgram = 0;
     WorldUniforms worldUniforms;
     WorldUniforms shadowUniforms;
-    int shadowOnUniform = -1; // of worldProgram
-    int eyeUniform = -1;      // of worldProgram
+    int shadowOnUniform = -1;    // of worldProgram
+    int eyeUniform = -1;         // of worldProgram
+    int clipToWorldUniform = -1; // of skyProgram
     LineUniforms lineUniforms;
     int viewSizeUniform = -1; // of flatProgram
 
@@ -157,6 +161,7 @@ class Renderer {
     SurfaceTextures plainSurface;
     std::array<SurfaceTextures, kMaterialCount> materialSurfaces{};
     GlId atlasTexture = 0;
+    GlId skyTexture = 0;          // the cube map of `loadSky`
     GlId shadowTexture = 0;       // the depth of the shadow map, `kShadowMapSize` per side
     GlId shadowFramebuffer = 0;   // has only `shadowTexture`
     glm::mat4 shadowMatrix{1.0f}; // of the level: from the world to the shadow map
