@@ -11,7 +11,10 @@ it, and its results are committed. Usage, from the repository root:
 <row> is a table name of models.toml. The script reads the source file of the row from art/,
 scales it, names its materials, adds the nodes of the row, writes assets/models/<row>.glb and
 prints `export_glb: wrote assets/models/<row>.glb`. A source with a skeleton needs the key `clips`:
-body_clips.py then builds its clips.
+body_clips.py then builds its clips. A source with no skeleton can have the key `colors`: each
+material then gets one flat colour, and no image of the source goes into the file. It can also have
+the key `cap`, the name of an output material: a flat face of this material then closes the open side
+of a part that was fixed to another part. The game draws no back faces, so an open side is a hole.
 
 --list reads a .glb or .gltf file under art/ or assets/ and prints what it holds: the nodes, the
 positions of `muzzle` and `grip`, the triangles, the materials, the images, the bones, the clips
@@ -19,7 +22,8 @@ and the size. Positions and sizes are in Blender axes, Z up. The size of a model
 that of its rest pose.
 
 --check prints the lines of --list. It fails when the file has more triangles or bones than PLAN 10
-allows, or when a file with no bones, which is a weapon, has no node `muzzle` or `grip`.
+allows, when a file `weapon_*` has no node `muzzle` or `grip`, or when a file `attach_*`, which is an
+attachment of a character, holds an image.
 
 Every error is one line `export_glb: <text>` and the exit code 1. A file of a downloaded pack is
 not trusted: the script reads .glb and .gltf files only, and never a .blend file, which can
@@ -36,6 +40,7 @@ import sys
 import tomllib
 import urllib.parse
 
+import bmesh
 import bpy
 from mathutils import Matrix
 
@@ -54,10 +59,14 @@ MARK_NODES = ("muzzle", "grip")
 MAX_TRIANGLES = 20000
 # kMaxBones of src/render/model_file.h.
 MAX_BONES = 65
+# In units. Corners nearer than this are one corner for the cap.
+CAP_DISTANCE = 0.001
 # No model comes near this value. A number of a row must be below it.
 MAX_NUMBER = 1e6
 ROW_KEYS = {"source", "scale", "nodes", "materials"}
-# For a source with a skeleton, all or none.
+# A source with no skeleton can have any of them.
+PLAIN_KEYS = {"colors", "cap"}
+# For a source with a skeleton, all of them.
 SKIN_KEYS = {"turn", "offset", "colors", "clips"}
 USAGE = "usage: export_glb.py -- <row> | --list <file> | --check <file>"
 
@@ -196,8 +205,11 @@ def list_file(name, is_check):
         print(line.rstrip())
     if not is_check:
         return
-    marks = MARK_NODES if bones == 0 else ()
+    stem = pathlib.Path(name).name
+    marks = MARK_NODES if stem.startswith("weapon_") else ()
     faults = [f"the node `{node}` is missing" for node in marks if node not in bpy.data.objects]
+    if stem.startswith("attach_") and len(bpy.data.images) > 0:
+        faults.append(f"an attachment has {len(bpy.data.images)} images")
     if triangles > MAX_TRIANGLES:
         faults.append(f"{triangles} triangles are more than {MAX_TRIANGLES}")
     if bones > MAX_BONES:
@@ -222,10 +234,13 @@ def load_row(name):
     def is_place(value):
         return isinstance(value, list) and len(value) == 3 and all(is_number(v) for v in value)
 
-    if not isinstance(row, dict) or set(row) not in (ROW_KEYS, ROW_KEYS | SKIN_KEYS):
+    is_known = isinstance(row, dict) and (
+        ROW_KEYS <= set(row) <= ROW_KEYS | PLAIN_KEYS or set(row) == ROW_KEYS | SKIN_KEYS
+    )
+    if not is_known:
         raise Failure(
-            f"row `{name}`: the keys must be {', '.join(sorted(ROW_KEYS))}, "
-            f"and for a skeleton also {', '.join(sorted(SKIN_KEYS))}"
+            f"row `{name}`: the keys must be {', '.join(sorted(ROW_KEYS))}, with no skeleton "
+            f"also `colors` or `cap`, and for a skeleton also {', '.join(sorted(SKIN_KEYS))}"
         )
     if not isinstance(row["source"], str):
         raise Failure(f"row `{name}`: `source` is no text")
@@ -243,9 +258,7 @@ def load_row(name):
         raise Failure(f"row `{name}`: `materials` must give an output name for each source name")
     if len(set(materials.values())) != len(materials):
         raise Failure(f"row `{name}`: two materials have one output name")
-    if "clips" in row:
-        if not is_number(row["turn"]) or not is_place(row["offset"]):
-            raise Failure(f"row `{name}`: `turn` must be a number and `offset` [x, y, z]")
+    if "colors" in row:
         colors = row["colors"]
         if (
             not isinstance(colors, dict)
@@ -253,6 +266,11 @@ def load_row(name):
             or not all(is_place(color) for color in colors.values())
         ):
             raise Failure(f"row `{name}`: `colors` must give [r, g, b] for each output material")
+    if "cap" in row and row["cap"] not in materials.values():
+        raise Failure(f"row `{name}`: `cap` must be an output material")
+    if "clips" in row:
+        if not is_number(row["turn"]) or not is_place(row["offset"]):
+            raise Failure(f"row `{name}`: `turn` must be a number and `offset` [x, y, z]")
         fault = body_clips.check_rows(row["clips"], is_number)
         if fault:
             raise Failure(f"row `{name}`: {fault}")
@@ -260,13 +278,26 @@ def load_row(name):
 
 
 def set_colors(colors):
-    """Gives each output material of a body its linear base colour and no image."""
+    """Gives each output material its linear base colour. It must have no image there."""
     for name, color in colors.items():
         nodes = bpy.data.materials[name].node_tree.nodes
         shaders = [node for node in nodes if node.type == "BSDF_PRINCIPLED"]
         if len(shaders) != 1 or shaders[0].inputs["Base Color"].is_linked:
             raise Failure(f"the material `{name}` of the source has no plain base colour")
         shaders[0].inputs["Base Color"].default_value = (*color, 1.0)
+
+
+def remove_images():
+    """Takes every image out of the materials: colour, normal, roughness and metallic."""
+    for material in bpy.data.materials:
+        nodes = material.node_tree.nodes
+        for node in [node for node in nodes if node.type == "TEX_IMAGE"]:
+            nodes.remove(node)
+        # What stood between an image and the shader would give a fixed value without the image.
+        for shader in [node for node in nodes if node.type == "BSDF_PRINCIPLED"]:
+            for value in shader.inputs:
+                for link in list(value.links):
+                    material.node_tree.links.remove(link)
 
 
 def scale_meshes(name, scale):
@@ -288,6 +319,33 @@ def scale_meshes(name, scale):
     for item, _ in placed:
         item.parent = None
         item.matrix_world = Matrix.Identity(4)
+
+
+def add_cap(name, material):
+    """Closes the one open side of the part with a flat face of this material, in its own mesh."""
+    joined = bmesh.new()
+    for item in mesh_objects():
+        joined.from_mesh(item.data)
+    # The file has one vertex for each normal, so the faces share no edge before this.
+    bmesh.ops.remove_doubles(joined, verts=joined.verts, dist=CAP_DISTANCE)
+    edges = [edge for edge in joined.edges if edge.is_boundary]
+    faces = bmesh.ops.holes_fill(joined, edges=edges, sides=0)["faces"]
+    if len(faces) != 1 or any(edge.is_boundary for edge in joined.edges):
+        raise Failure(f"row `{name}`: `cap` needs a part with one open side")
+    face = faces[0]
+    # An edge of two faces that look to the same side runs once in each direction.
+    if not all(edge.is_contiguous for edge in face.edges):
+        face.normal_flip()
+    face.normal_update()
+    corners = [vertex.co.copy() for vertex in face.verts]
+    if any(abs((corner - corners[0]).dot(face.normal)) > CAP_DISTANCE for corner in corners):
+        raise Failure(f"row `{name}`: the open side is not flat")
+    joined.free()
+
+    mesh = bpy.data.meshes.new("cap")
+    mesh.from_pydata(corners, [], [range(len(corners))])
+    mesh.materials.append(bpy.data.materials[material])
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("cap", mesh))
 
 
 def export_row(name):
@@ -329,7 +387,12 @@ def export_row(name):
         )
         body_clips.build(others[0], mesh_objects()[0], row["clips"], place)
     else:
+        if "colors" in row:
+            remove_images()
+            set_colors(row["colors"])
         scale_meshes(name, row["scale"])
+        if "cap" in row:
+            add_cap(name, row["cap"])
 
     # A row gives a node in the glTF axes and units of the source file: (x, y, z) there is
     # (x, -z, y) in the Z-up axes of Blender.
@@ -350,7 +413,7 @@ def export_row(name):
         use_selection=False,
         export_materials="EXPORT",
         export_normals=True,
-        export_texcoords=not has_skin,  # a body has no image
+        export_texcoords="colors" not in row,  # a row with colours has no image
         export_tangents=False,
         export_vertex_color="NONE",
         export_animations=has_skin,

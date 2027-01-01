@@ -7,6 +7,7 @@
 #include "render/draw2d.h"
 #include "render/effects.h"
 #include "render/lighting.h"
+#include "render/looks.h"
 #include "render/material.h"
 #include "render/model_file.h"
 #include "render/models.h"
@@ -136,6 +137,7 @@ class Renderer {
     struct PlayerDraws {
         PlayerModels models;
         std::array<std::array<BoneRows, kMaxBones>, kMaxPlayers> bones{}; // as `models.models`
+        std::array<glm::mat4, kMaxPlayers> hands{}; // the same: from Body::hand to the model
     };
 
     struct LineUniforms {
@@ -159,8 +161,10 @@ class Renderer {
     std::string loadSkyTexture(const std::string &skyDir);
     std::string loadWeapons(const std::string &modelDir);
     std::string loadBodyModel(const std::string &modelDir);
+    std::string loadAttachments(const std::string &modelDir);
     GpuModel uploadModel(const Model &model, float anisotropy) const;
     static void deleteModel(const GpuModel &model);
+    static int triangleCount(const GpuModel &model);
     static WorldUniforms uniformsOf(GlId program);
     static void bindSurface(const SurfaceTextures &surface);
     void drawShadowMap(const PlayerDraws &players, const WorldState &state) const;
@@ -168,7 +172,11 @@ class Renderer {
     PlayerDraws playerDraws(const FrameView &view) const;
     void drawPlayers(const PlayerDraws &players, const WorldState &state,
                      const WorldUniforms &uniforms) const;
+    void drawHeldWeapons(const PlayerDraws &players, const WorldState &state) const;
     static void drawPart(const ModelDraw &part);
+    template <typename ColorOf>
+    static void drawStill(const GpuModel &model, const glm::mat4 &transform,
+                          const WorldUniforms &uniforms, const ColorOf &colorOf);
     void drawWeapon(const FrameView &view, const glm::mat4 &viewProjection) const;
     void drawProjectiles(const ProjectileShapes &projectiles) const;
     void drawAreas(const WorldState &state, bool opaque) const;
@@ -203,8 +211,11 @@ class Renderer {
     std::vector<WorldBatch> batches;
     std::vector<GpuModel> weapons;        // by weapon ID
     std::vector<glm::mat4> weaponsToView; // by weapon ID: weaponViewTransform
+    std::vector<glm::vec3> weaponGrips;   // by weapon ID: the place of the node `grip`
     Body body;                            // of every player
     GpuModel bodyModel;                   // the model of `body`
+    CharacterModels characters;           // the attachments on `body`
+    std::vector<GpuModel> attachments;    // as `characters.models`
     // White, with the flat normal and the roughness 1: a box, a sphere. A material with the grid
     // uses its normal and its roughness. A material of a model uses its normal, and its white when
     // it has no image.

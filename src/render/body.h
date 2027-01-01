@@ -43,7 +43,9 @@ inline constexpr float kBodyMargin = 4.0f; // [tune], units around the hit boxes
 inline constexpr float kHeadMargin = 3.0f; // [tune], units between the two head centres
 
 inline constexpr std::string_view kTeamMaterial = "team";
+inline constexpr std::string_view kAccentMaterial = "accent"; // the look row has its colour
 inline constexpr std::string_view kHeadBone = "Head";
+inline constexpr std::string_view kHandBone = "hand_r"; // it holds the weapon
 inline constexpr std::string_view kHoldClip = "hold";
 
 struct ClipRow {
@@ -66,11 +68,13 @@ struct Body {
     Model model;
     std::array<int, kBodyStateCount> clips{}; // by BodyState: an index into model.clips
     Pose hold;
-    // What playerBones needs, found once by name. Indices into model.bones.
+    // What playerBones and weaponInHand need, found once by name. Indices into model.bones.
     std::array<int, 3> spine{};
     std::array<int, 2> upperArms{};
     std::array<glm::mat4, 2> upperArmHolds{}; // from each of them to the model in the hold pose
     std::array<bool, kMaxBones> isArm{};      // by bone: a clavicle or a bone below it
+    int hand = 0;                             // kHandBone
+    glm::mat4 heldHand{1.0f};                 // from it to the model in the hold pose
 };
 
 struct BodyResult {
@@ -80,7 +84,8 @@ struct BodyResult {
 };
 
 // Reads a body model. A file that does not load, or has no clip of a state, no hold clip or no bone
-// that the pose needs, is an error. The message names its path, which is UTF-8.
+// that the pose or the weapon in hand needs, is an error. The message names its path, which is
+// UTF-8.
 BodyResult loadBody(std::string_view path);
 
 struct PlayerMotion {

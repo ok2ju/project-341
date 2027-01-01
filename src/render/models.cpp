@@ -86,4 +86,12 @@ glm::vec3 bodyColor(const ModelMaterial &material, int slot, const PlayerState &
     return weaponColor(material.baseColor, player);
 }
 
+glm::vec3 lookColor(const ModelMaterial &material, glm::vec3 accent, int slot,
+                    const PlayerState &player) {
+    if (material.name == kAccentMaterial) {
+        return weaponColor(srgbToLinear(accent), player);
+    }
+    return bodyColor(material, slot, player);
+}
+
 } // namespace p341

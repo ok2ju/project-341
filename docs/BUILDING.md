@@ -322,7 +322,7 @@ blender --list <file>                             # prints the nodes, triangles,
 blender --check assets/models/weapon_base.glb     # the same, and fails on a fault
 ```
 
-`--check` fails when the file has more than 20,000 triangles or more than 65 bones. It also fails when a file with no bones, which is a weapon, has no node `muzzle` or `grip`.
+`--check` fails when the file has more than 20,000 triangles or more than 65 bones. It also fails when a file `weapon_*` has no node `muzzle` or `grip`, and when a file `attach_*` holds an image.
 
 `loadModel` in `src/render/model_file.cpp` reads a model file. It refuses a file with a message that names the path and the reason:
 
@@ -360,12 +360,23 @@ The start of the game stops with a message that names the file when `loadModel` 
 All players have one body model, `assets/models/body.glb`. To change it:
 
 1. Change the row `body` in `tools/blender/models.toml`. It has four keys more than a weapon: `turn`, `offset`, `colors` and `clips`. `tools/blender/body_clips.py` builds the clips and lists the keys of a clip. The model must look along +X with its floor at -24, because its origin is the origin of a player.
-2. Keep the bone names of the rig and the materials `team` and `accent`. The game needs `spine_01` to `spine_03`, `clavicle_*` and `upperarm_*`. The script also needs `pelvis`, `neck_01`, `lowerarm_*`, `hand_*`, `thigh_*`, `calf_*` and `foot_*`. The tests also need `Head` and `ball_*`. Each `*` is `l` and `r`.
+2. Keep the bone names of the rig and the materials `team` and `accent`. The game needs `spine_01` to `spine_03`, `clavicle_*`, `upperarm_*` and `hand_r`, and the attachments also need `pelvis` and `thigh_*`. The script also needs `neck_01`, `lowerarm_*`, `hand_l`, `calf_*` and `foot_*`. The tests also need `Head` and `ball_*`. Each `*` is `l` and `r`.
 3. Run `blender body`, then `blender --check assets/models/body.glb`. Change the row of the file in `assets/sources.toml` when its source is another file.
 4. The table in `src/render/body.cpp` names the clip of each state and the speed that a moving clip was made for. Change a speed there when the clip changes.
 5. Run `ctest --preset debug -L T51-skinned-characters`. It fails when the body leaves the hit boxes, when the head is not on the head box, when a foot slides in a run clip, or when a clip does not loop. No test holds the speed of `crouch_move`, whose feet slide (decision 749).
 
-The start of the game stops with a message that names the file when `loadModel` refuses the body model, or when the model has no clip of a state, no clip `hold`, or no bone that the pose needs. The vertex shaders `model.vert` and `shadow_model.vert` repeat the number `kMaxBones`, and so does `MAX_BONES` in `tools/blender/export_glb.py`.
+The start of the game stops with a message that names the file when `loadModel` refuses the body model, or when the model has no clip of a state, no clip `hold`, or no bone that the pose or the weapon in hand needs. The vertex shaders `model.vert` and `shadow_model.vert` repeat the number `kMaxBones`, and so does `MAX_BONES` in `tools/blender/export_glb.py`.
+
+Each character has a row of data in `kCharacterLooks` in `src/render/looks.cpp`, in the order of the character table: its body file, its accent colour and up to `kMaxAttachments` attachments. The accent colour is in sRGB. It colours the material `accent` of the body and of the attachments. To change a look:
+
+1. Change the row. `place` is where the centre of the attachment goes, in units and in the axes of the body in its T-pose: +X in front, +Y to the left, +Z up, the floor at -24. `turn` is in degrees around X, then Y, then Z. The attachment then follows its bone.
+2. For a new attachment model, add a row `attach_<part>` to `tools/blender/models.toml`, with `scale = 31.0` and `nodes = {}`. Name the material that takes the accent colour `accent`. Give a part with images the key `colors`: each material then gets one flat colour, and no image goes into the file. Give a part with one open side the key `cap`, with the name of a material: a flat face then closes that side. The game draws no back faces, so an open side looks like a hole.
+3. Run the script for the row, then `--check`, and give the file its row in `assets/sources.toml`.
+4. Run `ctest --preset debug -L T52-character-looks-and-weapon-in-hand`. It fails when an attachment leaves the grown hit boxes, enters the head box or floats more than 3 units away from the body. It also holds the part, the bone and the side of each attachment, and the colour within 0.15, so a swap of a part needs a change of that test.
+
+The renderer draws every player with the first file of `bodyFiles()` in `src/render/body.cpp`. It does not read the body file of a look row (decision 772). The start of the game stops with a message that names the file when `loadModel` refuses an attachment, and with a message that names the bone when the body does not have the bone of a row.
+
+The weapon in the hand of a player is the model of the weapon view. Its node `grip` lies on the bone `hand_r`, and it has no row and no scale of its own.
 
 A texture set in `assets/textures/<set>/` is three images of one surface of ambientcg.com, copied and renamed but not changed. The folder has the name of the set on that site. Download the "1K-PNG" zip from `https://ambientcg.com/a/<set>` into `art/ambientcg/`, unpack it into its own folder there, then copy the three images:
 

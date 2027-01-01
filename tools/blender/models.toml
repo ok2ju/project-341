@@ -8,6 +8,11 @@
 #              source file (Y up), before the scale
 #   materials  every material name of the source file = its name in the output file
 #
+# A source with no skeleton can have two more keys:
+#   colors     every output material = its linear base colour [r, g, b]. The images of the source
+#              and the texture coordinates then stay out of the file
+#   cap        an output material. A flat face of it closes the one open side of the part
+#
 # A source with a skeleton needs four more keys:
 #   turn       degrees around the Z axis of Blender, so that the model looks along +X
 #   offset     [x, y, z] in world units with Z up, after the scale and the turn
@@ -128,3 +133,162 @@ base = "Idle_Loop"
 right_hand = [-0.10, -0.30, 1.30]
 left_hand = [0.03, -0.48, 1.28]
 left_roll = 60
+
+# The attachments of the characters (T52, decision 687): gun parts first, then props. One file can be
+# on more than one character. `src/render/looks.cpp` has the bone, the place, the turn and the scale
+# of each one. The look row of the character gives `accent` its colour, so the colour here is only
+# what a viewer shows.
+
+[attach_stock_ar_6]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Stock_AR_6.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Main = "accent" }
+
+[attach_body_grenade_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Grenade_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", White = "White", Main = "accent" }
+
+[attach_barrel_sniper_2]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_Sniper_2.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black" }
+
+[attach_accessory_pistol_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Accessory_Pistol_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { White = "White", Main = "accent" }
+
+[attach_body_front_sniper_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Front_Sniper_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "accent" }
+
+[attach_scope_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Scope_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Grey = "Grey", White = "White", Glass = "Glass", Main = "accent" }
+
+[attach_barrel_grenade_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_Grenade_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "accent" }
+
+[attach_stock_2]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Stock_2.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "accent" }
+
+[attach_barrel_sniper_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_Sniper_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey" }
+
+[attach_barrel_ar_3]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_AR_3.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "accent" }
+cap = "White"
+
+[attach_scope_2]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Scope_2.gltf"
+scale = 31.0
+nodes = {}
+materials = { Grey = "Grey", White = "White", Glass = "Glass", Main = "accent" }
+
+[attach_barrel_ar_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_AR_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", White = "White", Main = "accent" }
+cap = "White"
+
+[attach_body_pistol_3]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Pistol_3.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", White = "White", Main = "accent" }
+
+[attach_body_smg_1]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_SMG_1.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", White = "White", Main = "accent" }
+
+[attach_body_front_sniper_3]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Front_Sniper_3.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "accent" }
+
+[attach_body_sniper_2]
+source = "guns/Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Sniper_2.gltf"
+scale = 31.0
+nodes = {}
+materials = { Black = "Black", Grey = "Grey", White = "White", Main = "accent" }
+
+[attach_prop_healthpack]
+source = "essentials-kit/glTF/Prop_HealthPack.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch2 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_prop_grenade]
+source = "essentials-kit/glTF/Prop_Grenade.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch2 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_prop_ammo_small]
+source = "essentials-kit/glTF/Prop_Ammo_Small.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch2 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_prop_barrel2_closed]
+source = "essentials-kit/glTF/Prop_Barrel2_Closed.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch1 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_prop_healthpack_tube]
+source = "essentials-kit/glTF/Prop_HealthPack_Tube.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch2 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_gun_smg_ammo]
+source = "essentials-kit/glTF/Gun_SMG_Ammo.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Guns_Batch1 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_prop_syringe]
+source = "essentials-kit/glTF/Prop_Syringe.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch1 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
+
+[attach_prop_barrel1]
+source = "essentials-kit/glTF/Prop_Barrel1.gltf"
+scale = 31.0
+nodes = {}
+materials = { MI_Props_Batch1 = "accent" }
+colors = { accent = [0.5, 0.5, 0.5] }
