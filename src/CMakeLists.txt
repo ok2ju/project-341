@@ -36,7 +36,7 @@ p341_add_module(sim
     sim/trace.cpp sim/trace.h
     sim/weapon.cpp sim/weapon.h
     sim/world.cpp sim/world.h
-    sim/game_event.h sim/limits.h sim/match_config.h sim/model_box.h
+    sim/game_event.h sim/limits.h sim/match_config.h
     sim/user_cmd.h sim/view.h sim/world_state.h)
 target_link_libraries(p341_sim PUBLIC p341_core p341_map glm::glm)
 
@@ -52,6 +52,7 @@ p341_add_module(bots
 target_link_libraries(p341_bots PUBLIC p341_core p341_map p341_sim glm::glm)
 
 p341_add_module(render
+    render/body.cpp render/body.h
     render/camera.cpp render/camera.h
     render/color.cpp render/color.h
     render/debug_lines.cpp render/debug_lines.h
@@ -65,6 +66,7 @@ p341_add_module(render
     render/material.cpp render/material.h
     render/model_file.cpp render/model_file.h
     render/models.cpp render/models.h
+    render/pose.cpp render/pose.h
     render/renderer.cpp render/renderer.h
     render/screenshot.cpp render/screenshot.h
     render/sky.cpp render/sky.h

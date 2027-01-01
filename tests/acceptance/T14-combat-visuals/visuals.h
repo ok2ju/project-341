@@ -1,9 +1,9 @@
 #pragma once
 
-// Helpers for the tests of T14: the corners of a model part, the checks of the head part and of the
-// rest pose against `hitVolumes`, and the particles of a pool by kind. The maps, the player
-// helpers, the state helpers, the shot helpers and the weapon helpers come from the locked folders
-// of T06, T07, T08, T12 and T13 (plan.md, Interface).
+// Helpers for the tests of T14: the corners of a box, the check of the place of a player model, and
+// the particles of a pool by kind. The maps, the player helpers, the state helpers, the shot
+// helpers and the weapon helpers come from the locked folders of T06, T07, T08, T12 and T13
+// (plan.md, Interface).
 
 #include <doctest/doctest.h>
 
@@ -60,20 +60,6 @@ inline Corners boxCorners(glm::vec3 mins, glm::vec3 maxs) {
     return corners;
 }
 
-// The "corners" of a part in plan.md: `transform` times each corner of the box (0,0,0)-(1,1,1).
-// Two parts give their corners in the same order.
-inline Corners cornersOf(const p341::BoxPart &part) {
-    Corners corners = boxCorners(glm::vec3(0.0f), glm::vec3(1.0f));
-    for (glm::vec3 &corner : corners) {
-        corner = glm::vec3(part.transform * glm::vec4(corner, 1.0f));
-    }
-    return corners;
-}
-
-inline glm::vec3 centreOf(const p341::BoxPart &part) {
-    return glm::vec3(part.transform * glm::vec4(0.5f, 0.5f, 0.5f, 1.0f));
-}
-
 inline glm::vec3 lowest(const Corners &corners) {
     glm::vec3 low = corners[0];
     for (const glm::vec3 corner : corners) {
@@ -108,10 +94,6 @@ inline bool samePoints(const Corners &a, const Corners &b) {
 
 // --- Models --------------------------------------------------------------------------------------
 
-inline const p341::BoxPart &partOf(const p341::PlayerModel &model, int part) {
-    return model.parts[static_cast<std::size_t>(part)];
-}
-
 // The slots of the models in the order of the list, as text: "1 2 4". Empty for no model.
 inline std::string slotText(const p341::PlayerModels &models) {
     REQUIRE(models.count >= 0);
@@ -140,63 +122,22 @@ inline p341::PlayerModel modelOf(const p341::PlayerModels &models, int slot) {
     return *found;
 }
 
-// The head part is the head box of `hitVolumes` at `origin`: the same 8 corners.
-inline void checkHead(const p341::PlayerModel &model, glm::vec3 origin, bool crouched) {
-    const p341::HitVolumes volumes = p341::hitVolumes(crouched);
-    const Corners head = cornersOf(partOf(model, p341::kPartHead));
-    const std::string headPart = text(lowest(head)) + " to " + text(highest(head));
-    const std::string headBox =
-        text(origin + volumes.headMins) + " to " + text(origin + volumes.headMaxs);
-    CAPTURE(headPart);
-    CAPTURE(headBox);
-    CHECK(samePoints(head, boxCorners(origin + volumes.headMins, origin + volumes.headMaxs)));
-}
-
-// The corners of `part` span Z from `low` to `high`.
-inline void checkSpanZ(const p341::BoxPart &part, float low, float high, const char *partName) {
-    const Corners corners = cornersOf(part);
-    const std::string span = std::string(partName) + " spans Z " +
-                             movement::num(lowest(corners).z) + " to " +
-                             movement::num(highest(corners).z) + ", expected " +
-                             movement::num(low) + " to " + movement::num(high);
-    CAPTURE(span);
-    CHECK(players::isNear(lowest(corners).z, low, kPlaceTolerance));
-    CHECK(players::isNear(highest(corners).z, high, kPlaceTolerance));
-}
-
-// The rules of the rest pose in plan.md for a player at `origin` with the yaw `yaw`: the Z spans
-// of the torso and the legs, every corner of every part inside the body box, and the left leg on
-// the side of -viewRight(yaw).
-inline void checkRestPose(const p341::PlayerModel &model, glm::vec3 origin, bool crouched,
-                          float yaw) {
-    const p341::HitVolumes volumes = p341::hitVolumes(crouched);
-    const float feet = origin.z + volumes.bodyMins.z;
-    const float split = origin.z + volumes.legSplitZ;
-    const float neck = origin.z + volumes.headMins.z;
-    checkSpanZ(partOf(model, p341::kPartTorso), split, neck, "the torso");
-    checkSpanZ(partOf(model, p341::kPartLeftLeg), feet, split, "the left leg");
-    checkSpanZ(partOf(model, p341::kPartRightLeg), feet, split, "the right leg");
-
-    for (int part = 0; part < p341::kPlayerPartCount; ++part) {
-        int outside = 0;
-        std::string firstOutside;
-        for (const glm::vec3 corner : cornersOf(partOf(model, part))) {
-            if (!isInside(corner, origin + volumes.bodyMins, origin + volumes.bodyMaxs)) {
-                firstOutside = outside == 0 ? text(corner) : firstOutside;
-                ++outside;
-            }
-        }
-        const std::string bodyBox =
-            text(origin + volumes.bodyMins) + " to " + text(origin + volumes.bodyMaxs);
-        CAPTURE(part);
-        CAPTURE(firstOutside);
-        CAPTURE(bodyBox);
-        CHECK(outside == 0);
-    }
-
-    const glm::vec3 right = p341::viewRight(yaw);
-    CHECK(glm::dot(centreOf(partOf(model, p341::kPartLeftLeg)) - origin, right) < 0.0f);
-    CHECK(glm::dot(centreOf(partOf(model, p341::kPartRightLeg)) - origin, right) > 0.0f);
+// The transform of `model` puts a player that looks along +X with its origin at (0, 0, 0) on
+// `origin` with the yaw `yaw`: +X goes forward, +Y to the left and +Z up, each with the length 1.
+inline void checkPlace(const p341::PlayerModel &model, glm::vec3 origin, float yaw) {
+    const auto placed = [&model](glm::vec3 point) {
+        return glm::vec3(model.transform * glm::vec4(point, 1.0f));
+    };
+    const auto check = [&](const char *name, glm::vec3 point, glm::vec3 expected) {
+        const std::string place =
+            std::string(name) + " is at " + text(placed(point)) + ", expected " + text(expected);
+        CAPTURE(place);
+        CHECK(isNearPlace(placed(point), expected));
+    };
+    check("the origin", glm::vec3(0.0f), origin);
+    check("+X", {1.0f, 0.0f, 0.0f}, origin + p341::viewForward(yaw, 0.0f));
+    check("+Y", {0.0f, 1.0f, 0.0f}, origin - p341::viewRight(yaw));
+    check("+Z", {0.0f, 0.0f, 1.0f}, origin + glm::vec3(0.0f, 0.0f, 1.0f));
 }
 
 // --- Particles -----------------------------------------------------------------------------------

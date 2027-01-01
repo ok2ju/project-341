@@ -4,10 +4,7 @@
 
 #include <glm/glm.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -46,37 +43,15 @@ struct TwoPlayers {
     TwoPlayers &operator=(const TwoPlayers &) = delete;
 };
 
-// The move of each corner of a part from its rest pose.
-Corners movesOf(const BoxPart &part, const BoxPart &rest) {
-    Corners moves = cornersOf(part);
-    const Corners from = cornersOf(rest);
-    for (std::size_t i = 0; i < moves.size(); ++i) {
-        moves[i] -= from[i];
-    }
-    return moves;
-}
-
-float longest(const Corners &moves) {
-    float length = 0.0f;
-    for (const glm::vec3 move : moves) {
-        length = std::max(length, glm::length(move));
-    }
-    return length;
-}
-
 bool sameModels(const PlayerModels &a, const PlayerModels &b) {
     if (a.count != b.count) {
         return false;
     }
     for (std::size_t i = 0; i < static_cast<std::size_t>(a.count); ++i) {
-        if (a.models[i].slot != b.models[i].slot) {
+        if (a.models[i].slot != b.models[i].slot ||
+            a.models[i].transform != b.models[i].transform ||
+            a.models[i].color != b.models[i].color) {
             return false;
-        }
-        for (std::size_t part = 0; part < a.models[i].parts.size(); ++part) {
-            if (a.models[i].parts[part].transform != b.models[i].parts[part].transform ||
-                a.models[i].parts[part].color != b.models[i].parts[part].color) {
-                return false;
-            }
         }
     }
     return true;
@@ -108,31 +83,28 @@ TEST_CASE("models: each team has its colour of PLAN 10 and a side swap changes n
             CAPTURE(viewSlot);
             const PlayerModels models = playerModels(*state, *state, 1.0f, viewSlot);
             REQUIRE(models.count == kMaxPlayers - 1);
-            int wrongParts = 0;
+            int wrongModels = 0;
             std::string firstWrong;
             for (int i = 0; i < models.count; ++i) {
                 const PlayerModel &model = models.models[static_cast<std::size_t>(i)];
                 const glm::vec3 expected = model.slot < kMaxTeamSize ? blue : orange;
-                for (const BoxPart &part : model.parts) {
-                    if (part.color != expected) {
-                        firstWrong = wrongParts == 0 ? "slot " + std::to_string(int{model.slot}) +
-                                                           " has " + visuals::text(part.color)
-                                                     : firstWrong;
-                        ++wrongParts;
-                    }
+                if (model.color != expected) {
+                    firstWrong = wrongModels == 0 ? "slot " + std::to_string(int{model.slot}) +
+                                                        " has " + visuals::text(model.color)
+                                                  : firstWrong;
+                    ++wrongModels;
                 }
             }
             CAPTURE(firstWrong);
-            CHECK(wrongParts == 0);
+            CHECK(wrongModels == 0);
         }
     }
 }
 
-// Criterion R3 (PLAN 5, PLAN 10, ADR 10 rule 3), and the worries "the head part leaves the head
-// box when crouched or between two ticks or with a turned yaw" and "a part of the rest pose leaves
-// the body box". The player of slot 5 is at rest, so `legSwing` is 0. `O` of plan.md is the blend
-// of its two origins, and the stance and the yaw come from the current state.
-TEST_CASE("models: the head part is the head box and the rest pose stays inside the body box "
+// Criterion R3 (PLAN 10), and the worry "the model is in the wrong place when crouched or between
+// two ticks or with a turned yaw". `O` of plan.md is the blend of the two origins of slot 5, and
+// the yaw comes from the current state. T51 tests the size and the head of the model.
+TEST_CASE("models: the model stands on the blended origin and turns with the yaw "
           "(table: 24 rows and 2 rows for a new slot)") {
     TwoPlayers two;
     World &world = two.world;
@@ -164,8 +136,7 @@ TEST_CASE("models: the head part is the head box and the rest pose stays inside 
                 const PlayerModel model =
                     modelOf(playerModels(previous, current, alpha, kShooter), kTarget);
                 const glm::vec3 origin = from + (to - from) * alpha;
-                checkHead(model, origin, crouched);
-                checkRestPose(model, origin, crouched, yaw);
+                checkPlace(model, origin, yaw);
             }
         }
     }
@@ -186,8 +157,7 @@ TEST_CASE("models: the head part is the head box and the rest pose stays inside 
         const WorldState current = posed(to, false, 0.0f, true, true);
         const PlayerModel model =
             modelOf(playerModels(previous, current, 0.25f, kShooter), kTarget);
-        checkHead(model, to, false);
-        checkRestPose(model, to, false, 0.0f);
+        checkPlace(model, to, 0.0f);
     }
 }
 
@@ -230,169 +200,20 @@ TEST_CASE("models: a dead player and an inactive slot and the view slot have no 
     CHECK(slotText(playerModels(before, after, 1.0f, kTarget)) == std::to_string(kShooter));
 }
 
-// Criterion R5 (PLAN 10, decision 132), the rules of `legSwing` in plan.md, and the worry "legs
-// swing at rest or in the air". Each row runs over `kStrideTicks` values of `state.tick` in a row,
-// from two start ticks and for a slot of each team.
-TEST_CASE("models: legSwing follows the ground speed and the tick (table: 6 rows)") {
-    REQUIRE(kLegSwingMax > 0.0f);
-    REQUIRE(kLegSwingMax <= 45.0f);
-    REQUIRE(kStrideTicks > 0);
-    REQUIRE(kStrideFullSpeed > 0.0f);
-    const float full = kStrideFullSpeed;
-
+// The models depend on the two states only. Slot 5 runs.
+TEST_CASE("models: two calls with equal states give equal models") {
     TwoPlayers two;
     World &world = two.world;
     const WorldState spawned = world.state();
-
-    struct Row {
-        std::string name;
-        bool grounded;
-        glm::vec3 velocity;
-        float limit;    // the largest size of the swing
-        bool fullSwing; // the swing goes over half of kLegSwingMax to both sides
-    };
-    const std::vector<Row> rows = {
-        {"at rest", true, {0.0f, 0.0f, 0.0f}, 0.0f, false},
-        {"airborne at speed", false, {full, 0.0f, 100.0f}, 0.0f, false},
-        {"grounded at half speed", true, {0.0f, -full * 0.5f, 0.0f}, kLegSwingMax * 0.5f, false},
-        {"grounded at kStrideFullSpeed", true, {full, 0.0f, 0.0f}, kLegSwingMax, true},
-        {"grounded at twice kStrideFullSpeed",
-         true,
-         {0.0f, full * 2.0f, 0.0f},
-         kLegSwingMax,
-         false},
-        {"grounded with vertical velocity only", true, {0.0f, 0.0f, 270.0f}, 0.0f, false},
-    };
-    for (const Row &row : rows) {
-        for (const int slot : {kShooter, kTarget}) {
-            for (const std::uint64_t startTick : {std::uint64_t{0}, std::uint64_t{1000}}) {
-                CAPTURE(row.name);
-                CAPTURE(slot);
-                CAPTURE(startTick);
-                float low = 0.0f;
-                float high = 0.0f;
-                int ticksOverLimit = 0;
-                int ticksThatReadMore = 0;
-                for (std::int32_t i = 0; i < kStrideTicks; ++i) {
-                    const WorldState state =
-                        scene::stateWith(world, spawned, [&](WorldState &edited) {
-                            edited.tick = startTick + static_cast<std::uint64_t>(i);
-                            PlayerState &player = scene::playerOf(edited, slot);
-                            player.velocity = row.velocity;
-                            player.grounded = row.grounded;
-                        });
-                    const float swing = legSwing(state, slot);
-                    low = std::min(low, swing);
-                    high = std::max(high, swing);
-                    ticksOverLimit += std::abs(swing) > row.limit + kDegreeTolerance ? 1 : 0;
-
-                    // The function reads the tick, and the velocity and `grounded` of the slot.
-                    // Nothing else changes its result.
-                    const WorldState other =
-                        scene::stateWith(world, state, [&](WorldState &edited) {
-                            edited.sideOfTeamA = 1;
-                            PlayerState &player = scene::playerOf(edited, slot);
-                            player.origin += glm::vec3(100.0f, 50.0f, 0.0f);
-                            player.yaw = 123.0f;
-                            player.crouched = true;
-                            player.health = 1;
-                            PlayerState &second =
-                                scene::playerOf(edited, slot == kShooter ? kTarget : kShooter);
-                            second.velocity = {-full, full, 0.0f};
-                            second.grounded = !row.grounded;
-                        });
-                    ticksThatReadMore += legSwing(other, slot) == swing ? 0 : 1;
-                }
-                CAPTURE(low);
-                CAPTURE(high);
-                CHECK(ticksOverLimit == 0);
-                CHECK(ticksThatReadMore == 0);
-                if (row.fullSwing) {
-                    CHECK(high > kLegSwingMax * 0.5f);
-                    CHECK(low < -kLegSwingMax * 0.5f);
-                }
-            }
-        }
-    }
-}
-
-// Criterion R5 in `playerModels`, and the worry "legs swing at rest or in the air or both the same
-// way". The three states differ only in the velocity and `grounded` of slot 5, on the tick of the
-// largest swing of one walk cycle.
-TEST_CASE("models: a running player swings its legs against each other and twists its torso") {
-    REQUIRE(kLegSwingMax > 0.0f);
-    REQUIRE(kStrideTicks > 0);
-    TwoPlayers two;
-    World &world = two.world;
-    const WorldState spawned = world.state();
-    const glm::vec3 spot{96.0f, 40.0f, 24.0f};
     const float yaw = 30.0f;
-    const glm::vec3 run = viewForward(yaw, 0.0f) * kStrideFullSpeed;
-    const auto posed = [&](std::uint64_t tick, glm::vec3 velocity, bool grounded) {
-        return scene::stateWith(world, spawned, [&](WorldState &state) {
-            state.tick = tick;
-            PlayerState &player = scene::playerOf(state, kTarget);
-            player.origin = spot;
-            player.yaw = yaw;
-            player.velocity = velocity;
-            player.grounded = grounded;
-        });
-    };
-
-    std::uint64_t tick = 0;
-    float swing = 0.0f;
-    for (std::int32_t i = 0; i < kStrideTicks; ++i) {
-        const auto candidate = static_cast<std::uint64_t>(i);
-        const float value = legSwing(posed(candidate, run, true), kTarget);
-        if (std::abs(value) > std::abs(swing)) {
-            swing = value;
-            tick = candidate;
-        }
-    }
-    CAPTURE(tick);
-    CAPTURE(swing);
-    REQUIRE(std::abs(swing) > kLegSwingMax * 0.5f);
-
-    const WorldState running = posed(tick, run, true);
-    const WorldState resting = posed(tick, glm::vec3(0.0f), true);
-    const WorldState flying = posed(tick, run, false);
-    REQUIRE(std::abs(legSwing(resting, kTarget)) <= kDegreeTolerance);
-    REQUIRE(std::abs(legSwing(flying, kTarget)) <= kDegreeTolerance);
-    const PlayerModels runningModels = playerModels(running, running, 1.0f, kShooter);
-    const PlayerModel moved = modelOf(runningModels, kTarget);
-    const PlayerModel rest = modelOf(playerModels(resting, resting, 1.0f, kShooter), kTarget);
-    const PlayerModel air = modelOf(playerModels(flying, flying, 1.0f, kShooter), kTarget);
-
-    // At rest and in the air the model is in the rest pose.
-    {
-        INFO("the player at rest");
-        checkHead(rest, spot, false);
-        checkRestPose(rest, spot, false, yaw);
-    }
-    {
-        INFO("the player in the air at speed");
-        checkHead(air, spot, false);
-        checkRestPose(air, spot, false, yaw);
-    }
-
-    // On the ground at speed each leg leaves its rest pose, and the two legs do not move the same
-    // way: one has the angle of `legSwing` and the other the negative.
-    const Corners leftMoves = movesOf(partOf(moved, kPartLeftLeg), partOf(rest, kPartLeftLeg));
-    const Corners rightMoves = movesOf(partOf(moved, kPartRightLeg), partOf(rest, kPartRightLeg));
-    Corners difference = leftMoves;
-    for (std::size_t i = 0; i < difference.size(); ++i) {
-        difference[i] -= rightMoves[i];
-    }
-    CHECK(longest(leftMoves) > kPlaceTolerance);
-    CHECK(longest(rightMoves) > kPlaceTolerance);
-    CHECK(longest(difference) > kPlaceTolerance);
-    CHECK((partOf(moved, kPartLeftLeg).transform != partOf(moved, kPartRightLeg).transform));
-    CHECK((partOf(moved, kPartTorso).transform != partOf(rest, kPartTorso).transform));
-    {
-        INFO("the player on the ground at speed");
-        checkHead(moved, spot, false); // the head part keeps its box
-    }
-
-    // Two calls with equal states give equal models.
-    CHECK(sameModels(playerModels(running, running, 1.0f, kShooter), runningModels));
+    const WorldState running = scene::stateWith(world, spawned, [&](WorldState &state) {
+        PlayerState &player = scene::playerOf(state, kTarget);
+        player.origin = {96.0f, 40.0f, 24.0f};
+        player.yaw = yaw;
+        player.velocity = viewForward(yaw, 0.0f) * MoveTuning{}.maxSpeed;
+        player.grounded = true;
+    });
+    const PlayerModels models = playerModels(running, running, 1.0f, kShooter);
+    REQUIRE(models.count == 1);
+    CHECK(sameModels(playerModels(running, running, 1.0f, kShooter), models));
 }

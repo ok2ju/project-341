@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numeric>
 #include <span>
 #include <utility>
 
@@ -25,6 +26,12 @@ constexpr cgltf_size kMaxBytes = cgltf_size{1} << 30U;
 // Each draw copies all vertices of its primitive, also those that no triangle uses. Without this
 // limit, a small file with many nodes could fill the memory.
 constexpr std::size_t kMaxModelVertices = 1'000'000;
+
+// Many tracks can use the same keys of the file, and each of them gets a copy.
+constexpr std::size_t kMaxModelKeys = 1'000'000;
+
+// Weights in a file are rounded. The loader divides them by their sum.
+constexpr float kWeightTolerance = 0.01f;
 
 using Data = std::unique_ptr<cgltf_data, decltype(&cgltf_free)>;
 
@@ -233,6 +240,285 @@ std::optional<glm::mat4> transformOf(const cgltf_node &node) {
     return transform;
 }
 
+glm::vec3 toWorldAxes(glm::vec3 point) { return {point.x, -point.z, point.y}; }
+
+// `transform` of glTF between two spaces that both change to the axes of the world.
+glm::mat4 toWorldAxes(const glm::mat4 &transform) {
+    return kToWorldAxes * transform * glm::transpose(kToWorldAxes); // a turn: this is its inverse
+}
+
+// The text of a name in the file. cgltf leaves the JSON escapes in it.
+std::string nameOf(const char *name) {
+    if (name == nullptr) {
+        return {};
+    }
+    std::string text(name);
+    text.resize(cgltf_decode_string(text.data()));
+    return text;
+}
+
+// The skin of the file, or nullptr.
+const cgltf_skin *skinOf(const cgltf_data &data) {
+    return data.skins_count > 0 ? data.skins : nullptr;
+}
+
+// The index of `node` in the skin, or -1.
+int jointOf(const cgltf_skin &skin, const cgltf_node *node) {
+    const std::span joints(skin.joints, skin.joints_count);
+    const auto found = std::ranges::find(joints, node);
+    return found != joints.end() ? static_cast<int>(found - joints.begin()) : -1;
+}
+
+int depthOf(const cgltf_node *node) {
+    int depth = 0;
+    for (; node->parent != nullptr; node = node->parent) { // cgltf_validate refuses a ring
+        ++depth;
+    }
+    return depth;
+}
+
+// Adds the bone of `node`. Its `fromModel` stays the identity.
+std::string_view addBone(const cgltf_skin &skin, const cgltf_node &node, int parent, Model &model) {
+    if (node.has_matrix != 0) {
+        return "a bone has a matrix in place of a place, a turn and a scale";
+    }
+    glm::mat4 base{1.0f};
+    if (parent < 0 && node.parent != nullptr) {
+        for (const cgltf_node *above = node.parent; above != nullptr; above = above->parent) {
+            if (jointOf(skin, above) >= 0) {
+                return "a node between two bones is no bone";
+            }
+        }
+        const std::optional<glm::mat4> above = transformOf(*node.parent);
+        if (!above) {
+            return "a node above the bones has a transform that is flat or no number";
+        }
+        base = toWorldAxes(*above);
+    }
+    const glm::quat turn(node.rotation[3], node.rotation[0], -node.rotation[2], node.rotation[1]);
+    if (!transformOf(node) || !(glm::length(turn) > 0.0f)) {
+        return "a bone has a rest place that is flat or no number";
+    }
+    model.bones.push_back({
+        .name = nameOf(node.name),
+        .parent = parent,
+        .rest =
+            {
+                .pos = toWorldAxes(glm::make_vec3(node.translation)),
+                .turn = glm::normalize(turn),
+                .scale = {node.scale[0], node.scale[2], node.scale[1]},
+            },
+        .base = base,
+    });
+    return {};
+}
+
+// Fills `bones` of the model. `boneOf` gets the index of the bone for each joint of the skin.
+std::string readBones(const cgltf_data &data, Model &model, std::vector<uint8_t> &boneOf) {
+    const cgltf_skin *skin = skinOf(data);
+    if (skin == nullptr) {
+        return {};
+    }
+    if (data.skins_count > 1) {
+        return "it has more than one skin";
+    }
+    if (skin->joints_count == 0 || skin->joints_count > static_cast<cgltf_size>(kMaxBones)) {
+        return "it has " + std::to_string(skin->joints_count) + " bones, and the limit is " +
+               std::to_string(kMaxBones);
+    }
+    // No bind matrices: each of them is the identity.
+    const cgltf_accessor *binds = skin->inverse_bind_matrices;
+    if (binds != nullptr && (!isReadable(*binds, cgltf_type_mat4) || binds->is_sparse != 0 ||
+                             binds->count < skin->joints_count)) {
+        return "it has not one bind matrix for each bone";
+    }
+    // A parent is nearer to the root than its children.
+    std::vector<std::size_t> order(skin->joints_count);
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::stable_sort(order, {},
+                             [&](std::size_t joint) { return depthOf(skin->joints[joint]); });
+    boneOf.resize(order.size());
+    for (const std::size_t joint : order) {
+        const cgltf_node &node = *skin->joints[joint];
+        const int parentJoint = jointOf(*skin, node.parent);
+        const int parent =
+            parentJoint >= 0 ? int{boneOf[static_cast<std::size_t>(parentJoint)]} : -1;
+        boneOf[joint] = static_cast<uint8_t>(model.bones.size());
+        const std::string_view reason = addBone(*skin, node, parent, model);
+        if (!reason.empty()) {
+            return std::string(reason);
+        }
+        if (binds != nullptr) {
+            glm::mat4 bind{1.0f};
+            cgltf_accessor_read_float(binds, joint, glm::value_ptr(bind),
+                                      cgltf_num_components(cgltf_type_mat4));
+            if (!isFinite(glm::vec3(bind[0])) || !isFinite(glm::vec3(bind[1])) ||
+                !isFinite(glm::vec3(bind[2])) || !isFinite(glm::vec3(bind[3]))) {
+                return "a bind matrix is no number";
+            }
+            // An exporter inverts the matrix, so its last row can have a rounding error.
+            constexpr float kRowTolerance = 1e-4f;
+            const glm::vec4 row = glm::row(bind, 3);
+            if (!(glm::distance(row, glm::vec4(0, 0, 0, 1)) <= kRowTolerance)) { // also no number
+                return "a bind matrix has a last row that is not 0 0 0 1";
+            }
+            bind = glm::row(bind, 3, glm::vec4(0, 0, 0, 1));
+            model.bones.back().fromModel = toWorldAxes(bind);
+        }
+    }
+    return {};
+}
+
+// A value of a track in the axes of the world. Nothing when it is no number or no turn.
+std::optional<glm::vec4> keyValue(BoneValue value, glm::vec4 key) {
+    if (!isFinite(glm::vec3(key)) || !std::isfinite(key.w)) {
+        return std::nullopt;
+    }
+    switch (value) {
+    case BoneValue::Pos:
+        return glm::vec4(toWorldAxes(glm::vec3(key)), 0.0f);
+    case BoneValue::Scale:
+        return glm::vec4(key.x, key.z, key.y, 0.0f);
+    case BoneValue::Turn:
+        break;
+    }
+    const float length = glm::length(key);
+    if (!std::isfinite(length) || length <= 0.0f) {
+        return std::nullopt;
+    }
+    return glm::vec4(key.x, -key.z, key.y, key.w) / length;
+}
+
+// Adds the track of one channel to `clip`. `bone` is the bone that it moves.
+std::string_view addTrack(const cgltf_animation_channel &channel, int bone, ModelClip &clip) {
+    BoneTrack track{.bone = bone};
+    switch (channel.target_path) {
+    case cgltf_animation_path_type_translation:
+        track.value = BoneValue::Pos;
+        break;
+    case cgltf_animation_path_type_rotation:
+        track.value = BoneValue::Turn;
+        break;
+    case cgltf_animation_path_type_scale:
+        track.value = BoneValue::Scale;
+        break;
+    default:
+        return "a clip moves something other than the place, the turn or the scale of a bone";
+    }
+    const cgltf_animation_sampler &sampler = *channel.sampler;
+    if (sampler.interpolation == cgltf_interpolation_type_cubic_spline) {
+        return "a clip has a cubic track";
+    }
+    track.steps = sampler.interpolation == cgltf_interpolation_type_step;
+    const cgltf_accessor &times = *sampler.input;
+    const cgltf_accessor &values = *sampler.output;
+    const bool isTurn = track.value == BoneValue::Turn;
+    if (!isReadable(times, cgltf_type_scalar) || times.is_sparse != 0 ||
+        !isReadable(values, isTurn ? cgltf_type_vec4 : cgltf_type_vec3) || values.is_sparse != 0) {
+        return "a clip has a track that cannot be read";
+    }
+    if (times.count == 0 || times.count != values.count) {
+        return "a clip has a track with not one value for each time";
+    }
+    float last = -1.0f;
+    for (cgltf_size index = 0; index < times.count; ++index) {
+        float time = 0.0f;
+        glm::vec4 key{0.0f};
+        cgltf_accessor_read_float(&times, index, &time, 1);
+        cgltf_accessor_read_float(&values, index, glm::value_ptr(key), isTurn ? 4 : 3);
+        if (!std::isfinite(time) || time < 0.0f || time <= last) {
+            return "a clip has times that do not grow from 0";
+        }
+        const std::optional<glm::vec4> value = keyValue(track.value, key);
+        if (!value) {
+            return "a clip has a value that is no number, or a turn of length 0";
+        }
+        track.times.push_back(time);
+        track.values.push_back(*value);
+        last = time;
+    }
+    clip.seconds = std::max(clip.seconds, last);
+    clip.tracks.push_back(std::move(track));
+    return {};
+}
+
+// Fills `clips` of a model with a skin.
+std::string readClips(const cgltf_data &data, std::span<const uint8_t> boneOf, Model &model) {
+    const cgltf_skin *skin = skinOf(data);
+    if (skin == nullptr) {
+        return {};
+    }
+    std::size_t keys = 0;
+    for (const cgltf_animation &source : std::span(data.animations, data.animations_count)) {
+        ModelClip &clip = model.clips.emplace_back();
+        clip.name = nameOf(source.name);
+        for (const cgltf_animation_channel &channel :
+             std::span(source.channels, source.channels_count)) {
+            const int joint = jointOf(*skin, channel.target_node);
+            if (joint < 0) {
+                return "a clip moves a node that is no bone";
+            }
+            keys += channel.sampler->input->count;
+            if (keys > kMaxModelKeys) {
+                return "its clips have more than " + std::to_string(kMaxModelKeys) + " keys";
+            }
+            const std::string_view reason =
+                addTrack(channel, boneOf[static_cast<std::size_t>(joint)], clip);
+            if (!reason.empty()) {
+                return std::string(reason);
+            }
+        }
+    }
+    return {};
+}
+
+// Fills `bones` and `weights` of the vertices of `mesh`, which come from `primitive`.
+std::string_view readWeights(const cgltf_primitive &primitive, std::span<const uint8_t> boneOf,
+                             ModelMesh &mesh) {
+    const auto find = [&](cgltf_attribute_type type, int set) {
+        return cgltf_find_accessor(&primitive, type, set);
+    };
+    const cgltf_accessor *joints = find(cgltf_attribute_type_joints, 0);
+    const cgltf_accessor *weights = find(cgltf_attribute_type_weights, 0);
+    // cgltf reads a bone that is a float as 0.
+    if (joints != nullptr && joints->component_type != cgltf_component_type_r_8u &&
+        joints->component_type != cgltf_component_type_r_16u) {
+        return "a mesh has bones of the wrong type";
+    }
+    for (const cgltf_accessor *accessor : {joints, weights}) {
+        if (accessor == nullptr || !isReadable(*accessor, cgltf_type_vec4) ||
+            accessor->is_sparse != 0 || accessor->count != mesh.vertices.size()) {
+            return "a mesh has not one set of bones and weights for each vertex";
+        }
+    }
+    if (find(cgltf_attribute_type_joints, 1) != nullptr ||
+        find(cgltf_attribute_type_weights, 1) != nullptr) {
+        return "a vertex has more than 4 weights";
+    }
+    for (std::size_t index = 0; index < mesh.vertices.size(); ++index) {
+        ModelVertex &vertex = mesh.vertices[index];
+        glm::uvec4 joint{0};
+        glm::vec4 weight{0.0f};
+        cgltf_accessor_read_uint(joints, index, glm::value_ptr(joint), 4);
+        cgltf_accessor_read_float(weights, index, glm::value_ptr(weight), 4);
+        const float sum = weight.x + weight.y + weight.z + weight.w;
+        if (!(std::abs(sum - 1.0f) <= kWeightTolerance)) { // also for no number
+            return "a vertex has weights that do not add up to 1";
+        }
+        for (int part = 0; part < 4; ++part) {
+            if (weight[part] < 0.0f) {
+                return "a vertex has a weight below 0";
+            }
+            if (weight[part] > 0.0f && joint[part] >= boneOf.size()) {
+                return "a vertex has a weight on a bone that does not exist";
+            }
+            vertex.bones[part] = weight[part] > 0.0f ? boneOf[joint[part]] : uint8_t{0};
+        }
+        vertex.weights = weight / sum;
+    }
+    return {};
+}
+
 // Adds one primitive that passed checkPrimitive. `toWorld` goes from the axes of glTF, in the space
 // of the primitive, to the model in the axes of the world.
 std::string_view addMesh(const cgltf_primitive &primitive, const glm::mat4 &toWorld, int material,
@@ -282,15 +568,6 @@ std::string_view addMesh(const cgltf_primitive &primitive, const glm::mat4 &toWo
     }
     model.meshes.push_back(std::move(mesh));
     return {};
-}
-
-// The text of a name in the file. cgltf leaves the JSON escapes in it.
-std::string nameOf(char *name) {
-    if (name == nullptr) {
-        return {};
-    }
-    cgltf_decode_string(name);
-    return name;
 }
 
 // The bytes of an image that lies in a `data:` URI. Empty when they cannot be read.
@@ -358,9 +635,35 @@ std::string readMaterials(const cgltf_data &data, Model &model) {
     return {};
 }
 
-// Needs the materials of the file in `model`.
-std::string readNodes(const cgltf_data &data, Model &model) {
-    const std::size_t noMaterial = model.materials.size(); // the extra row, when a mesh needs it
+// Adds the primitives of the mesh of `node`, which goes to the world with `toWorld`.
+std::string readMeshes(const cgltf_data &data, const cgltf_node &node, const glm::mat4 &toWorld,
+                       std::span<const uint8_t> boneOf, Model &model) {
+    if (node.skin == nullptr && skinOf(data) != nullptr) {
+        return "it has a skin, and a mesh does not use it";
+    }
+    for (const cgltf_primitive &primitive :
+         std::span(node.mesh->primitives, node.mesh->primitives_count)) {
+        const std::size_t material = primitive.material != nullptr
+                                         ? cgltf_material_index(&data, primitive.material)
+                                         : data.materials_count;
+        if (material == model.materials.size()) {
+            model.materials.emplace_back();
+        }
+        // The bones move a mesh with a skin, and glTF ignores the transform of its node.
+        std::string_view reason = addMesh(primitive, node.skin != nullptr ? kToWorldAxes : toWorld,
+                                          static_cast<int>(material), model);
+        if (reason.empty() && node.skin != nullptr) {
+            reason = readWeights(primitive, boneOf, model.meshes.back());
+        }
+        if (!reason.empty()) {
+            return std::string(reason);
+        }
+    }
+    return {};
+}
+
+// Needs the materials of the file in `model`. `boneOf` is that of readBones.
+std::string readNodes(const cgltf_data &data, std::span<const uint8_t> boneOf, Model &model) {
     for (const cgltf_node &node : std::span(data.nodes, data.nodes_count)) {
         if (node.mesh == nullptr && node.name == nullptr) {
             continue;
@@ -373,27 +676,15 @@ std::string readNodes(const cgltf_data &data, Model &model) {
         if (node.name != nullptr) {
             model.nodes.push_back({
                 .name = nameOf(node.name),
-                .transform = toWorld * glm::transpose(kToWorldAxes), // a turn: this is its inverse
+                .transform = toWorldAxes(*transform),
             });
         }
         if (node.mesh == nullptr) {
             continue;
         }
-        for (const cgltf_primitive &primitive :
-             std::span(node.mesh->primitives, node.mesh->primitives_count)) {
-            const std::size_t material = primitive.material != nullptr
-                                             ? cgltf_material_index(&data, primitive.material)
-                                             : noMaterial;
-            if (material == model.materials.size()) {
-                model.materials.emplace_back();
-            }
-            // The bones move a mesh with a skin, and glTF ignores the transform of its node.
-            const std::string_view reason =
-                addMesh(primitive, node.skin != nullptr ? kToWorldAxes : toWorld,
-                        static_cast<int>(material), model);
-            if (!reason.empty()) {
-                return std::string(reason);
-            }
+        std::string reason = readMeshes(data, node, toWorld, boneOf, model);
+        if (!reason.empty()) {
+            return reason;
         }
     }
     return {};
@@ -433,11 +724,18 @@ ModelResult loadModel(std::string_view path) {
         reason = checkMeshes(*data);
     }
     ModelResult loaded{.ok = true, .message = {}, .model = {}};
+    std::vector<uint8_t> boneOf;
     if (reason.empty()) {
         reason = readMaterials(*data, loaded.model);
     }
     if (reason.empty()) {
-        reason = readNodes(*data, loaded.model);
+        reason = readBones(*data, loaded.model, boneOf);
+    }
+    if (reason.empty()) {
+        reason = readClips(*data, boneOf, loaded.model);
+    }
+    if (reason.empty()) {
+        reason = readNodes(*data, boneOf, loaded.model);
     }
     if (!reason.empty()) {
         return refused(path, reason);
@@ -448,6 +746,16 @@ ModelResult loadModel(std::string_view path) {
 const ModelNode *findNode(const Model &model, std::string_view name) {
     const auto found = std::ranges::find(model.nodes, name, &ModelNode::name);
     return found != model.nodes.end() ? &*found : nullptr;
+}
+
+int findBone(const Model &model, std::string_view name) {
+    const auto found = std::ranges::find(model.bones, name, &ModelBone::name);
+    return found != model.bones.end() ? static_cast<int>(found - model.bones.begin()) : -1;
+}
+
+int findClip(const Model &model, std::string_view name) {
+    const auto found = std::ranges::find(model.clips, name, &ModelClip::name);
+    return found != model.clips.end() ? static_cast<int>(found - model.clips.begin()) : -1;
 }
 
 glm::mat3 normalMatrix(const glm::mat4 &transform) {

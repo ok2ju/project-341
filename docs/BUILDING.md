@@ -319,8 +319,10 @@ unzip -q art/Modular*Guns*.zip -d art/guns
 blender() { /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/blender/export_glb.py -- "$@"; }
 blender weapon_base                               # writes assets/models/weapon_base.glb
 blender --list <file>                             # prints the nodes, triangles, materials, bones, clips and size
-blender --check assets/models/weapon_base.glb     # the same, and fails without `muzzle` or `grip` or above 20,000 triangles
+blender --check assets/models/weapon_base.glb     # the same, and fails on a fault
 ```
+
+`--check` fails when the file has more than 20,000 triangles or more than 65 bones. It also fails when a file with no bones, which is a weapon, has no node `muzzle` or `grip`.
 
 `loadModel` in `src/render/model_file.cpp` reads a model file. It refuses a file with a message that names the path and the reason:
 
@@ -332,7 +334,18 @@ blender --check assets/models/weapon_base.glb     # the same, and fails without 
 - a position, a texture coordinate, a base colour or a roughness is no finite number;
 - a node with a name or a mesh has a scale of zero, or a matrix with a perspective.
 
-A mesh needs no texture coordinates. A mesh that no node uses, a skin and a clip are left out. All nodes are read, whatever their scene.
+It also refuses a file with a broken skeleton or clip:
+
+- the file has more than one skin or more than `kMaxBones` bones, or a mesh does not use the skin;
+- a bone has a matrix in place of a place, a turn and a scale, or its rest place is flat, or a node between two bones is no bone;
+- the bind matrices are fewer than the bones, one of them is no finite number, or the last row of one is not 0 0 0 1;
+- the bone numbers of a mesh are no whole numbers of 8 or 16 bits;
+- a vertex has no weights or more than 4, a weight below 0 or on a bone that does not exist, or weights whose sum is more than 0.01 away from 1;
+- a track of a clip is cubic or sparse, its times do not grow from 0, or it has not one value for each time;
+- a value of a track is no finite number, or a turn has the length 0;
+- a track moves something other than the place, the turn or the scale of a bone, or all clips together have more than 1,000,000 keys.
+
+A mesh needs no texture coordinates. A mesh that no node uses is left out, and so are the clips of a file with no skin. All nodes are read, whatever their scene.
 
 To add or change a weapon model:
 
@@ -343,6 +356,16 @@ To add or change a weapon model:
 5. Run `ctest --preset debug -L T50-weapon-view-models`. It fails when a gun leaves the lower right of the screen or comes too near to the eye.
 
 The start of the game stops with a message that names the file when `loadModel` refuses a weapon model, or when the model has no node `muzzle` or `grip`.
+
+All players have one body model, `assets/models/body.glb`. To change it:
+
+1. Change the row `body` in `tools/blender/models.toml`. It has four keys more than a weapon: `turn`, `offset`, `colors` and `clips`. `tools/blender/body_clips.py` builds the clips and lists the keys of a clip. The model must look along +X with its floor at -24, because its origin is the origin of a player.
+2. Keep the bone names of the rig and the materials `team` and `accent`. The game needs `spine_01` to `spine_03`, `clavicle_*` and `upperarm_*`. The script also needs `pelvis`, `neck_01`, `lowerarm_*`, `hand_*`, `thigh_*`, `calf_*` and `foot_*`. The tests also need `Head` and `ball_*`. Each `*` is `l` and `r`.
+3. Run `blender body`, then `blender --check assets/models/body.glb`. Change the row of the file in `assets/sources.toml` when its source is another file.
+4. The table in `src/render/body.cpp` names the clip of each state and the speed that a moving clip was made for. Change a speed there when the clip changes.
+5. Run `ctest --preset debug -L T51-skinned-characters`. It fails when the body leaves the hit boxes, when the head is not on the head box, when a foot slides in a run clip, or when a clip does not loop. No test holds the speed of `crouch_move`, whose feet slide (decision 749).
+
+The start of the game stops with a message that names the file when `loadModel` refuses the body model, or when the model has no clip of a state, no clip `hold`, or no bone that the pose needs. The vertex shaders `model.vert` and `shadow_model.vert` repeat the number `kMaxBones`, and so does `MAX_BONES` in `tools/blender/export_glb.py`.
 
 A texture set in `assets/textures/<set>/` is three images of one surface of ambientcg.com, copied and renamed but not changed. The folder has the name of the set on that site. Download the "1K-PNG" zip from `https://ambientcg.com/a/<set>` into `art/ambientcg/`, unpack it into its own folder there, then copy the three images:
 

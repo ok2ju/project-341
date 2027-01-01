@@ -10,15 +10,16 @@ it, and its results are committed. Usage, from the repository root:
 
 <row> is a table name of models.toml. The script reads the source file of the row from art/,
 scales it, names its materials, adds the nodes of the row, writes assets/models/<row>.glb and
-prints `export_glb: wrote assets/models/<row>.glb`.
+prints `export_glb: wrote assets/models/<row>.glb`. A source with a skeleton needs the key `clips`:
+body_clips.py then builds its clips.
 
 --list reads a .glb or .gltf file under art/ or assets/ and prints what it holds: the nodes, the
 positions of `muzzle` and `grip`, the triangles, the materials, the images, the bones, the clips
 and the size. Positions and sizes are in Blender axes, Z up. The size of a model with bones is
 that of its rest pose.
 
---check prints the lines of --list. It fails when the node `muzzle` or `grip` is missing, or
-when the file has more triangles than PLAN 10 allows.
+--check prints the lines of --list. It fails when the file has more triangles or bones than PLAN 10
+allows, or when a file with no bones, which is a weapon, has no node `muzzle` or `grip`.
 
 Every error is one line `export_glb: <text>` and the exit code 1. A file of a downloaded pack is
 not trusted: the script reads .glb and .gltf files only, and never a .blend file, which can
@@ -26,6 +27,7 @@ carry Python.
 """
 
 import json
+import math
 import os.path
 import pathlib
 import re
@@ -37,6 +39,11 @@ import urllib.parse
 import bpy
 from mathutils import Matrix
 
+sys.dont_write_bytecode = True
+# Blender does not look for modules in the folder of the script.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import body_clips  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 ART = ROOT / "art"
 ASSETS = ROOT / "assets"
@@ -45,9 +52,13 @@ EXTENSIONS = (".glb", ".gltf")
 MARK_NODES = ("muzzle", "grip")
 # PLAN 10, "Models": a model has at most 20,000 triangles [tune].
 MAX_TRIANGLES = 20000
+# kMaxBones of src/render/model_file.h.
+MAX_BONES = 65
 # No model comes near this value. A number of a row must be below it.
 MAX_NUMBER = 1e6
 ROW_KEYS = {"source", "scale", "nodes", "materials"}
+# For a source with a skeleton, all or none.
+SKIN_KEYS = {"turn", "offset", "colors", "clips"}
 USAGE = "usage: export_glb.py -- <row> | --list <file> | --check <file>"
 
 
@@ -121,6 +132,8 @@ def check_uri(path, uri):
 def load_scene(path):
     """Empties the scene and imports one model file."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    # The importer turns seconds into frames with it, and the exporter turns them back.
+    bpy.context.scene.render.fps = body_clips.FRAMES_PER_SECOND
     # Without `disable_bone_shape` the importer adds a mesh object for the look of the bones,
     # which would count as triangles and as size.
     bpy.ops.import_scene.gltf(
@@ -145,7 +158,7 @@ def numbers(vector):
 
 
 def scene_lines():
-    """Returns the lines of --list for the scene, and the number of triangles."""
+    """Returns the lines of --list for the scene, and the numbers of triangles and of bones."""
     names = sorted(item.name for item in bpy.data.objects)
     lines = [f"nodes {' '.join(names)}"]
     for name in MARK_NODES:
@@ -173,19 +186,22 @@ def scene_lines():
         for axis in range(3)
     ] if corners else [0.0, 0.0, 0.0]
     lines.append(f"size {numbers(size)}")
-    return lines, triangles
+    return lines, triangles, len(bones)
 
 
 def list_file(name, is_check):
     load_scene(checked_file(pathlib.Path(name), (ART, ASSETS)))
-    lines, triangles = scene_lines()
+    lines, triangles, bones = scene_lines()
     for line in lines:
         print(line.rstrip())
     if not is_check:
         return
-    faults = [f"the node `{node}` is missing" for node in MARK_NODES if node not in bpy.data.objects]
+    marks = MARK_NODES if bones == 0 else ()
+    faults = [f"the node `{node}` is missing" for node in marks if node not in bpy.data.objects]
     if triangles > MAX_TRIANGLES:
         faults.append(f"{triangles} triangles are more than {MAX_TRIANGLES}")
+    if bones > MAX_BONES:
+        faults.append(f"{bones} bones are more than {MAX_BONES}")
     if faults:
         raise Failure(f"{name}: {', '.join(faults)}")
 
@@ -203,17 +219,20 @@ def load_row(name):
         is_real = isinstance(value, (int, float)) and not isinstance(value, bool)
         return is_real and abs(value) < MAX_NUMBER
 
-    if not isinstance(row, dict) or set(row) != ROW_KEYS:
-        raise Failure(f"row `{name}`: the keys must be {', '.join(sorted(ROW_KEYS))}")
+    def is_place(value):
+        return isinstance(value, list) and len(value) == 3 and all(is_number(v) for v in value)
+
+    if not isinstance(row, dict) or set(row) not in (ROW_KEYS, ROW_KEYS | SKIN_KEYS):
+        raise Failure(
+            f"row `{name}`: the keys must be {', '.join(sorted(ROW_KEYS))}, "
+            f"and for a skeleton also {', '.join(sorted(SKIN_KEYS))}"
+        )
     if not isinstance(row["source"], str):
         raise Failure(f"row `{name}`: `source` is no text")
     if not is_number(row["scale"]) or row["scale"] <= 0:
         raise Failure(f"row `{name}`: `scale` is no number above 0 and below {MAX_NUMBER:.0f}")
     nodes, materials = row["nodes"], row["materials"]
-    if not isinstance(nodes, dict) or not all(
-        isinstance(place, list) and len(place) == 3 and all(is_number(value) for value in place)
-        for place in nodes.values()
-    ):
+    if not isinstance(nodes, dict) or not all(is_place(place) for place in nodes.values()):
         raise Failure(
             f"row `{name}`: `nodes` must give [x, y, z] for each node name, "
             f"each below {MAX_NUMBER:.0f}"
@@ -224,36 +243,33 @@ def load_row(name):
         raise Failure(f"row `{name}`: `materials` must give an output name for each source name")
     if len(set(materials.values())) != len(materials):
         raise Failure(f"row `{name}`: two materials have one output name")
+    if "clips" in row:
+        if not is_number(row["turn"]) or not is_place(row["offset"]):
+            raise Failure(f"row `{name}`: `turn` must be a number and `offset` [x, y, z]")
+        colors = row["colors"]
+        if (
+            not isinstance(colors, dict)
+            or set(colors) != set(materials.values())
+            or not all(is_place(color) for color in colors.values())
+        ):
+            raise Failure(f"row `{name}`: `colors` must give [r, g, b] for each output material")
+        fault = body_clips.check_rows(row["clips"], is_number)
+        if fault:
+            raise Failure(f"row `{name}`: {fault}")
     return row
 
 
-def export_row(name):
-    row = load_row(name)
-    scale = row["scale"]
-    load_scene(checked_file(ART / row["source"], (ART,)))
+def set_colors(colors):
+    """Gives each output material of a body its linear base colour and no image."""
+    for name, color in colors.items():
+        nodes = bpy.data.materials[name].node_tree.nodes
+        shaders = [node for node in nodes if node.type == "BSDF_PRINCIPLED"]
+        if len(shaders) != 1 or shaders[0].inputs["Base Color"].is_linked:
+            raise Failure(f"the material `{name}` of the source has no plain base colour")
+        shaders[0].inputs["Base Color"].default_value = (*color, 1.0)
 
-    # ponytail: static meshes only. T51 adds the skeleton and the clips.
-    others = sorted(f"{item.name} ({item.type})" for item in bpy.data.objects if item.type != "MESH")
-    if others:
-        raise Failure(f"row `{name}`: the source has objects that are no mesh: {', '.join(others)}")
-    taken = sorted(set(row["nodes"]) & {item.name for item in bpy.data.objects})
-    if taken:
-        raise Failure(f"row `{name}`: the source already has the nodes {', '.join(taken)}")
 
-    # The row names every material of the source, and no other.
-    found = {item.name for item in bpy.data.materials}
-    if found != set(row["materials"]):
-        raise Failure(
-            f"row `{name}`: the source has the materials {', '.join(sorted(found)) or 'none'}, "
-            f"the row names {', '.join(sorted(row['materials'])) or 'none'}"
-        )
-    # Two steps, so that a row can swap two names.
-    renamed = [(bpy.data.materials[old], new) for old, new in row["materials"].items()]
-    for number, (material, _) in enumerate(renamed):
-        material.name = f"export_glb_{number}"
-    for material, new in renamed:
-        material.name = new
-
+def scale_meshes(name, scale):
     # Scale about the origin, then move every transform into the mesh data. The nodes of the
     # output then hold no scale, no rotation and no offset.
     for item in bpy.data.objects:
@@ -273,11 +289,53 @@ def export_row(name):
         item.parent = None
         item.matrix_world = Matrix.Identity(4)
 
+
+def export_row(name):
+    row = load_row(name)
+    has_skin = "clips" in row
+    load_scene(checked_file(ART / row["source"], (ART,)))
+
+    others = [item for item in bpy.data.objects if item.type != "MESH"]
+    if has_skin:
+        if [item.type for item in others] != ["ARMATURE"] or len(mesh_objects()) != 1:
+            raise Failure(f"row `{name}`: the source is not one skeleton with one mesh")
+    elif others:
+        names = ", ".join(sorted(f"{item.name} ({item.type})" for item in others))
+        raise Failure(f"row `{name}`: the source has objects that are no mesh: {names}")
+    taken = sorted(set(row["nodes"]) & {item.name for item in bpy.data.objects})
+    if taken:
+        raise Failure(f"row `{name}`: the source already has the nodes {', '.join(taken)}")
+
+    # The row names every material of the source, and no other.
+    found = {item.name for item in bpy.data.materials}
+    if found != set(row["materials"]):
+        raise Failure(
+            f"row `{name}`: the source has the materials {', '.join(sorted(found)) or 'none'}, "
+            f"the row names {', '.join(sorted(row['materials'])) or 'none'}"
+        )
+    # Two steps, so that a row can swap two names.
+    renamed = [(bpy.data.materials[old], new) for old, new in row["materials"].items()]
+    for number, (material, _) in enumerate(renamed):
+        material.name = f"export_glb_{number}"
+    for material, new in renamed:
+        material.name = new
+
+    if has_skin:
+        set_colors(row["colors"])
+        place = (
+            Matrix.Translation(row["offset"])
+            @ Matrix.Scale(row["scale"], 4)
+            @ Matrix.Rotation(math.radians(row["turn"]), 4, "Z")
+        )
+        body_clips.build(others[0], mesh_objects()[0], row["clips"], place)
+    else:
+        scale_meshes(name, row["scale"])
+
     # A row gives a node in the glTF axes and units of the source file: (x, y, z) there is
     # (x, -z, y) in the Z-up axes of Blender.
     for node, (x, y, z) in row["nodes"].items():
         empty = bpy.data.objects.new(node, None)
-        empty.location = (x * scale, -z * scale, y * scale)
+        empty.location = (x * row["scale"], -z * row["scale"], y * row["scale"])
         bpy.context.scene.collection.objects.link(empty)
 
     target = ASSETS / "models" / f"{name}.glb"
@@ -288,14 +346,22 @@ def export_row(name):
         check_existing=False,
         export_format="GLB",
         export_yup=True,
-        export_apply=True,
+        export_apply=not has_skin,  # with a skeleton it would write the mesh in its pose
         use_selection=False,
         export_materials="EXPORT",
         export_normals=True,
-        export_texcoords=True,
+        export_texcoords=not has_skin,  # a body has no image
         export_tangents=False,
         export_vertex_color="NONE",
-        export_animations=False,
+        export_animations=has_skin,
+        export_animation_mode="ACTIONS",
+        export_force_sampling=True,
+        export_optimize_animation_size=True,
+        export_rest_position_armature=True,
+        export_skins=has_skin,
+        export_influence_nb=4,
+        export_all_influences=False,
+        export_morph=False,
         export_extras=False,
         export_cameras=False,
         export_lights=False,

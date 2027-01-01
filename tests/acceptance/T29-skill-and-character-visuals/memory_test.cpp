@@ -72,17 +72,17 @@ TEST_CASE("memory: tickEffects and areaVolumes and playerModels allocate nothing
 
     const long before = allocationCount.load();
     int volumes = 0;
-    int details = 0;
+    int models = 0;
     for (int tick = 0; tick < 3; ++tick) {
         tickEffects(*effects, events, state);
         volumes += areaVolumes(state).count;
-        details += playerModels(state, state, 1.0f, kViewer).models[0].detailCount;
+        models += playerModels(state, state, 1.0f, kViewer).count;
     }
     const long allocations = allocationCount.load() - before;
 
     CHECK(allocations == 0);
     CHECK(volumes == 3 * kMaxAreas);
-    CHECK(details >= 3);
+    CHECK(models == 3 * (kMaxPlayers - 1));
     CHECK_FALSE(effects->pool.particles().empty());
     CHECK(effects->pool.particles().size() <= static_cast<std::size_t>(kMaxParticles));
 }

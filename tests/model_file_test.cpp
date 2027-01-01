@@ -1,12 +1,15 @@
 #include "render/model_file.h"
 
 #include "acceptance/T49-model-loading/gltf_text.h"
+#include "acceptance/T51-skinned-characters/rig.h"
 
 #include <doctest/doctest.h>
 #include <glm/glm.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <format>
+#include <functional>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -14,7 +17,7 @@
 
 using namespace p341;
 
-// The refusals of loadModel that the acceptance tests of T49 do not reach.
+// The refusals of loadModel that the acceptance tests of T49 and T51 do not reach.
 
 namespace {
 
@@ -46,6 +49,14 @@ void checkRows(std::string_view file, const std::vector<Row> &rows) {
         gltf::checkRefused(path);
         CHECK(loadModel(path).message.find(row.reason) != std::string::npos);
     }
+}
+
+constexpr float kNoNumber = std::numeric_limits<float>::quiet_NaN();
+
+std::string changedRig(const std::function<void(rig::Rig &)> &change) {
+    rig::Rig rig = rig::wave();
+    change(rig);
+    return rig::textOf(rig);
 }
 
 } // namespace
@@ -122,7 +133,6 @@ TEST_CASE("model file: a header or a material or a node that is wrong is refused
     const std::string version = R"("asset":{"version":"2.0"})";
     const std::string node = R"("nodes":[{"mesh":0}])";
     const std::string roughness = R"("roughnessFactor":0.5)";
-    const float noNumber = std::numeric_limits<float>::quiet_NaN();
     checkRows(
         "unit_parts_row.gltf",
         {
@@ -139,9 +149,9 @@ TEST_CASE("model file: a header or a material or a node that is wrong is refused
              gltf::replaced(good, roughness, R"("baseColorFactor":[1,1e999,1,1])"),
              "a base colour"},
             {"a texture coordinate with a first part that is no number",
-             triangleFile({0, 0, noNumber, 0, 0, 1}).text(), "a texture coordinate"},
+             triangleFile({0, 0, kNoNumber, 0, 0, 1}).text(), "a texture coordinate"},
             {"a texture coordinate with a second part that is no number",
-             triangleFile({0, 0, 1, noNumber, 0, 1}).text(), "a texture coordinate"},
+             triangleFile({0, 0, 1, kNoNumber, 0, 1}).text(), "a texture coordinate"},
             {"a matrix with a perspective",
              gltf::replaced(good, node,
                             R"("nodes":[{"mesh":0,"matrix":[1,0,0,1,0,1,0,0,0,0,1,0,0,0,0,1]}])"),
@@ -183,11 +193,105 @@ TEST_CASE("model file: many nodes that draw a mesh with many unused vertices are
 
 // The bones place a mesh with a skin, so glTF ignores the transform of its node.
 TEST_CASE("model file: the transform of a node with a skin does not move the mesh") {
-    const std::string content = gltf::replaced(
-        triangleFile({0, 0, 1, 0, 0, 1}, R"(,"skins":[{"joints":[1]}])").text(),
-        R"("nodes":[{"mesh":0}])",
-        R"("nodes":[{"mesh":0,"skin":0,"scale":[100,100,100],"translation":[5,0,0]},{"name":"hip"}])");
+    const std::string content =
+        gltf::replaced(rig::textOf(rig::wave()), R"({"mesh":0,"skin":0})",
+                       R"({"mesh":0,"skin":0,"scale":[100,100,100],"translation":[5,0,0]})");
     const Model model = gltf::goodModel(gltf::write("unit_skin.gltf", content));
     REQUIRE(model.meshes.size() == 1U);
-    gltf::checkNear(model.meshes[0].vertices[1].position, {1, 0, 0});
+    gltf::checkNear(model.meshes[0].vertices[1].position, {1, 0, 12});
+}
+
+TEST_CASE("model file: a mesh that does not use the skin and a track of a wrong kind are refused") {
+    const std::string good = rig::textOf(rig::wave());
+    checkRows(
+        "unit_skin_row.gltf",
+        {
+            {"a mesh with no skin", gltf::replaced(good, R"("mesh":0,"skin":0)", R"("mesh":0)"),
+             "a mesh does not use it"},
+            {"a turn with the values of a scale",
+             gltf::replaced(good, R"("path":"scale")", R"("path":"rotation")"),
+             "a track that cannot be read"},
+            {"a track of something that glTF does not know",
+             gltf::replaced(good, R"("path":"scale")", R"("path":"pointer")"),
+             "something other than the place"},
+            // 4 and 5 are the times and the values of the first track.
+            {"a track with no key",
+             gltf::replaced(gltf::replaced(good, R"("bufferView":4,"componentType":5126,"count":3)",
+                                           R"("bufferView":4,"componentType":5126,"count":0)"),
+                            R"("bufferView":5,"componentType":5126,"count":3)",
+                            R"("bufferView":5,"componentType":5126,"count":0)"),
+             "not one value for each time"},
+            {"a flat node above the bones", changedRig([](rig::Rig &rig) {
+                 rig.nodes += R"(,{"name":"above","scale":[1,0,1],"children":[1]})";
+                 rig.roots = "0,3";
+             }),
+             "a node above the bones"},
+            {"bones that are floats",
+             gltf::replaced(good, R"("JOINTS_0":2)", R"("JOINTS_0":3)"), // the weights
+             "bones of the wrong type"},
+            {"a bind matrix with a last row that is no number",
+             changedRig([](rig::Rig &rig) { rig.toBones[1][0][3] = kNoNumber; }), "a last row"},
+            {"a bind matrix with a last row of zeros",
+             changedRig([](rig::Rig &rig) { rig.toBones[1][3][3] = 0.0f; }), "a last row"},
+        });
+}
+
+// The fixtures and the body of the game have bone numbers of 8 bits.
+TEST_CASE("model file: a mesh can have bone numbers of 16 bits") {
+    const Model small =
+        gltf::goodModel(gltf::write("unit_joints_8.gltf", changedRig([](auto &) {})));
+    const std::string content = changedRig([](rig::Rig &rig) {
+        std::vector<std::uint32_t> bytes;
+        for (const std::uint32_t joint : rig.joints) {
+            bytes.insert(bytes.end(), {joint, 0U});
+        }
+        rig.joints = bytes;
+    });
+    // 2 is the accessor of the bone numbers.
+    const Model large = gltf::goodModel(
+        gltf::write("unit_joints_16.gltf",
+                    gltf::replaced(content, R"("bufferView":2,"componentType":5121,"count":6)",
+                                   R"("bufferView":2,"componentType":5123,"count":3)")));
+    REQUIRE(small.meshes.size() == 1U);
+    REQUIRE(large.meshes.size() == 1U);
+    REQUIRE(large.meshes[0].vertices.size() == small.meshes[0].vertices.size());
+    for (std::size_t vertex = 0; vertex < small.meshes[0].vertices.size(); ++vertex) {
+        CAPTURE(vertex);
+        CHECK(large.meshes[0].vertices[vertex].bones == small.meshes[0].vertices[vertex].bones);
+    }
+    CHECK(large.meshes[0].vertices[0].bones.x == 1U);
+}
+
+TEST_CASE("model file: a rounding error in the last row of a bind matrix leaves the model") {
+    const std::string content =
+        changedRig([](rig::Rig &rig) { rig.toBones[1][3][3] = 0.99999994f; });
+    const Model model = gltf::goodModel(gltf::write("unit_bind_row.gltf", content));
+    REQUIRE(model.bones.size() == 2U);
+    CHECK(model.bones[1].fromModel[3][3] == 1.0f);
+}
+
+// A small file must not fill the memory: each track copies its keys.
+TEST_CASE("model file: many tracks that share many keys are refused") {
+    constexpr int kKeys = 10'000;
+    rig::Rig rig = rig::wave();
+    rig.tracks.resize(1);
+    rig.tracks[0].times.clear();
+    rig.tracks[0].values.assign(std::size_t{kKeys} * 3, 1.0f);
+    for (int key = 0; key < kKeys; ++key) {
+        rig.tracks[0].times.push_back(static_cast<float>(key));
+    }
+    const std::string one = rig::textOf(rig);
+    const std::string channel = R"({"sampler":0,"target":{"node":1,"path":"translation"}})";
+    const auto shared = [&](int tracks) {
+        std::string channels = channel;
+        for (int track = 1; track < tracks; ++track) {
+            channels += "," + channel;
+        }
+        return gltf::replaced(one, channel, channels);
+    };
+    // 1,000,000 keys are the limit (decision 754).
+    const Model model = gltf::goodModel(gltf::write("unit_keys_good.gltf", shared(100)));
+    REQUIRE(model.clips.size() == 1U);
+    CHECK(model.clips[0].tracks.size() == 100U);
+    checkRows("unit_keys_row.gltf", {{"one track too many", shared(101), "keys"}});
 }
