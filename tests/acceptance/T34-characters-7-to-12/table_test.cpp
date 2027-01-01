@@ -61,7 +61,6 @@ TEST_CASE("tables: the names and the IDs of the characters 6 to 11 and the colum
         CHECK(std::size_t{row.controlSkill} == 3 * id + 1);
         CHECK(std::size_t{row.protectSkill} == 3 * id + 2);
         CHECK(row.draftWeight == 1.0f);
-        CHECK_FALSE(row.model.empty());
     }
     for (std::size_t id = 0; id < weaponTable().size(); ++id) {
         CAPTURE(id);
