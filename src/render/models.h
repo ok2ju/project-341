@@ -58,4 +58,10 @@ glm::vec3 weaponColor(glm::vec3 baseColor, const PlayerState &player);
 // playerColor times the brightness of `baseColor`. Every other material has weaponColor.
 glm::vec3 bodyColor(const ModelMaterial &material, int slot, const PlayerState &player);
 
+// The linear colour of a material of the body or of an attachment of `player`. kAccentMaterial of
+// render/body.h has `accent` (sRGB), tinted as weaponColor does it. Every other material has
+// bodyColor.
+glm::vec3 lookColor(const ModelMaterial &material, glm::vec3 accent, int slot,
+                    const PlayerState &player);
+
 } // namespace p341

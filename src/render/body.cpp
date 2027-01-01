@@ -143,10 +143,12 @@ BodyResult loadBody(std::string_view path) {
     const Model &model = body.model;
 
     std::array<int, kClavicleBones.size()> clavicles{};
+    std::array<int, 1> hand{};
     for (const std::string_view missing : {
              findBones(model, kSpineBones, body.spine),
              findBones(model, kClavicleBones, clavicles),
              findBones(model, kUpperArmBones, body.upperArms),
+             findBones(model, std::array{kHandBone}, hand),
          }) {
         if (!missing.empty()) {
             return refused("bone", missing);
@@ -168,6 +170,8 @@ BodyResult loadBody(std::string_view path) {
     for (std::size_t arm = 0; arm < body.upperArms.size(); ++arm) {
         body.upperArmHolds[arm] = held.bones[static_cast<std::size_t>(body.upperArms[arm])];
     }
+    body.hand = hand.front();
+    body.heldHand = held.bones[static_cast<std::size_t>(body.hand)];
     for (std::size_t bone = 0; bone < model.bones.size(); ++bone) { // a parent comes first
         const int parent = model.bones[bone].parent;
         body.isArm[bone] =

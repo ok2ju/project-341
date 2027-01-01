@@ -394,6 +394,9 @@ Renderer::~Renderer() {
         deleteModel(weapon);
     }
     deleteModel(bodyModel);
+    for (const GpuModel &attachment : attachments) {
+        deleteModel(attachment);
+    }
     // A model with no image and a grid material share two textures with `plainSurface`. OpenGL
     // ignores a name that is gone.
     for (const SurfaceTextures &surface : materialSurfaces) {
@@ -511,6 +514,9 @@ RendererStart Renderer::init(std::string_view assetDir) {
     if (std::string error = loadBodyModel(std::string(assetDir) + "/models"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
+    if (std::string error = loadAttachments(std::string(assetDir) + "/models"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
     if (std::string error = loadSkyTexture(std::string(assetDir) + "/sky"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
@@ -598,25 +604,33 @@ std::string Renderer::loadTextures(const std::string &textureDir) {
     return {};
 }
 
-// Fills `weapons` and `weaponsToView`. Needs `plainSurface`. Returns the error, or an empty text.
+int Renderer::triangleCount(const GpuModel &model) {
+    int indices = 0;
+    for (const ModelDraw &part : model.draws) {
+        indices += part.indexCount;
+    }
+    return indices / 3;
+}
+
+// Fills `weapons`, `weaponsToView` and `weaponGrips`. Needs `plainSurface`. Returns the error, or
+// an empty text.
 std::string Renderer::loadWeapons(const std::string &modelDir) {
     WeaponModels loaded = loadWeaponModels(modelDir);
     if (!loaded.ok) {
         return std::move(loaded.message);
     }
     const float anisotropy = surfaceAnisotropy();
-    int indices = 0;
+    int triangles = 0;
     for (std::size_t weapon = 0; weapon < loaded.models.size(); ++weapon) {
         const Model &model = loaded.models[weapon];
         const glm::vec3 muzzle(findNode(model, "muzzle")->transform[3]);
         weapons.push_back(uploadModel(model, anisotropy));
         weaponsToView.push_back(weaponViewTransform(weaponLooks()[weapon], muzzle));
-        for (const ModelDraw &part : weapons.back().draws) {
-            indices += part.indexCount;
-        }
+        weaponGrips.emplace_back(findNode(model, "grip")->transform[3]);
+        triangles += triangleCount(weapons.back());
     }
     logInfo("weapon models: count=" + std::to_string(weapons.size()) +
-            " triangles=" + std::to_string(indices / 3));
+            " triangles=" + std::to_string(triangles));
     return {};
 }
 
@@ -628,12 +642,27 @@ std::string Renderer::loadBodyModel(const std::string &modelDir) {
     }
     body = std::move(loaded.body);
     bodyModel = uploadModel(body.model, surfaceAnisotropy());
-    int indices = 0;
-    for (const ModelDraw &part : bodyModel.draws) {
-        indices += part.indexCount;
+    logInfo("body model: bones=" + std::to_string(body.model.bones.size()) +
+            " clips=" + std::to_string(body.model.clips.size()) +
+            " triangles=" + std::to_string(triangleCount(bodyModel)));
+    return {};
+}
+
+// Fills `characters` and `attachments`. Needs `body` and `plainSurface`. Returns the error, or an
+// empty text.
+std::string Renderer::loadAttachments(const std::string &modelDir) {
+    characters = loadCharacterModels(modelDir, body.model);
+    if (!characters.ok) {
+        return characters.message;
     }
-    logInfo("body model: bones=" + std::to_string(body.model.bones.size()) + " clips=" +
-            std::to_string(body.model.clips.size()) + " triangles=" + std::to_string(indices / 3));
+    const float anisotropy = surfaceAnisotropy();
+    int triangles = 0;
+    for (const Model &model : characters.models) {
+        attachments.push_back(uploadModel(model, anisotropy));
+        triangles += triangleCount(attachments.back());
+    }
+    logInfo("attachment models: count=" + std::to_string(attachments.size()) +
+            " triangles=" + std::to_string(triangles));
     return {};
 }
 
@@ -767,6 +796,7 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     setFrameLight(modelProgram, modelUniforms);
     glUniformMatrix4fv(modelUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
     drawPlayers(players, view.current, modelUniforms);
+    drawHeldWeapons(players, view.current);
     setFrameLight(worldProgram, worldUniforms);
     glUniformMatrix4fv(worldUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
 
@@ -875,8 +905,9 @@ Renderer::PlayerDraws Renderer::playerDraws(const FrameView &view) const {
     const auto count = static_cast<std::size_t>(draws.models.count);
     for (std::size_t index = 0; index < count; ++index) {
         const int slot = draws.models.models[index].slot;
-        const BoneMatrices skin = skinMatrices(
-            body.model, playerBones(body, bodyMotions, view.current, slot, view.alpha));
+        const BoneMatrices bones = playerBones(body, bodyMotions, view.current, slot, view.alpha);
+        draws.hands[index] = bones.bones[static_cast<std::size_t>(body.hand)];
+        const BoneMatrices skin = skinMatrices(body.model, bones);
         std::ranges::transform(skin.bones, draws.bones[index].begin(), [](const glm::mat4 &bone) {
             return BoneRows(glm::transpose(bone));
         });
@@ -892,13 +923,34 @@ void Renderer::drawPart(const ModelDraw &part) {
     glDrawElements(GL_TRIANGLES, part.indexCount, GL_UNSIGNED_INT, first);
 }
 
-// The program of `uniforms` is in use: the model program, or its shadow program.
+// Draws a model with no skeleton. `transform` goes from the model to the world. `colorOf` gives the
+// linear colour of a material by its index. The program of `uniforms` is in use.
+template <typename ColorOf>
+void Renderer::drawStill(const GpuModel &model, const glm::mat4 &transform,
+                         const WorldUniforms &uniforms, const ColorOf &colorOf) {
+    glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(transform));
+    glUniformMatrix3fv(uniforms.normalMatrix, 1, GL_FALSE, glm::value_ptr(normalMatrix(transform)));
+    const BoneRows still(1.0f); // each vertex is on bone 0
+    glUniformMatrix3x4fv(uniforms.bones, 1, GL_FALSE, glm::value_ptr(still));
+    glBindVertexArray(model.geometry.vertexArray);
+    for (const ModelDraw &part : model.draws) {
+        const auto material = static_cast<std::size_t>(part.material);
+        bindSurface(model.surfaces[material].textures);
+        glUniform4fv(uniforms.tint, 1, glm::value_ptr(glm::vec4(colorOf(material), 1.0f)));
+        drawPart(part);
+    }
+}
+
+// The bodies and their attachments. The program of `uniforms` is in use: the model program, or its
+// shadow program.
 void Renderer::drawPlayers(const PlayerDraws &players, const WorldState &state,
                            const WorldUniforms &uniforms) const {
     glBindVertexArray(bodyModel.geometry.vertexArray);
     const auto count = static_cast<std::size_t>(players.models.count);
     for (std::size_t index = 0; index < count; ++index) {
         const PlayerModel &model = players.models.models[index];
+        const PlayerState &player = state.players[model.slot];
+        const glm::vec3 accent = characterLook(player.character).accent;
         glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(model.transform));
         glUniformMatrix3fv(uniforms.normalMatrix, 1, GL_FALSE,
                            glm::value_ptr(normalMatrix(model.transform)));
@@ -908,10 +960,45 @@ void Renderer::drawPlayers(const PlayerDraws &players, const WorldState &state,
             const auto material = static_cast<std::size_t>(part.material);
             bindSurface(bodyModel.surfaces[material].textures);
             const glm::vec3 color =
-                bodyColor(body.model.materials[material], model.slot, state.players[model.slot]);
+                lookColor(body.model.materials[material], accent, model.slot, player);
             glUniform4fv(uniforms.tint, 1, glm::value_ptr(glm::vec4(color, 1.0f)));
             drawPart(part);
         }
+    }
+    for (std::size_t index = 0; index < count; ++index) {
+        const PlayerModel &model = players.models.models[index];
+        const PlayerState &player = state.players[model.slot];
+        if (player.character >= characters.attachments.size()) {
+            continue; // no character
+        }
+        const glm::vec3 accent = characterLook(player.character).accent;
+        for (const PlacedAttachment &placed : characters.attachments[player.character]) {
+            const auto file = static_cast<std::size_t>(placed.model);
+            const BoneRows &bone = players.bones[index][static_cast<std::size_t>(placed.bone)];
+            const glm::mat4 skin(glm::transpose(bone));
+            drawStill(attachments[file], model.transform * skin * placed.transform, uniforms,
+                      [&](std::size_t material) {
+                          return lookColor(characters.models[file].materials[material], accent,
+                                           model.slot, player);
+                      });
+        }
+    }
+}
+
+// The weapon in the right hand of each player that the view shows. It casts no shadow (PLAN 10).
+// The model program is in use.
+void Renderer::drawHeldWeapons(const PlayerDraws &players, const WorldState &state) const {
+    const auto count = static_cast<std::size_t>(players.models.count);
+    for (std::size_t index = 0; index < count; ++index) {
+        const PlayerModel &model = players.models.models[index];
+        const uint8_t id = weaponInView(state, model.slot);
+        if (id == kNone) {
+            continue;
+        }
+        const glm::mat4 held = weaponInHand(players.hands[index], body.heldHand, weaponGrips[id]);
+        drawStill(weapons[id], model.transform * held, modelUniforms, [&](std::size_t material) {
+            return weaponColor(weapons[id].surfaces[material].baseColor, state.players[model.slot]);
+        });
     }
 }
 
@@ -927,19 +1014,9 @@ void Renderer::drawWeapon(const FrameView &view, const glm::mat4 &viewProjection
     const glm::mat4 model = glm::inverse(viewMatrix(view.camera)) * weaponsToView[id];
     glUseProgram(modelProgram);
     glUniformMatrix4fv(modelUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
-    glUniformMatrix4fv(modelUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
-    glUniformMatrix3fv(modelUniforms.normalMatrix, 1, GL_FALSE,
-                       glm::value_ptr(normalMatrix(model)));
-    const BoneRows still(1.0f); // a weapon has no skeleton: each vertex is on bone 0
-    glUniformMatrix3x4fv(modelUniforms.bones, 1, GL_FALSE, glm::value_ptr(still));
-    glBindVertexArray(weapon.geometry.vertexArray);
-    for (const ModelDraw &part : weapon.draws) {
-        const ModelSurface &surface = weapon.surfaces[static_cast<std::size_t>(part.material)];
-        bindSurface(surface.textures);
-        glUniform4fv(modelUniforms.tint, 1,
-                     glm::value_ptr(glm::vec4(weaponColor(surface.baseColor, player), 1.0f)));
-        drawPart(part);
-    }
+    drawStill(weapon, model, modelUniforms, [&](std::size_t material) {
+        return weaponColor(weapon.surfaces[material].baseColor, player);
+    });
 }
 
 void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {

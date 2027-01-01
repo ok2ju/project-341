@@ -127,6 +127,198 @@ licence = "CC0-1.0"
 downloaded = 2026-12-31
 
 [[file]]
+path = "assets/models/attach_stock_ar_6.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Stock_AR_6.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_body_grenade_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Grenade_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_barrel_sniper_2.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_Sniper_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_accessory_pistol_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Accessory_Pistol_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_body_front_sniper_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Front_Sniper_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_scope_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Scope_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_barrel_grenade_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_Grenade_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_stock_2.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Stock_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_barrel_sniper_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_Sniper_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_barrel_ar_3.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_AR_3.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_scope_2.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Scope_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_barrel_ar_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Barrel_AR_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_body_pistol_3.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Pistol_3.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_body_smg_1.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_SMG_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_body_front_sniper_3.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Front_Sniper_3.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_body_sniper_2.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Modular Parts/glTF/Body_Sniper_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_healthpack.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_HealthPack.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_grenade.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_Grenade.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_ammo_small.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_Ammo_Small.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_barrel2_closed.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_Barrel2_Closed.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_healthpack_tube.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_HealthPack_Tube.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_gun_smg_ammo.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Gun_SMG_Ammo.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_syringe.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_Syringe.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/attach_prop_barrel1.glb"
+pack = "Sci-Fi Essentials Kit"
+address = "https://quaternius.com/packs/scifiessentialskit.html"
+file = "glTF/Prop_Barrel1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
 path = "assets/textures/Concrete016/albedo.png"
 pack = "Concrete016"
 address = "https://ambientcg.com/a/Concrete016"
