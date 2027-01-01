@@ -1,7 +1,7 @@
 # T53 Art performance and size pass
 
 Status: todo
-Depends on: T48, T52
+Depends on: T48, T52, T55, T56, T57, T59, T60
 Read: PLAN sections 1, 4, 10, 11
 
 ## Do
