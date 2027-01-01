@@ -16,8 +16,8 @@ namespace p341 {
 
 namespace {
 
-// The muzzle of `weaponView` from the eye, in units along the shot, to the right and down. Its
-// length is at most kTracerStartOffset.
+// The muzzle of the weapon in the view, `kMuzzlePoint` of render/looks.h, from the eye, in units
+// along the shot, to the right and down. Its length is at most kTracerStartOffset.
 constexpr float kMuzzleForward = 20.0f;
 constexpr float kMuzzleRight = 3.8f;
 constexpr float kMuzzleDown = 3.2f;

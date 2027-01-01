@@ -239,7 +239,7 @@ std::string_view addMesh(const cgltf_primitive &primitive, const glm::mat4 &toWo
                          Model &model) {
     const Source source = sourceOf(primitive);
     const glm::mat3 axes(toWorld);
-    const glm::mat3 normalToWorld = glm::transpose(glm::inverse(axes));
+    const glm::mat3 normalToWorld = normalMatrix(toWorld);
     ModelMesh mesh;
     mesh.material = material;
 
@@ -443,6 +443,15 @@ ModelResult loadModel(std::string_view path) {
         return refused(path, reason);
     }
     return loaded;
+}
+
+const ModelNode *findNode(const Model &model, std::string_view name) {
+    const auto found = std::ranges::find(model.nodes, name, &ModelNode::name);
+    return found != model.nodes.end() ? &*found : nullptr;
+}
+
+glm::mat3 normalMatrix(const glm::mat4 &transform) {
+    return glm::transpose(glm::inverse(glm::mat3(transform)));
 }
 
 } // namespace p341

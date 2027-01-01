@@ -57,4 +57,10 @@ struct ModelResult {
 // `path` is UTF-8. A message names the path.
 ModelResult loadModel(std::string_view path);
 
+// The first node with this name, or nullptr. It lives as long as `model`.
+const ModelNode *findNode(const Model &model, std::string_view name);
+
+// Turns the normals of a model that `transform` places. The result is not normalized.
+glm::mat3 normalMatrix(const glm::mat4 &transform);
+
 } // namespace p341

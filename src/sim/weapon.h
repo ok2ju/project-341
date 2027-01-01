@@ -3,7 +3,6 @@
 #include "core/pcg32.h"
 #include "map/map.h"
 #include "sim/game_event.h"
-#include "sim/model_box.h"
 #include "sim/user_cmd.h"
 #include "sim/world_state.h"
 
@@ -44,9 +43,6 @@ struct WeaponRow {
     // A bot uses a signature weapon for a target from the first to the second distance, in units
     // (PLAN 9). 0 and 0 in the base weapon.
     float botRangeMin, botRangeMax;
-    // The boxes of the weapon view (PLAN 10), in camera space: +X right, +Y up, -Z forward. Every
-    // view ends at the same Z in front, because a tracer starts there (render/effects.cpp).
-    std::span<const ModelBox> viewBoxes;
 };
 
 inline constexpr uint8_t kBaseWeapon = 0;    // the ID of row 0

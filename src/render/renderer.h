@@ -7,6 +7,7 @@
 #include "render/effects.h"
 #include "render/lighting.h"
 #include "render/material.h"
+#include "render/model_file.h"
 #include "render/models.h"
 #include "render/world_mesh.h"
 #include "sim/game_event.h"
@@ -52,7 +53,7 @@ class Renderer {
     ~Renderer();
 
     // Builds everything but the level. `assetDir` (UTF-8) holds the folders `shaders`, `fonts`,
-    // `textures` and `sky`. Call it once.
+    // `textures`, `models` and `sky`. Call it once.
     RendererStart init(std::string_view assetDir);
 
     // Builds the level of a match, in place of the last one, and drops the effects of the last
@@ -94,12 +95,35 @@ class Renderer {
         GlId roughness = 0;
     };
 
-    // The locations of the uniforms that change while a frame is drawn. The shadow program has no
-    // tint: OpenGL ignores a value for the location -1.
+    // The locations of the uniforms that change while a frame is drawn. A program does not have all
+    // of them: OpenGL ignores a value for the location -1.
     struct WorldUniforms {
         int viewProjection = -1;
         int model = -1;
+        int normalMatrix = -1; // of modelProgram only
         int tint = -1;
+        int shadowOn = -1;
+        int eye = -1;
+    };
+
+    // The triangles of one ModelMesh in the index buffer of its model.
+    struct ModelDraw {
+        int firstIndex = 0;
+        int indexCount = 0;
+        int material = 0; // an index into WeaponModel::surfaces
+    };
+
+    struct ModelSurface {
+        SurfaceTextures textures;
+        glm::vec3 baseColor{1.0f}; // linear
+    };
+
+    struct WeaponModel {
+        Geometry geometry;
+        GlId indexBuffer = 0;
+        glm::mat4 toView{1.0f}; // weaponViewTransform
+        std::vector<ModelDraw> draws;
+        std::vector<ModelSurface> surfaces;
     };
 
     struct LineUniforms {
@@ -121,12 +145,15 @@ class Renderer {
 
     std::string loadTextures(const std::string &textureDir);
     std::string loadSkyTexture(const std::string &skyDir);
+    std::string loadWeapons(const std::string &modelDir);
+    void addWeapon(const Model &model, const glm::mat4 &toView, float anisotropy);
+    static WorldUniforms uniformsOf(GlId program);
     static void bindSurface(const SurfaceTextures &surface);
     void drawShadowMap(const FrameView &view) const;
     void drawBatches(bool translucent) const;
     static void drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms);
     void drawPlayers(const FrameView &view, const WorldUniforms &uniforms) const;
-    void drawWeapon(const FrameView &view) const;
+    void drawWeapon(const FrameView &view, const glm::mat4 &viewProjection) const;
     void drawProjectiles(const ProjectileShapes &projectiles) const;
     void drawAreas(const WorldState &state, bool opaque) const;
     void drawSky(const Camera &camera, const glm::mat4 &projection) const;
@@ -137,14 +164,14 @@ class Renderer {
     void addText(const Text2d &text);
 
     GlId worldProgram = 0;
+    GlId modelProgram = 0;  // for the models from a file, with the light of worldProgram
     GlId shadowProgram = 0; // draws the depth of the casters into the shadow map
     GlId skyProgram = 0;
     GlId lineProgram = 0;
     GlId flatProgram = 0;
     WorldUniforms worldUniforms;
+    WorldUniforms modelUniforms;
     WorldUniforms shadowUniforms;
-    int shadowOnUniform = -1;    // of worldProgram
-    int eyeUniform = -1;         // of worldProgram
     int clipToWorldUniform = -1; // of skyProgram
     LineUniforms lineUniforms;
     int viewSizeUniform = -1; // of flatProgram
@@ -156,8 +183,10 @@ class Renderer {
     Geometry particles; // the particles and the trails, filled in each frame that has some
     Geometry flat;      // filled in each call of draw2d
     std::vector<WorldBatch> batches;
+    std::vector<WeaponModel> weapons; // by weapon ID
     // White, with the flat normal and the roughness 1: a box, a sphere. A material with the grid
-    // uses its normal and its roughness.
+    // uses its normal and its roughness. A material of a model uses its normal, and its white when
+    // it has no image.
     SurfaceTextures plainSurface;
     std::array<SurfaceTextures, kMaterialCount> materialSurfaces{};
     GlId atlasTexture = 0;

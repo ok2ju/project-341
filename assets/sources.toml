@@ -23,6 +23,102 @@ licence = "CC0-1.0"
 downloaded = 2026-12-31
 
 [[file]]
+path = "assets/models/weapon_scatter_gun.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_long_rifle.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Sniper_3.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_rail.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Sniper_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_launcher.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Grenade_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_lobber.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Grenade_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_lance.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_5.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_coil_gun.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Sniper_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_stinger.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/SMG_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_hand_cannon.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Pistol_1.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_dart_gun.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_6.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_choke_gun.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/AR_2.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
+path = "assets/models/weapon_thumper.glb"
+pack = "Sci-Fi Modular Gun Pack"
+address = "https://quaternius.com/packs/scifimodularguns.html"
+file = "Modular Sci Fi Guns - Nov 2021/Guns/glTF/Grenade_3.gltf"
+licence = "CC0-1.0"
+downloaded = 2026-12-31
+
+[[file]]
 path = "assets/textures/Concrete016/albedo.png"
 pack = "Concrete016"
 address = "https://ambientcg.com/a/Concrete016"

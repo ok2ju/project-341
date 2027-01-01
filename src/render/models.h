@@ -11,8 +11,8 @@
 
 namespace p341 {
 
-// The players and the weapon in hand, built from boxes (PLAN 10). No function here needs a window
-// or OpenGL. Angles are degrees.
+// The players, built from boxes, and the weapon in hand (PLAN 10). Its model is in render/looks.h.
+// No function here needs a window or OpenGL. Angles are degrees.
 
 inline constexpr glm::vec3 kTeamColorA{0.25f, 0.55f, 1.0f}; // PLAN 10
 inline constexpr glm::vec3 kTeamColorB{1.0f, 0.45f, 0.15f};
@@ -68,16 +68,14 @@ glm::vec3 playerColor(int slot, const PlayerState &player);
 PlayerModels playerModels(const WorldState &previous, const WorldState &current, float alpha,
                           int viewSlot);
 
-inline constexpr int kMaxWeaponViewParts = 4;
+// The ID of the weapon that the view of `viewSlot` shows. During a switch it is still the old one.
+// kNone when the player is dead or not active.
+uint8_t weaponInView(const WorldState &current, int viewSlot);
 
-struct WeaponView {
-    std::array<BoxPart, kMaxWeaponViewParts> parts{}; // the first `count` are used
-    int count = 0;
-};
-
-// The weapon in the hand of `viewSlot`, in the space that viewMatrix gives: +X right, +Y up, -Z
-// forward. During a switch it is still the old one. A tint of the player colours it too, because
-// the player does not see its own model. Empty when the player is dead.
-WeaponView weaponView(const WorldState &current, int viewSlot);
+// The colour of a material of the weapon in the hand of `player`: `baseColor`, mixed with the
+// colour of a running tint by kTintShare, as in playerColor, because the player does not see its
+// own model. `baseColor` and the result are linear. The mix is made in sRGB. With no tint the
+// result is `baseColor`.
+glm::vec3 weaponColor(glm::vec3 baseColor, const PlayerState &player);
 
 } // namespace p341
