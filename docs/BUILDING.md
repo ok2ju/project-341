@@ -334,6 +334,16 @@ blender --check assets/models/weapon_base.glb     # the same, and fails without 
 
 A mesh needs no texture coordinates. A mesh that no node uses, a skin and a clip are left out. All nodes are read, whatever their scene.
 
+To add or change a weapon model:
+
+1. Change its row in `tools/blender/models.toml`. The nodes `muzzle` and `grip` are required. The muzzle is the centre of the front end of the barrel, because every weapon ends at the point where the tracers start.
+2. Run the script for the row, then `--check`.
+3. Set the file and the scale of the view in `src/render/looks.cpp`. The table there has one row for each weapon, in the order of the weapon table.
+4. Give the file its row in `assets/sources.toml`.
+5. Run `ctest --preset debug -L T50-weapon-view-models`. It fails when a gun leaves the lower right of the screen or comes too near to the eye.
+
+The start of the game stops with a message that names the file when `loadModel` refuses a weapon model, or when the model has no node `muzzle` or `grip`.
+
 A texture set in `assets/textures/<set>/` is three images of one surface of ambientcg.com, copied and renamed but not changed. The folder has the name of the set on that site. Download the "1K-PNG" zip from `https://ambientcg.com/a/<set>` into `art/ambientcg/`, unpack it into its own folder there, then copy the three images:
 
 ```

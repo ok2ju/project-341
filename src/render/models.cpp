@@ -1,6 +1,7 @@
 #include "render/models.h"
 
 #include "render/camera.h"
+#include "render/color.h"
 #include "sim/character.h"
 #include "sim/skill.h"
 #include "sim/trace.h"
@@ -32,8 +33,6 @@ constexpr float kLegInnerSide = 1.0f; // from the middle of the model
 constexpr float kLegOuterSide = 11.0f;
 
 constexpr float kTorsoTwist = 0.4f; // of the angle of the legs [tune]
-
-constexpr glm::vec3 kWeaponColor{0.45f, 0.45f, 0.47f};
 
 // Moves the box from (0, 0, 0) to (1, 1, 1) to the box from `mins` to `maxs`.
 glm::mat4 boxTransform(glm::vec3 mins, glm::vec3 maxs) {
@@ -145,21 +144,18 @@ PlayerModels playerModels(const WorldState &previous, const WorldState &current,
     return result;
 }
 
-WeaponView weaponView(const WorldState &current, int viewSlot) {
+uint8_t weaponInView(const WorldState &current, int viewSlot) {
     const PlayerState &player = current.players[static_cast<std::size_t>(viewSlot)];
     if (!player.active || !player.alive) {
-        return {};
+        return kNone;
     }
-    const glm::vec3 color = withTint(kWeaponColor, player);
-    WeaponView view;
-    for (const ModelBox &box : weaponTable()[weaponInSlot(player, player.weaponSlot)].viewBoxes) {
-        view.parts[static_cast<std::size_t>(view.count)] = {
-            .transform = boxTransform(box.mins, box.maxs),
-            .color = color,
-        };
-        ++view.count;
-    }
-    return view;
+    return weaponInSlot(player, player.weaponSlot);
+}
+
+glm::vec3 weaponColor(glm::vec3 baseColor, const PlayerState &player) {
+    const glm::vec3 shown{linearToSrgb(baseColor.r), linearToSrgb(baseColor.g),
+                          linearToSrgb(baseColor.b)};
+    return srgbToLinear(withTint(shown, player));
 }
 
 } // namespace p341

@@ -13,8 +13,8 @@ const float kShadowNormalOffset = 3.0;
 in vec3 worldPosition;
 in vec3 normal;
 in vec2 uv;
-in vec3 tangent;   // where u grows. Zero for a box and a sphere
-in vec3 bitangent; // where v grows. Zero for a box and a sphere
+in vec3 tangent;   // where u grows. Zero for a box, a sphere and a model
+in vec3 bitangent; // where v grows. Zero for a box, a sphere and a model
 
 uniform sampler2D colorTexture;     // sRGB: a lookup gives the linear colour
 uniform sampler2D normalTexture;    // in tangent space, green is up

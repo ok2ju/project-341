@@ -20,108 +20,6 @@ namespace p341 {
 
 namespace {
 
-// The weapon views [tune].
-
-// The body, the barrel and the grip of the base weapon.
-constexpr auto kBaseView = std::to_array<ModelBox>({
-    {.mins = {3.0f, -4.6f, -12.0f}, .maxs = {4.6f, -2.6f, -5.0f}},
-    {.mins = {3.4f, -3.6f, -20.0f}, .maxs = {4.2f, -2.8f, -12.0f}},
-    {.mins = {3.3f, -5.8f, -10.0f}, .maxs = {4.3f, -4.6f, -8.0f}},
-});
-
-// The body, the wide muzzle, the thick barrel and the grip of the scatter gun.
-constexpr auto kScatterGunView = std::to_array<ModelBox>({
-    {.mins = {2.7f, -5.0f, -13.0f}, .maxs = {4.9f, -2.5f, -8.0f}},
-    {.mins = {2.3f, -4.6f, -20.0f}, .maxs = {5.3f, -2.2f, -17.5f}},
-    {.mins = {2.9f, -4.2f, -17.5f}, .maxs = {4.7f, -2.6f, -13.0f}},
-    {.mins = {3.3f, -6.2f, -11.5f}, .maxs = {4.3f, -5.0f, -9.5f}},
-});
-
-// The body, the thin barrel, the scope and the grip of the long rifle.
-constexpr auto kLongRifleView = std::to_array<ModelBox>({
-    {.mins = {3.3f, -4.2f, -12.0f}, .maxs = {4.3f, -2.9f, -4.5f}},
-    {.mins = {3.6f, -3.6f, -20.0f}, .maxs = {4.0f, -3.2f, -12.0f}},
-    {.mins = {3.5f, -2.7f, -11.0f}, .maxs = {4.1f, -2.1f, -6.5f}},
-    {.mins = {3.4f, -5.4f, -9.5f}, .maxs = {4.2f, -4.2f, -8.0f}},
-});
-
-// The body, the two rails and the grip of the rail.
-constexpr auto kRailView = std::to_array<ModelBox>({
-    {.mins = {3.2f, -4.4f, -12.0f}, .maxs = {4.4f, -2.6f, -4.5f}},
-    {.mins = {3.3f, -4.0f, -20.0f}, .maxs = {4.3f, -3.6f, -12.0f}},
-    {.mins = {3.3f, -3.2f, -20.0f}, .maxs = {4.3f, -2.8f, -12.0f}},
-    {.mins = {3.4f, -5.6f, -9.5f}, .maxs = {4.2f, -4.4f, -8.0f}},
-});
-
-// The wide tube, the stock and the grip of the launcher.
-constexpr auto kLauncherView = std::to_array<ModelBox>({
-    {.mins = {2.6f, -4.8f, -20.0f}, .maxs = {5.0f, -2.4f, -9.0f}},
-    {.mins = {3.0f, -4.4f, -9.0f}, .maxs = {4.6f, -2.8f, -4.5f}},
-    {.mins = {3.4f, -6.2f, -13.0f}, .maxs = {4.2f, -4.8f, -11.0f}},
-});
-
-// The drum, the barrel, the stock and the grip of the lobber.
-constexpr auto kLobberView = std::to_array<ModelBox>({
-    {.mins = {2.6f, -5.2f, -12.0f}, .maxs = {5.0f, -2.6f, -8.0f}},
-    {.mins = {3.0f, -4.4f, -20.0f}, .maxs = {4.6f, -2.8f, -12.0f}},
-    {.mins = {3.3f, -4.4f, -8.0f}, .maxs = {4.3f, -3.2f, -4.5f}},
-    {.mins = {3.4f, -6.4f, -11.0f}, .maxs = {4.2f, -5.2f, -9.0f}},
-});
-
-// The body, the two prongs and the grip of the lance.
-constexpr auto kLanceView = std::to_array<ModelBox>({
-    {.mins = {3.0f, -4.8f, -13.0f}, .maxs = {4.6f, -2.8f, -5.0f}},
-    {.mins = {2.6f, -4.0f, -20.0f}, .maxs = {3.1f, -3.4f, -13.0f}},
-    {.mins = {4.5f, -4.0f, -20.0f}, .maxs = {5.0f, -3.4f, -13.0f}},
-    {.mins = {3.4f, -6.0f, -10.0f}, .maxs = {4.2f, -4.8f, -8.5f}},
-});
-
-// The body, the thin barrel and the two coils of the coil gun.
-constexpr auto kCoilGunView = std::to_array<ModelBox>({
-    {.mins = {3.1f, -4.6f, -12.0f}, .maxs = {4.5f, -2.8f, -4.5f}},
-    {.mins = {3.5f, -3.9f, -20.0f}, .maxs = {4.1f, -3.3f, -12.0f}},
-    {.mins = {3.0f, -4.4f, -15.0f}, .maxs = {4.6f, -2.8f, -13.5f}},
-    {.mins = {3.0f, -4.4f, -18.5f}, .maxs = {4.6f, -2.8f, -17.0f}},
-});
-
-// The body, the short barrel, the long magazine and the grip of the stinger.
-constexpr auto kStingerView = std::to_array<ModelBox>({
-    {.mins = {3.0f, -4.4f, -14.0f}, .maxs = {4.6f, -2.8f, -7.0f}},
-    {.mins = {3.5f, -3.8f, -20.0f}, .maxs = {4.1f, -3.2f, -14.0f}},
-    {.mins = {3.4f, -7.0f, -11.5f}, .maxs = {4.2f, -4.4f, -10.0f}},
-    {.mins = {3.3f, -5.6f, -8.5f}, .maxs = {4.3f, -4.4f, -7.0f}},
-});
-
-// The slide, the thick barrel and the grip of the hand cannon.
-constexpr auto kHandCannonView = std::to_array<ModelBox>({
-    {.mins = {3.1f, -4.4f, -13.0f}, .maxs = {4.5f, -2.6f, -8.5f}},
-    {.mins = {3.3f, -3.8f, -20.0f}, .maxs = {4.3f, -2.7f, -13.0f}},
-    {.mins = {3.3f, -6.4f, -10.0f}, .maxs = {4.3f, -4.4f, -8.0f}},
-});
-
-// The body, the thin barrel, the dart box on top and the grip of the dart gun.
-constexpr auto kDartGunView = std::to_array<ModelBox>({
-    {.mins = {3.2f, -4.2f, -14.0f}, .maxs = {4.4f, -3.0f, -5.0f}},
-    {.mins = {3.6f, -3.8f, -20.0f}, .maxs = {4.0f, -3.4f, -14.0f}},
-    {.mins = {3.3f, -3.0f, -13.0f}, .maxs = {4.3f, -2.0f, -8.0f}},
-    {.mins = {3.4f, -5.6f, -9.0f}, .maxs = {4.2f, -4.2f, -7.5f}},
-});
-
-// The body, the two barrels and the grip of the choke gun.
-constexpr auto kChokeGunView = std::to_array<ModelBox>({
-    {.mins = {2.9f, -4.6f, -13.0f}, .maxs = {4.7f, -2.6f, -6.0f}},
-    {.mins = {2.9f, -3.6f, -20.0f}, .maxs = {3.7f, -2.8f, -13.0f}},
-    {.mins = {3.9f, -3.6f, -20.0f}, .maxs = {4.7f, -2.8f, -13.0f}},
-    {.mins = {3.3f, -5.8f, -10.0f}, .maxs = {4.3f, -4.6f, -8.0f}},
-});
-
-// The wide drum in front, the stock and the grip of the thumper.
-constexpr auto kThumperView = std::to_array<ModelBox>({
-    {.mins = {2.4f, -5.0f, -20.0f}, .maxs = {5.2f, -2.2f, -14.0f}},
-    {.mins = {3.1f, -4.4f, -14.0f}, .maxs = {4.5f, -2.8f, -4.5f}},
-    {.mins = {3.4f, -6.0f, -12.0f}, .maxs = {4.2f, -4.4f, -10.0f}},
-});
-
 // NOLINTBEGIN(readability-magic-numbers): each value has a name, the column that it fills
 
 // The weapon table of PLAN 8 and PLAN 14. Every value is [tune].
@@ -156,7 +54,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 0.0f,
         .botRangeMax = 0.0f,
-        .viewBoxes = kBaseView,
     },
     WeaponRow{
         // The scatter gun of Bolt.
@@ -189,7 +86,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 0.0f,
         .botRangeMax = 400.0f,
-        .viewBoxes = kScatterGunView,
     },
     WeaponRow{
         // The long rifle of Mast.
@@ -222,7 +118,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 900.0f,
         .botRangeMax = 8192.0f,
-        .viewBoxes = kLongRifleView,
     },
     WeaponRow{
         // The rail of Kite.
@@ -255,7 +150,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 1000.0f,
         .botRangeMax = 8192.0f,
-        .viewBoxes = kRailView,
     },
     WeaponRow{
         // The launcher of Wren.
@@ -288,7 +182,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 250.0f,
         .botRangeMax = 1000.0f,
-        .viewBoxes = kLauncherView,
     },
     WeaponRow{
         // The lobber of Flint.
@@ -321,7 +214,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 300.0f,
         .botRangeMax = 800.0f,
-        .viewBoxes = kLobberView,
     },
     WeaponRow{
         // The lance of Moss.
@@ -334,7 +226,7 @@ constexpr std::array kWeapons{
         .pelletCount = 1,         .zoomFov = 0.0f,       .spreadZoomed = 0.0f,
         .projectileSpeed = 0.0f,  .gravity = false,      .splashRadius = 0.0f,
         .knockback = 0.0f,        .beamRange = 320.0f,   .chargeTicks = 0,
-        .botRangeMin = 0.0f,      .botRangeMax = 300.0f, .viewBoxes = kLanceView,
+        .botRangeMin = 0.0f,      .botRangeMax = 300.0f,
     },
     WeaponRow{
         // The coil gun of Pike.
@@ -347,7 +239,7 @@ constexpr std::array kWeapons{
         .pelletCount = 1,           .zoomFov = 0.0f,        .spreadZoomed = 0.0f,
         .projectileSpeed = 0.0f,    .gravity = false,       .splashRadius = 0.0f,
         .knockback = 0.0f,          .beamRange = 0.0f,      .chargeTicks = 60,
-        .botRangeMin = 1000.0f,     .botRangeMax = 8192.0f, .viewBoxes = kCoilGunView,
+        .botRangeMin = 1000.0f,     .botRangeMax = 8192.0f,
     },
     WeaponRow{
         // The stinger of Dune.
@@ -380,7 +272,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 0.0f,
         .botRangeMax = 550.0f,
-        .viewBoxes = kStingerView,
     },
     WeaponRow{
         // The hand cannon of Rook.
@@ -413,7 +304,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 350.0f,
         .botRangeMax = 900.0f,
-        .viewBoxes = kHandCannonView,
     },
     WeaponRow{
         // The dart gun of Vale.
@@ -446,7 +336,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 250.0f,
         .botRangeMax = 1000.0f,
-        .viewBoxes = kDartGunView,
     },
     WeaponRow{
         // The choke gun of Ember.
@@ -479,7 +368,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 0.0f,
         .botRangeMax = 900.0f,
-        .viewBoxes = kChokeGunView,
     },
     WeaponRow{
         // The thumper of Quill.
@@ -512,7 +400,6 @@ constexpr std::array kWeapons{
         .chargeTicks = 0,
         .botRangeMin = 300.0f,
         .botRangeMax = 600.0f,
-        .viewBoxes = kThumperView,
     },
 };
 

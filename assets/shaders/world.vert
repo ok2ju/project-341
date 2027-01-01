@@ -1,6 +1,6 @@
 #version 410 core
 
-// The level and the boxes of the players and the weapon. The world has Z up.
+// The level and the boxes of the players. model.vert is for the models from a file. The world has Z up.
 
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
