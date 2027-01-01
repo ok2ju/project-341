@@ -1,15 +1,12 @@
 #pragma once
 
 // Helpers for the tests of T29: the IDs of the tables, players with characters and running effects,
-// the boxes of a model row, a SkillUse event, and a HUD layout with the map. The maps, the model
-// helpers, the HUD helpers, the sound helpers, the team view and the skill helpers come from the
-// locked folders of T06, T14, T15, T16, T24 and T28.
+// a SkillUse event, and a HUD layout with the map. The maps, the model helpers, the HUD helpers,
+// the sound helpers, the team view and the skill helpers come from the locked folders of T06, T14,
+// T15, T16, T24 and T28.
 //
 // "Rules for the tests" of plan.md: the tests loop over the tables, find Bolt and Mast by code name
 // and read each value of a row from the row.
-
-// First, so that the missing header of T29 is the first error of a program without the code.
-#include "sim/model_box.h"
 
 #include <doctest/doctest.h>
 
@@ -33,8 +30,6 @@
 
 #include <glm/glm.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -110,67 +105,6 @@ inline p341::GameEvent skillUse(std::uint8_t skill, glm::vec3 pos, glm::vec3 pos
 
 // Five players per team after `load`, none with a character.
 inline p341::WorldState tenPlayers() { return huds::loadedState(huds::matchConfig()); }
-
-// The tick from which the legs of `slot` swing the most, over one walk cycle.
-inline std::uint64_t swingTick(p341::WorldState state, int slot) {
-    std::uint64_t best = 0;
-    float largest = 0.0f;
-    for (std::int32_t i = 0; i < p341::kStrideTicks; ++i) {
-        state.tick = static_cast<std::uint64_t>(i);
-        const float swing = std::abs(p341::legSwing(state, slot));
-        if (swing > largest) {
-            largest = swing;
-            best = state.tick;
-        }
-    }
-    REQUIRE(largest > 0.0f);
-    return best;
-}
-
-// --- Boxes ---------------------------------------------------------------------------------------
-
-inline std::string text(const p341::ModelBox &box) {
-    return visuals::text(box.mins) + " to " + visuals::text(box.maxs);
-}
-
-inline bool isBox(const p341::ModelBox &box) { return glm::all(glm::lessThan(box.mins, box.maxs)); }
-
-// The two lists hold the same boxes, in any order.
-template <typename Boxes> bool sameBoxes(const Boxes &a, const Boxes &b) {
-    const auto isIn = [](const Boxes &list, const p341::ModelBox &box) {
-        return std::any_of(list.begin(), list.end(), [&box](const p341::ModelBox &other) {
-            return box.mins == other.mins && box.maxs == other.maxs;
-        });
-    };
-    return a.size() == b.size() &&
-           std::all_of(a.begin(), a.end(), [&](const auto &box) { return isIn(b, box); }) &&
-           std::all_of(b.begin(), b.end(), [&](const auto &box) { return isIn(a, box); });
-}
-
-// "" when the first `count` of `parts` are the boxes of `expected`, in any order, each given by its
-// 8 corners. Else what is wrong.
-template <typename Parts>
-std::string boxErrors(const Parts &parts, int count,
-                      const std::vector<visuals::Corners> &expected) {
-    if (count != static_cast<int>(expected.size())) {
-        return std::to_string(count) + " boxes and not " + std::to_string(expected.size());
-    }
-    std::vector<bool> isUsed(expected.size(), false);
-    for (int i = 0; i < count; ++i) {
-        const visuals::Corners corners = visuals::cornersOf(parts[static_cast<std::size_t>(i)]);
-        std::size_t match = 0;
-        while (match < expected.size() &&
-               (isUsed[match] || !visuals::samePoints(corners, expected[match]))) {
-            ++match;
-        }
-        if (match == expected.size()) {
-            return "box " + std::to_string(i) + " from " + visuals::text(visuals::lowest(corners)) +
-                   " to " + visuals::text(visuals::highest(corners)) + " is not in the row";
-        }
-        isUsed[match] = true;
-    }
-    return "";
-}
 
 // --- The HUD -------------------------------------------------------------------------------------
 
