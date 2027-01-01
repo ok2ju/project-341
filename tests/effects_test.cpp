@@ -1,7 +1,6 @@
 #include <doctest/doctest.h>
 
 #include "render/effects.h"
-#include "render/models.h"
 #include "sim/game_event.h"
 #include "sim/limits.h"
 #include "sim/match_config.h"
@@ -178,26 +177,4 @@ TEST_CASE("effects: a cloud hides the points inside and behind it (table: 3 plac
         CHECK(drawnPoint(flash, state, eye, 0).has_value() == row.isDrawn);
         CHECK(drawnPoint(flash, WorldState{}, eye, 0).has_value());
     }
-}
-
-TEST_CASE("models: the legs rest in MatchEnd") {
-    WorldState state;
-    state.tick = kStrideTicks / 4;
-    PlayerState &runner = state.players[1];
-    runner.active = true;
-    runner.alive = true;
-    runner.grounded = true;
-    runner.velocity = {kStrideFullSpeed, 0.0f, 0.0f};
-    const auto leftLeg = [](const WorldState &current) {
-        const PlayerModels models = playerModels(current, current, 1.0f, 0);
-        REQUIRE(models.count == 1);
-        return models.models[0].parts[kPartLeftLeg].transform;
-    };
-    WorldState resting = state;
-    resting.players[1].velocity = glm::vec3(0.0f);
-
-    state.phase = MatchPhase::Playing;
-    CHECK((leftLeg(state) != leftLeg(resting)));
-    state.phase = MatchPhase::MatchEnd;
-    CHECK((leftLeg(state) == leftLeg(resting)));
 }

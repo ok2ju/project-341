@@ -1,6 +1,7 @@
 #version 410 core
 
-// The shadow map of the sun: only the depth of the level and of the player boxes.
+// The shadow map of the sun: only the depth of the level. shadow_model.vert is for
+// the players.
 
 layout(location = 0) in vec3 inPosition;
 

@@ -188,6 +188,15 @@ void setAttribute(GLuint location, GLint count, std::size_t stride, std::size_t 
                           pointer);
 }
 
+// The same for `count` bytes that the shader reads as integers.
+void setByteAttribute(GLuint location, GLint count, std::size_t stride, std::size_t offset) {
+    glEnableVertexAttribArray(location);
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): OpenGL takes the offset as a pointer
+    const void *pointer = reinterpret_cast<const void *>(offset);
+    glVertexAttribIPointer(location, count, GL_UNSIGNED_BYTE, static_cast<GLsizei>(stride),
+                           pointer);
+}
+
 void createGeometry(GLuint &vertexArray, GLuint &buffer) {
     glGenVertexArrays(1, &vertexArray);
     glBindVertexArray(vertexArray);
@@ -373,6 +382,7 @@ Renderer::~Renderer() {
     glDeleteProgram(worldProgram);
     glDeleteProgram(modelProgram);
     glDeleteProgram(shadowProgram);
+    glDeleteProgram(shadowModelProgram);
     glDeleteProgram(skyProgram);
     glDeleteProgram(lineProgram);
     glDeleteProgram(flatProgram);
@@ -380,15 +390,10 @@ Renderer::~Renderer() {
         glDeleteVertexArrays(1, &geometry.vertexArray);
         glDeleteBuffers(1, &geometry.buffer);
     }
-    for (const WeaponModel &weapon : weapons) {
-        glDeleteVertexArrays(1, &weapon.geometry.vertexArray);
-        glDeleteBuffers(1, &weapon.geometry.buffer);
-        glDeleteBuffers(1, &weapon.indexBuffer);
-        for (const ModelSurface &surface : weapon.surfaces) {
-            glDeleteTextures(1, &surface.textures.albedo);
-            glDeleteTextures(1, &surface.textures.roughness);
-        }
+    for (const GpuModel &weapon : weapons) {
+        deleteModel(weapon);
     }
+    deleteModel(bodyModel);
     // A model with no image and a grid material share two textures with `plainSurface`. OpenGL
     // ignores a name that is gone.
     for (const SurfaceTextures &surface : materialSurfaces) {
@@ -403,6 +408,16 @@ Renderer::~Renderer() {
     glDeleteTextures(1, &skyTexture);
     glDeleteTextures(1, &shadowTexture);
     glDeleteFramebuffers(1, &shadowFramebuffer);
+}
+
+void Renderer::deleteModel(const GpuModel &model) {
+    glDeleteVertexArrays(1, &model.geometry.vertexArray);
+    glDeleteBuffers(1, &model.geometry.buffer);
+    glDeleteBuffers(1, &model.indexBuffer);
+    for (const ModelSurface &surface : model.surfaces) {
+        glDeleteTextures(1, &surface.textures.albedo);
+        glDeleteTextures(1, &surface.textures.roughness);
+    }
 }
 
 RendererStart Renderer::init(std::string_view assetDir) {
@@ -429,6 +444,12 @@ RendererStart Renderer::init(std::string_view assetDir) {
         !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
+    shadowModelProgram = glCreateProgram();
+    if (std::string error = buildProgram(shadowModelProgram, shaderDir + "shadow_model.vert",
+                                         shaderDir + "shadow.frag");
+        !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
     skyProgram = glCreateProgram();
     if (std::string error =
             buildProgram(skyProgram, shaderDir + "sky.vert", shaderDir + "sky.frag");
@@ -450,6 +471,7 @@ RendererStart Renderer::init(std::string_view assetDir) {
     worldUniforms = uniformsOf(worldProgram);
     modelUniforms = uniformsOf(modelProgram);
     shadowUniforms = uniformsOf(shadowProgram);
+    shadowModelUniforms = uniformsOf(shadowModelProgram);
     clipToWorldUniform = glGetUniformLocation(skyProgram, "clipToWorld");
     lineUniforms = {
         .viewProjection = glGetUniformLocation(lineProgram, "viewProjection"),
@@ -486,6 +508,9 @@ RendererStart Renderer::init(std::string_view assetDir) {
     if (std::string error = loadWeapons(std::string(assetDir) + "/models"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
+    if (std::string error = loadBodyModel(std::string(assetDir) + "/models"); !error.empty()) {
+        return {.ok = false, .message = std::move(error)};
+    }
     if (std::string error = loadSkyTexture(std::string(assetDir) + "/sky"); !error.empty()) {
         return {.ok = false, .message = std::move(error)};
     }
@@ -514,6 +539,7 @@ Renderer::WorldUniforms Renderer::uniformsOf(GlId program) {
         .viewProjection = glGetUniformLocation(program, "viewProjection"),
         .model = glGetUniformLocation(program, "model"),
         .normalMatrix = glGetUniformLocation(program, "normalMatrix"),
+        .bones = glGetUniformLocation(program, "bones"),
         .tint = glGetUniformLocation(program, "tint"),
         .shadowOn = glGetUniformLocation(program, "shadowOn"),
         .eye = glGetUniformLocation(program, "eye"),
@@ -572,7 +598,7 @@ std::string Renderer::loadTextures(const std::string &textureDir) {
     return {};
 }
 
-// Fills `weapons`. Needs `plainSurface`. Returns the error, or an empty text.
+// Fills `weapons` and `weaponsToView`. Needs `plainSurface`. Returns the error, or an empty text.
 std::string Renderer::loadWeapons(const std::string &modelDir) {
     WeaponModels loaded = loadWeaponModels(modelDir);
     if (!loaded.ok) {
@@ -583,7 +609,8 @@ std::string Renderer::loadWeapons(const std::string &modelDir) {
     for (std::size_t weapon = 0; weapon < loaded.models.size(); ++weapon) {
         const Model &model = loaded.models[weapon];
         const glm::vec3 muzzle(findNode(model, "muzzle")->transform[3]);
-        addWeapon(model, weaponViewTransform(weaponLooks()[weapon], muzzle), anisotropy);
+        weapons.push_back(uploadModel(model, anisotropy));
+        weaponsToView.push_back(weaponViewTransform(weaponLooks()[weapon], muzzle));
         for (const ModelDraw &part : weapons.back().draws) {
             indices += part.indexCount;
         }
@@ -593,14 +620,30 @@ std::string Renderer::loadWeapons(const std::string &modelDir) {
     return {};
 }
 
-// Copies `model` to the graphics card, as the next row of `weapons`.
-void Renderer::addWeapon(const Model &model, const glm::mat4 &toView, float anisotropy) {
-    WeaponModel &weapon = weapons.emplace_back();
-    weapon.toView = toView;
+// Fills `body` and `bodyModel`. Needs `plainSurface`. Returns the error, or an empty text.
+std::string Renderer::loadBodyModel(const std::string &modelDir) {
+    BodyResult loaded = loadBody(modelDir + "/" + std::string(bodyFiles().front()));
+    if (!loaded.ok) {
+        return std::move(loaded.message);
+    }
+    body = std::move(loaded.body);
+    bodyModel = uploadModel(body.model, surfaceAnisotropy());
+    int indices = 0;
+    for (const ModelDraw &part : bodyModel.draws) {
+        indices += part.indexCount;
+    }
+    logInfo("body model: bones=" + std::to_string(body.model.bones.size()) + " clips=" +
+            std::to_string(body.model.clips.size()) + " triangles=" + std::to_string(indices / 3));
+    return {};
+}
+
+// Copies `model` to the graphics card. Needs `plainSurface`.
+Renderer::GpuModel Renderer::uploadModel(const Model &model, float anisotropy) const {
+    GpuModel gpu;
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t> indices;
     for (const ModelMesh &mesh : model.meshes) {
-        weapon.draws.push_back({
+        gpu.draws.push_back({
             .firstIndex = static_cast<int>(indices.size()),
             .indexCount = static_cast<int>(mesh.indices.size()),
             .material = mesh.material,
@@ -611,20 +654,22 @@ void Renderer::addWeapon(const Model &model, const glm::mat4 &toView, float anis
         }
         vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
     }
-    createGeometry(weapon.geometry.vertexArray, weapon.geometry.buffer);
+    createGeometry(gpu.geometry.vertexArray, gpu.geometry.buffer);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(ModelVertex)),
                  vertices.data(), GL_STATIC_DRAW);
     setAttribute(0, 3, sizeof(ModelVertex), offsetof(ModelVertex, position));
     setAttribute(1, 3, sizeof(ModelVertex), offsetof(ModelVertex, normal));
     setAttribute(2, 2, sizeof(ModelVertex), offsetof(ModelVertex, uv));
-    glGenBuffers(1, &weapon.indexBuffer);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, weapon.indexBuffer); // the vertex array keeps it
+    setByteAttribute(3, 4, sizeof(ModelVertex), offsetof(ModelVertex, bones));
+    setAttribute(4, 4, sizeof(ModelVertex), offsetof(ModelVertex, weights));
+    glGenBuffers(1, &gpu.indexBuffer);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gpu.indexBuffer); // the vertex array keeps it
     glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(indices.size() * sizeof(uint32_t)), indices.data(),
                  GL_STATIC_DRAW);
 
     for (const ModelMaterial &material : model.materials) {
-        ModelSurface &surface = weapon.surfaces.emplace_back();
+        ModelSurface &surface = gpu.surfaces.emplace_back();
         surface.baseColor = material.baseColor;
         surface.textures = plainSurface;
         surface.textures.roughness = createRoughnessTexture(material.roughness);
@@ -634,6 +679,7 @@ void Renderer::addWeapon(const Model &model, const glm::mat4 &toView, float anis
                                                     TexelKind::Albedo, anisotropy);
         }
     }
+    return gpu;
 }
 
 // Fills `skyTexture`. Returns the error, or an empty text.
@@ -661,6 +707,7 @@ void Renderer::loadLevel(const MapData &map) {
     logInfo("world mesh: batches=" + std::to_string(batches.size()) +
             " triangles=" + std::to_string(mesh.vertices.size() / 3));
     effects = {}; // those of the last match
+    bodyMotions = {};
 
     shadowMatrix = sunShadowMatrix(map.mins, map.maxs);
     LightUniforms lights = lightUniforms(map.lights);
@@ -682,6 +729,7 @@ void Renderer::setLineAttributes() {
 
 void Renderer::tick(std::span<const GameEvent> events, const WorldState &state) {
     tickEffects(effects, events, state);
+    tickBodies(bodyMotions, body, state);
 }
 
 void Renderer::draw(const FrameView &view, int width, int height) {
@@ -705,9 +753,10 @@ void Renderer::draw(const FrameView &view, int width, int height) {
     glActiveTexture(GL_TEXTURE0 + kShadowTextureUnit);
     glBindTexture(GL_TEXTURE_2D, shadowTexture);
     glActiveTexture(GL_TEXTURE0);
+    const PlayerDraws players = playerDraws(view);
     const bool shadowOn = renderPasses(view.quality).shadow;
     if (shadowOn) {
-        drawShadowMap(view);
+        drawShadowMap(players, view.current);
         glViewport(0, 0, width, height);
     }
     const auto setFrameLight = [&](GlId program, const WorldUniforms &uniforms) {
@@ -716,11 +765,12 @@ void Renderer::draw(const FrameView &view, int width, int height) {
         glUniform3fv(uniforms.eye, 1, glm::value_ptr(eye));
     };
     setFrameLight(modelProgram, modelUniforms);
+    glUniformMatrix4fv(modelUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
+    drawPlayers(players, view.current, modelUniforms);
     setFrameLight(worldProgram, worldUniforms);
     glUniformMatrix4fv(worldUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
 
     drawBatches(false);
-    drawPlayers(view, worldUniforms);
     const ProjectileShapes projectiles = projectileShapes(view.previous, view.current, view.alpha);
     drawProjectiles(projectiles);
     glDisable(GL_CULL_FACE); // a translucent area shows its far side too
@@ -777,7 +827,7 @@ void Renderer::bindSurface(const SurfaceTextures &surface) {
 
 // Draws the depth of the casters into the shadow map: the level without the zone, and the players.
 // It binds the framebuffer of the frame again and leaves the viewport of the shadow map.
-void Renderer::drawShadowMap(const FrameView &view) const {
+void Renderer::drawShadowMap(const PlayerDraws &players, const WorldState &state) const {
     GLint frame = 0; // not 0 in a screenshot run, which draws into a framebuffer of its own
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &frame);
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFramebuffer);
@@ -795,7 +845,10 @@ void Renderer::drawShadowMap(const FrameView &view) const {
             glDrawArrays(GL_TRIANGLES, batch.firstVertex, batch.vertexCount);
         }
     }
-    drawPlayers(view, shadowUniforms);
+    glUseProgram(shadowModelProgram);
+    glUniformMatrix4fv(shadowModelUniforms.viewProjection, 1, GL_FALSE,
+                       glm::value_ptr(shadowMatrix));
+    drawPlayers(players, state, shadowModelUniforms);
 
     glDisable(GL_POLYGON_OFFSET_FILL);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(frame));
@@ -814,27 +867,50 @@ void Renderer::drawBatches(bool translucent) const {
     }
 }
 
-// Draws a part whose transform leads into `space`, with the program of `uniforms`. The unit box
-// and `plainSurface` are bound.
-void Renderer::drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms) {
-    glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(space * part.transform));
-    glUniform4fv(uniforms.tint, 1, glm::value_ptr(linearTint(part.color, 1.0f)));
-    glDrawArrays(GL_TRIANGLES, 0, kVerticesPerBox);
+// The place, the colour and the bones of the players that the view shows.
+Renderer::PlayerDraws Renderer::playerDraws(const FrameView &view) const {
+    PlayerDraws draws{
+        .models = playerModels(view.previous, view.current, view.alpha, view.viewSlot),
+    };
+    const auto count = static_cast<std::size_t>(draws.models.count);
+    for (std::size_t index = 0; index < count; ++index) {
+        const int slot = draws.models.models[index].slot;
+        const BoneMatrices skin = skinMatrices(
+            body.model, playerBones(body, bodyMotions, view.current, slot, view.alpha));
+        std::ranges::transform(skin.bones, draws.bones[index].begin(), [](const glm::mat4 &bone) {
+            return BoneRows(glm::transpose(bone));
+        });
+    }
+    return draws;
 }
 
-// The program of `uniforms` is in use: the world program, or the shadow program.
-void Renderer::drawPlayers(const FrameView &view, const WorldUniforms &uniforms) const {
-    const PlayerModels players =
-        playerModels(view.previous, view.current, view.alpha, view.viewSlot);
-    glBindVertexArray(box.vertexArray);
-    bindSurface(plainSurface);
-    for (int index = 0; index < players.count; ++index) {
-        const PlayerModel &model = players.models[static_cast<std::size_t>(index)];
-        for (const BoxPart &part : model.parts) {
-            drawBox(part, glm::mat4(1.0f), uniforms);
-        }
-        for (int detail = 0; detail < model.detailCount; ++detail) {
-            drawBox(model.details[static_cast<std::size_t>(detail)], glm::mat4(1.0f), uniforms);
+// Draws one material of the bound model.
+void Renderer::drawPart(const ModelDraw &part) {
+    const std::size_t offset = static_cast<std::size_t>(part.firstIndex) * sizeof(uint32_t);
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): OpenGL takes the offset as a pointer
+    const void *first = reinterpret_cast<const void *>(offset);
+    glDrawElements(GL_TRIANGLES, part.indexCount, GL_UNSIGNED_INT, first);
+}
+
+// The program of `uniforms` is in use: the model program, or its shadow program.
+void Renderer::drawPlayers(const PlayerDraws &players, const WorldState &state,
+                           const WorldUniforms &uniforms) const {
+    glBindVertexArray(bodyModel.geometry.vertexArray);
+    const auto count = static_cast<std::size_t>(players.models.count);
+    for (std::size_t index = 0; index < count; ++index) {
+        const PlayerModel &model = players.models.models[index];
+        glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(model.transform));
+        glUniformMatrix3fv(uniforms.normalMatrix, 1, GL_FALSE,
+                           glm::value_ptr(normalMatrix(model.transform)));
+        glUniformMatrix3x4fv(uniforms.bones, kMaxBones, GL_FALSE,
+                             glm::value_ptr(players.bones[index].front()));
+        for (const ModelDraw &part : bodyModel.draws) {
+            const auto material = static_cast<std::size_t>(part.material);
+            bindSurface(bodyModel.surfaces[material].textures);
+            const glm::vec3 color =
+                bodyColor(body.model.materials[material], model.slot, state.players[model.slot]);
+            glUniform4fv(uniforms.tint, 1, glm::value_ptr(glm::vec4(color, 1.0f)));
+            drawPart(part);
         }
     }
 }
@@ -845,40 +921,38 @@ void Renderer::drawWeapon(const FrameView &view, const glm::mat4 &viewProjection
     if (id == kNone) {
         return;
     }
-    const WeaponModel &weapon = weapons[id];
+    const GpuModel &weapon = weapons[id];
     const PlayerState &player = view.current.players[static_cast<std::size_t>(view.viewSlot)];
     // The light is in the world.
-    const glm::mat4 model = glm::inverse(viewMatrix(view.camera)) * weapon.toView;
+    const glm::mat4 model = glm::inverse(viewMatrix(view.camera)) * weaponsToView[id];
     glUseProgram(modelProgram);
     glUniformMatrix4fv(modelUniforms.viewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
     glUniformMatrix4fv(modelUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
     glUniformMatrix3fv(modelUniforms.normalMatrix, 1, GL_FALSE,
                        glm::value_ptr(normalMatrix(model)));
+    const BoneRows still(1.0f); // a weapon has no skeleton: each vertex is on bone 0
+    glUniformMatrix3x4fv(modelUniforms.bones, 1, GL_FALSE, glm::value_ptr(still));
     glBindVertexArray(weapon.geometry.vertexArray);
     for (const ModelDraw &part : weapon.draws) {
         const ModelSurface &surface = weapon.surfaces[static_cast<std::size_t>(part.material)];
         bindSurface(surface.textures);
         glUniform4fv(modelUniforms.tint, 1,
                      glm::value_ptr(glm::vec4(weaponColor(surface.baseColor, player), 1.0f)));
-        const std::size_t offset = static_cast<std::size_t>(part.firstIndex) * sizeof(uint32_t);
-        // NOLINTNEXTLINE(performance-no-int-to-ptr): OpenGL takes the offset as a pointer
-        const void *first = reinterpret_cast<const void *>(offset);
-        glDrawElements(GL_TRIANGLES, part.indexCount, GL_UNSIGNED_INT, first);
+        drawPart(part);
     }
 }
 
 void Renderer::drawProjectiles(const ProjectileShapes &projectiles) const {
     glBindVertexArray(box.vertexArray);
     bindSurface(plainSurface);
+    glUniform4fv(worldUniforms.tint, 1, glm::value_ptr(linearTint(kProjectileColor, 1.0f)));
     for (int index = 0; index < projectiles.count; ++index) {
         const glm::vec3 corner = projectiles.shapes[static_cast<std::size_t>(index)].pos -
                                  glm::vec3(kProjectileSize * 0.5f);
-        const BoxPart part{
-            .transform =
-                glm::scale(glm::translate(glm::mat4(1.0f), corner), glm::vec3(kProjectileSize)),
-            .color = kProjectileColor,
-        };
-        drawBox(part, glm::mat4(1.0f), worldUniforms);
+        const glm::mat4 model =
+            glm::scale(glm::translate(glm::mat4(1.0f), corner), glm::vec3(kProjectileSize));
+        glUniformMatrix4fv(worldUniforms.model, 1, GL_FALSE, glm::value_ptr(model));
+        glDrawArrays(GL_TRIANGLES, 0, kVerticesPerBox);
     }
 }
 

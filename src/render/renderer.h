@@ -1,6 +1,7 @@
 #pragma once
 
 #include "map/map.h"
+#include "render/body.h"
 #include "render/camera.h"
 #include "render/debug_lines.h"
 #include "render/draw2d.h"
@@ -56,16 +57,17 @@ class Renderer {
     // `textures`, `models` and `sky`. Call it once.
     RendererStart init(std::string_view assetDir);
 
-    // Builds the level of a match, in place of the last one, and drops the effects of the last
-    // match. Call it for each match, after an init that returned ok and before `draw`.
+    // Builds the level of a match, in place of the last one, and drops the effects and the motion
+    // of the players of the last match. Call it for each match, after an init that returned ok and
+    // before `draw`.
     void loadLevel(const MapData &map);
 
     // Starts a frame that shows no world: only the clear colour, for `draw2d` to draw over. The
     // size is the drawable size of the window in pixels. Needs an init that returned ok.
     static void clear(int width, int height);
 
-    // Turns the events of the tick that made `state` into effects. Call it once after each tick,
-    // before the next one (ADR 7, step 3).
+    // Turns the events of the tick that made `state` into effects, and moves the clips of the
+    // players on. Call it once after each tick, before the next one (ADR 7, step 3).
     void tick(std::span<const GameEvent> events, const WorldState &state);
 
     // Clears the frame and draws into it. The size is the drawable size of the window in pixels.
@@ -101,6 +103,7 @@ class Renderer {
         int viewProjection = -1;
         int model = -1;
         int normalMatrix = -1; // of modelProgram only
+        int bones = -1;        // of the programs for models
         int tint = -1;
         int shadowOn = -1;
         int eye = -1;
@@ -110,7 +113,7 @@ class Renderer {
     struct ModelDraw {
         int firstIndex = 0;
         int indexCount = 0;
-        int material = 0; // an index into WeaponModel::surfaces
+        int material = 0; // an index into GpuModel::surfaces
     };
 
     struct ModelSurface {
@@ -118,12 +121,21 @@ class Renderer {
         glm::vec3 baseColor{1.0f}; // linear
     };
 
-    struct WeaponModel {
+    // A model file on the graphics card.
+    struct GpuModel {
         Geometry geometry;
         GlId indexBuffer = 0;
-        glm::mat4 toView{1.0f}; // weaponViewTransform
         std::vector<ModelDraw> draws;
         std::vector<ModelSurface> surfaces;
+    };
+
+    // The upper three rows of a skin matrix, as the columns of a mat3x4 of the shader.
+    using BoneRows = glm::mat3x4;
+
+    // The players of one frame, for the shadow pass and the colour pass.
+    struct PlayerDraws {
+        PlayerModels models;
+        std::array<std::array<BoneRows, kMaxBones>, kMaxPlayers> bones{}; // as `models.models`
     };
 
     struct LineUniforms {
@@ -146,13 +158,17 @@ class Renderer {
     std::string loadTextures(const std::string &textureDir);
     std::string loadSkyTexture(const std::string &skyDir);
     std::string loadWeapons(const std::string &modelDir);
-    void addWeapon(const Model &model, const glm::mat4 &toView, float anisotropy);
+    std::string loadBodyModel(const std::string &modelDir);
+    GpuModel uploadModel(const Model &model, float anisotropy) const;
+    static void deleteModel(const GpuModel &model);
     static WorldUniforms uniformsOf(GlId program);
     static void bindSurface(const SurfaceTextures &surface);
-    void drawShadowMap(const FrameView &view) const;
+    void drawShadowMap(const PlayerDraws &players, const WorldState &state) const;
     void drawBatches(bool translucent) const;
-    static void drawBox(const BoxPart &part, const glm::mat4 &space, const WorldUniforms &uniforms);
-    void drawPlayers(const FrameView &view, const WorldUniforms &uniforms) const;
+    PlayerDraws playerDraws(const FrameView &view) const;
+    void drawPlayers(const PlayerDraws &players, const WorldState &state,
+                     const WorldUniforms &uniforms) const;
+    static void drawPart(const ModelDraw &part);
     void drawWeapon(const FrameView &view, const glm::mat4 &viewProjection) const;
     void drawProjectiles(const ProjectileShapes &projectiles) const;
     void drawAreas(const WorldState &state, bool opaque) const;
@@ -164,14 +180,16 @@ class Renderer {
     void addText(const Text2d &text);
 
     GlId worldProgram = 0;
-    GlId modelProgram = 0;  // for the models from a file, with the light of worldProgram
-    GlId shadowProgram = 0; // draws the depth of the casters into the shadow map
+    GlId modelProgram = 0;       // for the models from a file, with the light of worldProgram
+    GlId shadowProgram = 0;      // draws the depth of the level into the shadow map
+    GlId shadowModelProgram = 0; // the same for the players
     GlId skyProgram = 0;
     GlId lineProgram = 0;
     GlId flatProgram = 0;
     WorldUniforms worldUniforms;
     WorldUniforms modelUniforms;
     WorldUniforms shadowUniforms;
+    WorldUniforms shadowModelUniforms;
     int clipToWorldUniform = -1; // of skyProgram
     LineUniforms lineUniforms;
     int viewSizeUniform = -1; // of flatProgram
@@ -183,7 +201,10 @@ class Renderer {
     Geometry particles; // the particles and the trails, filled in each frame that has some
     Geometry flat;      // filled in each call of draw2d
     std::vector<WorldBatch> batches;
-    std::vector<WeaponModel> weapons; // by weapon ID
+    std::vector<GpuModel> weapons;        // by weapon ID
+    std::vector<glm::mat4> weaponsToView; // by weapon ID: weaponViewTransform
+    Body body;                            // of every player
+    GpuModel bodyModel;                   // the model of `body`
     // White, with the flat normal and the roughness 1: a box, a sphere. A material with the grid
     // uses its normal and its roughness. A material of a model uses its normal, and its white when
     // it has no image.
@@ -197,6 +218,7 @@ class Renderer {
     Font textFont;
 
     Effects effects;
+    BodyMotions bodyMotions;
     std::vector<LineVertex> particleVertices; // of one frame, with room for all of them
     std::vector<FlatVertex> flatVertices;     // of one call of draw2d. It keeps its memory
 };

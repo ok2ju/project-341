@@ -1,12 +1,18 @@
 # The rows of tools/blender/export_glb.py: one table for each file under assets/models/.
 #
 # The table name is the row name and the file name: the row [weapon_base] builds
-# assets/models/weapon_base.glb. All four keys are required:
+# assets/models/weapon_base.glb. These four keys are required:
 #   source     the .glb or .gltf file, under art/
 #   scale      the world units for one unit of the source file
 #   nodes      the node names with their positions [x, y, z], in the glTF axes and units of the
 #              source file (Y up), before the scale
 #   materials  every material name of the source file = its name in the output file
+#
+# A source with a skeleton needs four more keys:
+#   turn       degrees around the Z axis of Blender, so that the model looks along +X
+#   offset     [x, y, z] in world units with Z up, after the scale and the turn
+#   colors     every output material = its linear base colour [r, g, b]
+#   clips      every clip of the output file. body_clips.py lists the keys of a clip
 
 # The weapons, in the order of weaponTable() (T50). One scale for all keeps their sizes relative to
 # each other: a rifle is 28 to 30 units long. The muzzle is the centre of the front end of the
@@ -90,3 +96,35 @@ source = "guns/Modular Sci Fi Guns - Nov 2021/Guns/glTF/Grenade_3.gltf"
 scale = 16.0
 nodes = { muzzle = [0.57, 0.3385, 0.0], grip = [0.02, 0.05, 0.0] }
 materials = { Black = "Black", Grey = "Grey", White = "White", Main = "Main" }
+
+# The body of every player (T51, decisions 675 and 676): the origin is that of a player, and the
+# floor is at -24. `team` is white, so the team colour shows as it is. The changes of a clip put the
+# head on the head box. The values were measured on the source: change them only with the tests of
+# T51.
+
+[body]
+source = "animation-library/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb"
+scale = 31.0
+turn = 90.0
+offset = [0.0, 0.0, -24.0]
+nodes = {}
+materials = { M_Main = "team", M_Joints = "accent" }
+colors = { team = [1.0, 1.0, 1.0], accent = [0.06, 0.06, 0.07] }
+
+[body.clips]
+idle = { source = "Idle_Loop" }
+run_forward = { source = "Jog_Fwd_Loop", back = 0.10, straight = 14, neck = 6 }
+run_back = { source = "Jog_Fwd_Loop", back = 0.10, straight = 14, neck = 6, reverse = true }
+run_left = { source = "Jog_Fwd_Loop", hips = 90, back = 0.15, straight = 14, neck = 6 }
+run_right = { source = "Jog_Fwd_Loop", hips = -90, back = 0.15, straight = 14, neck = 6 }
+air = { source = "Jump_Loop", side = 0.05, back = 0.05 }
+crouch_idle = { source = "Crouch_Idle_Loop", side = -0.06, back = 0.14, up = 0.04, straight = 20, neck = 4 }
+crouch_move = { source = "Crouch_Fwd_Loop", side = -0.03, back = 0.14, up = 0.03, straight = 20, neck = 4 }
+
+# The left hand is on the front of the gun (decision 676).
+[body.clips.hold]
+source = "Pistol_Aim_Neutral"
+base = "Idle_Loop"
+right_hand = [-0.10, -0.30, 1.30]
+left_hand = [0.03, -0.48, 1.28]
+left_roll = 60
